@@ -1150,6 +1150,22 @@ export function isAccountConfigured(accountKey: AccountKey): boolean {
 // streaming fine through the (correctly globalThis-keyed) priceStore/candleStore.
 interface ConnectionState {
   connection: StreamingMetaApiConnectionInstance | null;
+  // Real, confirmed gap (2026-09-16): `connection` above is only ever set once a
+  // connect() attempt fully succeeds (see the end of connect() below) -- but an attempt
+  // stuck mid-flight, still awaiting connection.waitSynchronized() itself (BEFORE any of
+  // the subscribe/unsubscribe loop's own isSuperseded() checks even run), was invisible
+  // to forceReconnect(): `stale = state.connection` read null, so its own `if (stale)`
+  // cleanup was skipped entirely, and the orphaned streaming connection was never
+  // close()'d. Watched happen for real against a brand-new Deriv account (729 symbols,
+  // presumably a slower first sync than usual) -- the watchdog kept forceReconnect-ing
+  // every ~3 minutes, each time leaking another concurrent streaming connection to the
+  // SAME account instead of replacing the last one, compounding rather than clearing
+  // whatever was making it slow in the first place, all the way up to a full process
+  // restart, which then repeated the exact same cycle. Same failure SHAPE as the
+  // 2026-08-30 incident documented on connectGeneration below, one stage earlier in the
+  // same function. This field exists so forceReconnect can find and close ANY in-flight
+  // connection object, not just one that already finished syncing.
+  pendingConnection: StreamingMetaApiConnectionInstance | null;
   lastUpdateAt: number | null;
   // The account ENTITY (not the streaming connection) -- kept only so fetchRecentCandles
   // below can make on-demand getHistoricalCandles REST calls after boot, same object
@@ -1169,7 +1185,7 @@ const connectionStates: Map<AccountKey, ConnectionState> =
 function stateFor(accountKey: AccountKey): ConnectionState {
   let state = connectionStates.get(accountKey);
   if (!state) {
-    state = { connection: null, lastUpdateAt: null, account: null };
+    state = { connection: null, pendingConnection: null, lastUpdateAt: null, account: null };
     connectionStates.set(accountKey, state);
   }
   return state;
@@ -1240,6 +1256,13 @@ async function connect(accountKey: AccountKey): Promise<void> {
   connection.addSynchronizationListener(
     new MarketSyncListener(accountKey, accountKey === "live" ? connection : undefined, myGeneration)
   );
+
+  // Tracked here, before either of the two awaits below (connect()/waitSynchronized())
+  // that can legitimately take a while -- see ConnectionState.pendingConnection's own
+  // doc comment for the real incident this closes. If a NEWER attempt already superseded
+  // this one in the moment between creating the connection object and reaching this
+  // line, don't clobber its own (correct) pendingConnection with this stale one.
+  if (!isSuperseded()) stateFor(accountKey).pendingConnection = connection;
 
   await connection.connect();
   await connection.waitSynchronized();
@@ -1329,6 +1352,7 @@ async function connect(accountKey: AccountKey): Promise<void> {
 
   const state = stateFor(accountKey);
   state.connection = connection;
+  state.pendingConnection = null;
   state.account = account;
 
   // A real gap the try/catch above doesn't cover: subscribeToMarketData can return
@@ -1770,16 +1794,33 @@ export async function forceReconnect(accountKey: AccountKey): Promise<void> {
   connectGeneration.set(accountKey, (connectGeneration.get(accountKey) ?? 0) + 1);
   const state = stateFor(accountKey);
   const stale = state.connection;
+  // Real, confirmed gap (2026-09-16): an attempt still stuck awaiting its own
+  // connection.waitSynchronized() (before connect() ever promotes it to state.connection)
+  // was completely invisible here -- `stale` above read null, so it was never close()'d,
+  // leaking a concurrent streaming connection to the same account on every single
+  // escalation instead of replacing it. See ConnectionState.pendingConnection's own doc
+  // comment for the full incident. Distinct object check -- once connect() succeeds,
+  // pendingConnection and connection point at the exact same instance, and close()'ing
+  // it twice is pointless (harmless, but pointless).
+  const stalePending = state.pendingConnection !== stale ? state.pendingConnection : null;
   // Fail closed immediately, before the rebuild even starts -- getConnectionStatus must
   // read "disconnected" while this is in flight, never a falsely-healthy stale read off
   // the connection object we're about to discard.
   state.connection = null;
+  state.pendingConnection = null;
 
   if (stale) {
     try {
       await withTimeout(stale.close(), FORCE_RECONNECT_TIMEOUT_MS, `${accountKey} stale connection close()`);
     } catch (error) {
       console.error(`[market] error closing stale ${accountKey} connection during forced reconnect (continuing anyway):`, error);
+    }
+  }
+  if (stalePending) {
+    try {
+      await withTimeout(stalePending.close(), FORCE_RECONNECT_TIMEOUT_MS, `${accountKey} stale pending connection close()`);
+    } catch (error) {
+      console.error(`[market] error closing stale pending ${accountKey} connection during forced reconnect (continuing anyway):`, error);
     }
   }
 
