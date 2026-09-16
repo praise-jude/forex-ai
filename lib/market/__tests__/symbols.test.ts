@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pairForPlainSymbol } from "../symbols";
+import { brokerSymbol, pairForPlainSymbol } from "../symbols";
 
 describe("pairForPlainSymbol", () => {
   it("matches a plain symbol", () => {
@@ -36,5 +36,18 @@ describe("pairForPlainSymbol", () => {
     expect(pairForPlainSymbol("NFLX")).toBe("NFLX");
     expect(pairForPlainSymbol("MSFT")).toBe("MSFT");
     expect(pairForPlainSymbol("SPCX")).toBe("SPCX");
+  });
+});
+
+describe("brokerSymbol / BROKER_SYMBOL_OVERRIDE", () => {
+  // Real, confirmed bug (2026-09-16): renaming USOIL's BASE_CONFIG.symbol directly to
+  // Deriv's real broker name ("US Oil", with a space) to fix brokerSymbol() silently
+  // broke pairForPlainSymbol("USOIL") -- both read the same BASE_CONFIG.symbol field,
+  // but they answer two unrelated questions (this app's own live broker connection vs.
+  // an external ticker convention like a TradingView alert). BROKER_SYMBOL_OVERRIDE
+  // exists specifically to let the two disagree safely.
+  it("uses the broker-specific override for USOIL without breaking the plain-ticker match", () => {
+    expect(brokerSymbol("USOIL")).toBe("US Oil");
+    expect(pairForPlainSymbol("USOIL")).toBe("USOIL");
   });
 });

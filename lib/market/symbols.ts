@@ -109,10 +109,24 @@ export function pairForPlainSymbol(symbol: string): Pair | undefined {
 // client-side subscription cache happens to know about them.
 export const ALL_PAIRS: Pair[] = Object.keys(BASE_CONFIG) as Pair[];
 
+// A handful of brokers rename a symbol outright rather than just adding a suffix (e.g.
+// Deriv's "US Oil", with a space and mixed case, instead of Exness's flat "USOILm") --
+// BROKER_SUFFIX alone can't express that. Deliberately separate from BASE_CONFIG.symbol
+// itself: that field also feeds pairForPlainSymbol/BY_PLAIN_SYMBOL below, which parses
+// EXTERNAL tickers (TradingView alerts, manual chat input) that have nothing to do with
+// whatever this app's own current broker happens to call the symbol internally --
+// changing BASE_CONFIG.symbol to "US Oil" broke "USOIL" (the real external convention)
+// matching entirely. This override only ever affects the real broker connection.
+const BROKER_SYMBOL_OVERRIDE: Partial<Record<Pair, string>> = {
+  // Confirmed 2026-09-16 against a real getSymbolSpecification call on Deriv (SVG)
+  // LLC's own account after switching brokers from Exness.
+  USOIL: "US Oil",
+};
+
 const CONFIG: Record<Pair, PairConfig> = Object.fromEntries(
   Object.entries(BASE_CONFIG).map(([pair, cfg]) => [
     pair,
-    { brokerSymbol: cfg.symbol + BROKER_SUFFIX, pip: cfg.pip, decimals: cfg.decimals },
+    { brokerSymbol: BROKER_SYMBOL_OVERRIDE[pair as Pair] ?? cfg.symbol + BROKER_SUFFIX, pip: cfg.pip, decimals: cfg.decimals },
   ])
 ) as Record<Pair, PairConfig>;
 
