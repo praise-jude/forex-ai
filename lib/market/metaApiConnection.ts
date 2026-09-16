@@ -143,6 +143,22 @@ function liveSubscriptionsForPair(pair: Pair): MarketDataSubscription[] {
 // batch again -- an 8-hour, self-sustaining storm across every monitored pair.
 const SUBSCRIBE_STAGGER_MS = 6500;
 
+// Real, confirmed incident (2026-09-16): the stale-unsubscribe loop below tries to clean
+// up EVERY historically-named Pair (see ALL_PAIRS), not just today's PAIRS -- on a
+// brand-new account on a DIFFERENT broker (nothing in ALL_PAIRS was ever actually
+// subscribed there), several of those names aren't real symbols the broker recognizes at
+// all (confirmed for both "UKOIL" and "NFLX" against Deriv). Unsubscribing an
+// unrecognized symbol didn't fail fast -- it hung for the SDK's own internal timeout
+// (tens of seconds) before finally rejecting, and since this loop awaits each call in
+// turn, EVERY unrecognized stale symbol added that same delay on top of the last,
+// compounding past the connection watchdog's own 180s patience before the loop ever
+// reached the real PAIRS subscribe step. This bounds each individual attempt instead --
+// a genuinely slow-but-real unsubscribe still gets a fair 8s, but an unrecognized/never-
+// subscribed symbol now fails fast and the loop moves on, rather than requiring a
+// BROKER_SYMBOL_OVERRIDE entry (see symbols.ts) for every single historical Pair a new
+// broker happens not to recognize.
+const STALE_UNSUBSCRIBE_TIMEOUT_MS = 8_000;
+
 // Duck-typed, NOT `instanceof TooManyRequestsError` -- verified directly (require() the
 // package the same way webpack/Next.js's CJS interop does, not a Node ESM dynamic
 // import(), which gives a misleadingly different export set) that this package's own
@@ -1304,7 +1320,11 @@ async function connect(accountKey: AccountKey): Promise<void> {
     }
     if (index > 0) await new Promise((resolve) => setTimeout(resolve, SUBSCRIBE_STAGGER_MS));
     try {
-      await connection.unsubscribeFromMarketData(symbol, [{ type: "quotes" }, { type: "candles" }]);
+      await withTimeout(
+        connection.unsubscribeFromMarketData(symbol, [{ type: "quotes" }, { type: "candles" }]),
+        STALE_UNSUBSCRIBE_TIMEOUT_MS,
+        `${accountKey} unsubscribe stale symbol ${symbol}`
+      );
       console.log(`[market] ${accountKey} unsubscribed stale symbol ${symbol}`);
     } catch (error: unknown) {
       console.error(`[market] ${accountKey} failed to unsubscribe stale symbol ${symbol}:`, error);
