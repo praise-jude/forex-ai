@@ -50,4 +50,15 @@ describe("brokerSymbol / BROKER_SYMBOL_OVERRIDE", () => {
     expect(brokerSymbol("USOIL")).toBe("US Oil");
     expect(pairForPlainSymbol("USOIL")).toBe("USOIL");
   });
+
+  // Real, confirmed incident (2026-09-16): UKOIL isn't in today's active PAIRS, but
+  // metaApiConnection.ts's stale-subscription cleanup still tries to unsubscribe it
+  // defensively on every connect() (see ALL_PAIRS). Without this override it requested
+  // the unsuffixed "UKOIL", a symbol Deriv's broker terminal doesn't recognize at all --
+  // that single unsubscribe call hung/timed out and stalled the entire connect()
+  // sequence behind it on every single attempt after switching brokers.
+  it("uses the broker-specific override for UKOIL too, without breaking its plain-ticker match", () => {
+    expect(brokerSymbol("UKOIL")).toBe("UK Brent Oil");
+    expect(pairForPlainSymbol("UKOIL")).toBe("UKOIL");
+  });
 });

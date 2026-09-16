@@ -121,6 +121,16 @@ const BROKER_SYMBOL_OVERRIDE: Partial<Record<Pair, string>> = {
   // Confirmed 2026-09-16 against a real getSymbolSpecification call on Deriv (SVG)
   // LLC's own account after switching brokers from Exness.
   USOIL: "US Oil",
+  // UKOIL isn't in today's active PAIRS, but metaApiConnection.ts's stale-subscription
+  // cleanup still tries to unsubscribe every historically-named Pair defensively (see
+  // ALL_PAIRS's own doc comment) -- without this override it was requesting "UKOIL"
+  // unsuffixed, a symbol name Deriv's broker terminal doesn't recognize at all (their
+  // real name is "UK Brent Oil", same space-and-words pattern as "US Oil" above). A real,
+  // confirmed incident (2026-09-16): unsubscribing from a broker-unrecognized symbol name
+  // hung/timed out on every single connection attempt after switching to Deriv, which
+  // stalled the ENTIRE connect() sequence behind it (the loop awaits each call in turn)
+  // -- not a slow account, a wrong symbol name for a pair nothing even trades right now.
+  UKOIL: "UK Brent Oil",
 };
 
 const CONFIG: Record<Pair, PairConfig> = Object.fromEntries(
