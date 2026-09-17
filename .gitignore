@@ -69,3 +69,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# mt5-bridge (Python) -- this repo's build/deploy tooling (Next.js, npm) never touches
+# this directory; it's a separate service deployed to a Windows VPS, not Railway.
+mt5-bridge/__pycache__/
+mt5-bridge/**/__pycache__/
+mt5-bridge/*.pyc
+mt5-bridge/.venv/
