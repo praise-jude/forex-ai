@@ -79,7 +79,23 @@ export type Pair =
 // whether the account's MetaApi tier can sustain 5 rather than a permanent fix. Revert
 // to 4 immediately if the same "downgraded -- circuit open" pattern reappears (see
 // MarketSyncListener.onSubscriptionDowngraded's own circuit breaker).
-export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL", "ETH/USD"];
+//
+// VOL75 added 2026-09-17 on an explicit operator decision to ship despite mixed
+// backtest evidence (see VOL75's own doc comment on the Pair union above) -- 90-day
+// SMC results looked strong (5 trades, 80% win, 1.40 avgR) but the 180-day window
+// disagreed sharply (14 trades, 42.9% win, 0.29 avgR), the same "windows disagree, don't
+// trust it" pattern that blocked every other change tonight, this time overridden
+// deliberately rather than followed. It also only fired 14 times in 180 days despite
+// trading 24/7 -- SMC's killzone gate still only evaluates during real London/NY
+// session hours regardless of the underlying instrument's own hours, so this doesn't
+// actually solve "more trade frequency" the way it might sound like it would. Real,
+// separate risk on top of the evidence question: Deriv's synthetic indices tick far
+// more constantly than even BTC/USD/ETH/USD (already flagged above as disproportionate
+// MetaApi credit-budget consumers) -- watch closely for the same subscription-downgrade/
+// credit-throttling pattern documented throughout this file's own history, right after
+// finally stabilizing this account's connection. Revert immediately (drop VOL75 from
+// this array) if it reappears.
+export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL", "ETH/USD", "VOL75"];
 
 export interface Candle {
   time: number; // unix ms, candle open time
