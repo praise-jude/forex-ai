@@ -58,6 +58,44 @@ describe("connectionWatchdog", () => {
     expect(exitSpy).not.toHaveBeenCalled();
   });
 
+  it("sends an immediate notification on the very first disconnected tick, well before the escalation threshold", async () => {
+    const { checkOnce, resetConnectionWatchdogForTests } = await import("../connectionWatchdog");
+    resetConnectionWatchdogForTests();
+    getConnectionStatus.mockReturnValue({ status: "disconnected", lastUpdateAt: null });
+
+    await checkOnce("live");
+
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(sendNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ category: "connection_alert", title: expect.stringContaining("LIVE disconnected") })
+    );
+    // Confirms this fired independently of the escalation/forceReconnect machinery.
+    expect(forceReconnect).not.toHaveBeenCalled();
+  });
+
+  it("does not send the immediate disconnect notification for a merely reconnecting (not fully disconnected) status", async () => {
+    const { checkOnce, resetConnectionWatchdogForTests } = await import("../connectionWatchdog");
+    resetConnectionWatchdogForTests();
+    getConnectionStatus.mockReturnValue({ status: "reconnecting", lastUpdateAt: Date.now() });
+
+    await checkOnce("live");
+
+    expect(sendNotification).not.toHaveBeenCalled();
+  });
+
+  it("does not re-send the immediate disconnect notification on every subsequent tick of the same episode", async () => {
+    vi.useFakeTimers();
+    const { checkOnce, resetConnectionWatchdogForTests } = await import("../connectionWatchdog");
+    resetConnectionWatchdogForTests();
+    getConnectionStatus.mockReturnValue({ status: "disconnected", lastUpdateAt: null });
+    forceReconnect.mockResolvedValue(undefined);
+
+    await checkOnce("live"); // fires the one immediate notification
+    await checkOnce("live"); // still within the stuck threshold -- no new notification
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it("attempts a soft forceReconnect once the connection has been stuck long enough", async () => {
     vi.useFakeTimers();
     const { checkOnce, resetConnectionWatchdogForTests } = await import("../connectionWatchdog");

@@ -4,6 +4,7 @@ import { KillSwitchControl } from "@/components/dashboard/KillSwitchControl";
 import { EmergencyStopControl } from "@/components/dashboard/EmergencyStopControl";
 import { AutopilotLockControl } from "@/components/dashboard/AutopilotLockControl";
 import { ConnectionStatus } from "@/components/dashboard/ConnectionStatus";
+import { DegradedModeBanner } from "@/components/dashboard/DegradedModeBanner";
 import { SystemAlertBell } from "@/components/dashboard/SystemAlertBell";
 import { EngineModeControl } from "@/components/dashboard/EngineModeControl";
 import { ExecutionPolicyControl } from "@/components/dashboard/ExecutionPolicyControl";
@@ -14,6 +15,7 @@ import { DisclaimerFooter } from "@/components/dashboard/DisclaimerFooter";
 export default function DashboardPage() {
   return (
     <main className="min-h-dvh bg-zinc-950 text-zinc-100">
+      <DegradedModeBanner />
       <header className="flex flex-col gap-3 border-b border-white/10 px-4 py-4 sm:px-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>

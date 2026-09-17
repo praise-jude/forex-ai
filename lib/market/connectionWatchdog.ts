@@ -45,6 +45,25 @@ export async function checkOnce(accountKey: AccountKey): Promise<void> {
   const since = state.unhealthySince.get(accountKey);
   if (since === undefined) {
     state.unhealthySince.set(accountKey, Date.now());
+    // Fired immediately (this poll tick), not after STUCK_THRESHOLD_MS -- the later
+    // escalation notifications below exist to report on *automatic recovery attempts*,
+    // which only makes sense once several minutes have passed. But a real incident
+    // (2026-09-17: the live account's broker session dropped for over an hour) showed
+    // the operator only discovered a live disconnect by chance, well after auto-trading
+    // had gone quiet -- they need to know it happened at all, right away, independent of
+    // whether the automatic recovery below ever kicks in or succeeds. Scoped to
+    // "disconnected" only (not "reconnecting", which is usually a brief, self-resolving
+    // blip the header status dot already covers without needing to alarm anyone).
+    if (status === "disconnected") {
+      void sendNotification({
+        category: "connection_alert",
+        title: `JUDE AI — ${accountKey.toUpperCase()} disconnected`,
+        body:
+          accountKey === "live"
+            ? "The MT5 connection just dropped, so auto-trading is paused. If a signal looks worth taking, you can place it manually in your MT5 app/Deriv web trader using the entry/SL/TP shown."
+            : "The DEMO MT5 connection just dropped -- demo auto-trading is paused until it reconnects.",
+      });
+    }
     return;
   }
   if (Date.now() - since < STUCK_THRESHOLD_MS) return;
