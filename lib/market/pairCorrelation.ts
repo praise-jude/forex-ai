@@ -39,7 +39,6 @@ const COMMODITY_GROUP: Partial<Record<Pair, string>> = {
   "XAU/USD": "precious_metals",
   "XAG/USD": "precious_metals",
   USOIL: "oil",
-  UKOIL: "oil",
 };
 
 /** Direction of a forex major's implied bet on USD itself -- "long_usd" means the

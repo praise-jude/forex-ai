@@ -67,7 +67,7 @@ describe("predictionStore", () => {
   });
 
   it("forPair() returns an empty array for a pair never set", () => {
-    expect(predictionStore.forPair("UKOIL")).toEqual([]);
+    expect(predictionStore.forPair("XAG/USD")).toEqual([]);
   });
 
   it("all() includes updates across different pairs", () => {

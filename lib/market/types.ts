@@ -2,6 +2,22 @@ import type { DimensionScore } from "./confidenceScore";
 
 export type Timeframe = "5m" | "15m" | "30m" | "1h" | "4h" | "1d";
 
+// Pruned 2026-09-17 (operator: "remove pairs we are not using") -- UKOIL, NFLX, MSFT,
+// SPCX removed entirely. None were ever in PAIRS below (purely inert config for a
+// pair no engine evaluates), but metaApiConnection.ts's stale-subscription cleanup
+// still defensively tried to unsubscribe every single one of them on every connect()
+// (see ALL_PAIRS), which is exactly the mechanism that stalled the connection for
+// hours after switching to Deriv -- UKOIL and NFLX, real confirmed incidents, both
+// broker-unrecognized names on the new account (see symbols.ts's BROKER_SYMBOL_OVERRIDE
+// history). Deliberately did NOT remove EUR/USD/USD/JPY/AUD/USD/USD/CAD/XAG/USD/
+// USD/CHF/NZD/USD/EUR/JPY/AUD/JPY the same way -- those are used across dozens of test
+// fixtures as generic example symbols unrelated to what's actually traded, and (unlike
+// UKOIL/NFLX) every one of the majors was already confirmed to have a real, working
+// Deriv symbol name with no suffix, so keeping them poses none of the actual risk this
+// cleanup was about. The bounded stale-unsubscribe timeout (see
+// STALE_UNSUBSCRIBE_TIMEOUT_MS in metaApiConnection.ts) also means an unrecognized name
+// can no longer stall the whole connection the way it used to, regardless of which
+// pairs remain here.
 export type Pair =
   | "EUR/USD"
   | "GBP/USD"
@@ -11,90 +27,40 @@ export type Pair =
   | "XAU/USD"
   | "XAG/USD"
   | "USOIL"
-  | "UKOIL"
   | "BTC/USD"
   | "USD/CHF"
   | "NZD/USD"
   | "EUR/JPY"
   | "AUD/JPY"
   | "ETH/USD"
-  | "NFLX"
-  | "MSFT"
-  | "SPCX"
-  // Deriv's Volatility 75 Index -- added 2026-09-16 for backtesting only, NOT in PAIRS
-  // below (never streamed live, never auto-traded) until real backtest evidence exists.
-  // A synthetic, algorithmically-generated instrument with a fixed 75% volatility
-  // profile, ticking continuously 24/7 (no real sessions, no real news, no weekend
-  // close) -- fundamentally different market behavior from every other Pair here, which
-  // SMC/Signer B/Range/Trend Continuation were all built and validated against real
-  // market dynamics, not this. See symbols.ts's own comment on why its broker symbol
-  // ("Volatility 75 Index") needs no BROKER_SYMBOL_OVERRIDE the way USOIL/UKOIL did.
+  // Deriv's Volatility 75 Index -- a synthetic, algorithmically-generated instrument
+  // with a fixed 75% volatility profile, ticking continuously 24/7 (no real sessions,
+  // no real news, no weekend close) -- fundamentally different market behavior from
+  // every other Pair here, which SMC/Signer B/Range/Trend Continuation were all built
+  // and validated against real market dynamics, not this. See PAIRS's own doc comment
+  // below for why it's active despite mixed backtest evidence.
   | "VOL75";
 
-// Widened from 9 to 13 on 2026-08-28, then REVERTED back to 9 the same night after
-// real production evidence: within minutes of deploying 13 pairs, the live account hit
-// a sustained, self-perpetuating candle-subscription-downgrade storm (nearly every
-// symbol repeatedly downgraded, hundreds of events, not settling over 7+ minutes) --
-// the app's own bounded 2-attempt recovery (see MarketSyncListener.onSubscriptionDowngraded)
-// couldn't keep up at this pair count, unlike at 9. See the "widen tracked pairs" and its
-// revert commit for the full incident.
-//
-// USOIL added back on 2026-09-02 -- a single-pair step, not a return to 13, and only
-// after the actual subscription-pacing story this comment asks for was solved: the
-// serialized recovery queue (no more independent per-symbol retry timers re-tripping the
-// shared rate limit), the circuit breaker (backs off entirely during a storm instead of
-// feeding it), and dropping 5m/4h/1d from live streaming (cut live subscriptions ~40%).
-//
-// EUR/USD, USD/JPY, and AUD/USD dropped later the same night -- not a subscription-storm
-// incident this time, but real, sustained MetaApi credit-limit throttling specifically on
-// BTC/USD and USOIL (see https://metaapi.cloud/docs/client/rateLimiting/: a shared,
-// account-wide credit budget, 2 credits per candle/quote update -- BTC and oil both tick
-// far more often and more erratically than a forex major, so they were burning a
-// disproportionate share of it and getting server-side downgraded repeatedly). The
-// operator explicitly prioritized keeping BTC/USD, USOIL, and XAU/USD over these three --
-// removing them frees up shared credit budget for the pairs that actually matter here,
-// same lever MetaApi's own docs suggest ("distribute subscriptions" -- the only version of
-// that available on a single account is tracking fewer symbols).
-//
-// USD/CAD and NZD/USD dropped the same night, a few hours later -- confirmed the 7-pair
-// cut above didn't fully clear the throttling, it just moved which symbol absorbed it
-// next (NZD/USD hit the same "downgraded -- circuit open" pattern BTC/USD and USOIL
-// had). Real evidence the account's overall MetaApi tier is under sustained pressure
-// independent of which specific symbols are tracked, not something fixable by picking a
-// different 7. Down to 4 now.
-//
-// USD/CHF swapped back out for USOIL on 2026-09-04 at the operator's explicit request --
-// USOIL is a priority instrument for them (see the 2026-09-02 note above), and keeping
-// the count at 4 means no net subscription-load increase. USOIL gets FULL live candle
-// subscriptions this time, not the quote-only tier it occupied before: a quote-only
-// pair can't feed "Check a pair", manual-trade suggestions, or the signal engines, which
-// defeated the point of tracking it at all.
-//
-// ETH/USD added back on 2026-09-05 -- the operator wanted to widen coverage after this
-// account had sat at 4 pairs for a day with no further throttling/downgrade events, and
-// deliberately chose a single-pair step (not the 3 first asked for) given the above
-// history of repeated reverts at 7. Same crypto/high-tick-rate profile as BTC/USD --
-// exactly the kind of symbol the 2026-09-02 credit-throttling incident called out as a
-// disproportionate credit-budget consumer, so this is a real, not risk-free, test of
-// whether the account's MetaApi tier can sustain 5 rather than a permanent fix. Revert
-// to 4 immediately if the same "downgraded -- circuit open" pattern reappears (see
-// MarketSyncListener.onSubscriptionDowngraded's own circuit breaker).
+// Real, hard-won lesson from months on the old Exness account, still relevant on Deriv:
+// MetaApi enforces a shared, account-wide credit budget (2 credits per candle/quote
+// update -- see https://metaapi.cloud/docs/client/rateLimiting/), and fast-ticking
+// symbols (crypto, and even more so a synthetic index like VOL75 that ticks every
+// couple of seconds 24/7) burn a disproportionate share of it. Adding pairs back too
+// aggressively repeatedly caused a self-perpetuating candle-subscription-downgrade
+// storm in production (see MarketSyncListener.onSubscriptionDowngraded's own circuit
+// breaker, built specifically to survive one). If that pattern reappears after any
+// future pair addition, the fix that has always actually worked is fewer symbols, not
+// a different mix of the same count.
 //
 // VOL75 added 2026-09-17 on an explicit operator decision to ship despite mixed
-// backtest evidence (see VOL75's own doc comment on the Pair union above) -- 90-day
-// SMC results looked strong (5 trades, 80% win, 1.40 avgR) but the 180-day window
-// disagreed sharply (14 trades, 42.9% win, 0.29 avgR), the same "windows disagree, don't
-// trust it" pattern that blocked every other change tonight, this time overridden
-// deliberately rather than followed. It also only fired 14 times in 180 days despite
-// trading 24/7 -- SMC's killzone gate still only evaluates during real London/NY
-// session hours regardless of the underlying instrument's own hours, so this doesn't
-// actually solve "more trade frequency" the way it might sound like it would. Real,
-// separate risk on top of the evidence question: Deriv's synthetic indices tick far
-// more constantly than even BTC/USD/ETH/USD (already flagged above as disproportionate
-// MetaApi credit-budget consumers) -- watch closely for the same subscription-downgrade/
-// credit-throttling pattern documented throughout this file's own history, right after
-// finally stabilizing this account's connection. Revert immediately (drop VOL75 from
-// this array) if it reappears.
+// backtest evidence -- 90-day SMC results looked strong (5 trades, 80% win, 1.40 avgR)
+// but the 180-day window disagreed sharply (14 trades, 42.9% win, 0.29 avgR), the same
+// "windows disagree, don't trust it" pattern that blocked every other change this
+// session, here overridden deliberately with the tradeoff laid out plainly first. It
+// also only fired 14 times in 180 days despite trading 24/7 -- SMC's killzone gate
+// still only evaluates during real London/NY session hours regardless of the
+// underlying instrument's own hours, so this doesn't actually solve "more trade
+// frequency" the way it sounds like it would.
 export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL", "ETH/USD", "VOL75"];
 
 export interface Candle {

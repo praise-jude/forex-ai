@@ -37,10 +37,6 @@ describe("isCorrelated", () => {
     expect(isCorrelated("XAU/USD", "long", "XAG/USD", "short")).toBe(false);
   });
 
-  it("flags oil pairs in the same direction as correlated", () => {
-    expect(isCorrelated("USOIL", "long", "UKOIL", "long")).toBe(true);
-  });
-
   it("does not cross-correlate metals with oil", () => {
     expect(isCorrelated("XAU/USD", "long", "USOIL", "long")).toBe(false);
   });

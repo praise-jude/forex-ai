@@ -15,16 +15,12 @@ const PAIR_SPOKEN_NAMES: Record<Pair, string> = {
   "XAU/USD": "Gold against the US Dollar",
   "XAG/USD": "Silver against the US Dollar",
   USOIL: "US Crude Oil",
-  UKOIL: "UK Brent Oil",
   "BTC/USD": "Bitcoin against the US Dollar, B T C U S D",
   "USD/CHF": "US Dollar against the Swiss Franc, U S D C H F",
   "NZD/USD": "New Zealand Dollar against the US Dollar, N Z D U S D",
   "EUR/JPY": "Euro against the Japanese Yen, E U R J P Y",
   "AUD/JPY": "Australian Dollar against the Japanese Yen, A U D J P Y",
   "ETH/USD": "Ethereum against the US Dollar, E T H U S D",
-  NFLX: "Netflix",
-  MSFT: "Microsoft",
-  SPCX: "SpaceX",
   VOL75: "Volatility 75 Index",
 };
 

@@ -47,7 +47,7 @@ function seedDaily(pair: Pair, closes: number[]): void {
   candleStore.seed(pair, "1d", candles);
 }
 
-const ALL_PAIRS: Pair[] = ["EUR/USD", "GBP/USD", "USD/CAD", "USD/JPY", "AUD/USD", "XAU/USD", "XAG/USD", "UKOIL", "BTC/USD", "USOIL"];
+const ALL_PAIRS: Pair[] = ["EUR/USD", "GBP/USD", "USD/CAD", "USD/JPY", "AUD/USD", "XAU/USD", "XAG/USD", "BTC/USD", "USOIL"];
 
 function clearAllCandles(): void {
   for (const pair of ALL_PAIRS) candleStore.seed(pair, "1d", []);

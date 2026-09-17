@@ -24,7 +24,6 @@ const BASE_CONFIG: Record<Pair, { symbol: string; pip: number; decimals: number 
   "XAU/USD": { symbol: "XAUUSD", pip: 0.01, decimals: 3 },
   "XAG/USD": { symbol: "XAGUSD", pip: 0.01, decimals: 3 },
   "USOIL": { symbol: "USOIL", pip: 1, decimals: 3 },
-  "UKOIL": { symbol: "UKOIL", pip: 1, decimals: 3 },
   "BTC/USD": { symbol: "BTCUSD", pip: 0.01, decimals: 2 },
   // Confirmed against a real getSymbolSpecification call on this account's own
   // USDCHFm/NZDUSDm/EURJPYm symbols, same discipline as every other row above.
@@ -37,17 +36,12 @@ const BASE_CONFIG: Record<Pair, { symbol: string; pip: number; decimals: number 
   // Confirmed against a real getSymbolSpecification call on this account's own
   // ETHUSDm symbol (digits: 2, pipSize: 0.01) -- identical shape to BTC/USD above.
   "ETH/USD": { symbol: "ETHUSD", pip: 0.01, decimals: 2 },
-  // Confirmed against a real getSymbolSpecification call on this account's own
-  // NFLXm/MSFTm/SPCXm symbols: pipSize 1, digits 2, point 0.01 for all three.
-  NFLX: { symbol: "NFLX", pip: 1, decimals: 2 },
-  MSFT: { symbol: "MSFT", pip: 1, decimals: 2 },
-  SPCX: { symbol: "SPCX", pip: 1, decimals: 2 },
   // Confirmed 2026-09-16 against a real getSymbolSpecification call on Deriv (SVG)
   // LLC's own account: contractSize 1, digits 2, tickSize 0.01 -- same shape as BTC/USD
   // and ETH/USD above. Real broker name directly, no BROKER_SYMBOL_OVERRIDE needed --
-  // unlike USOIL/UKOIL, there's no pre-existing external plain-ticker convention (a
-  // TradingView alert, say) for this brand-new pair that a space-containing broker name
-  // here would collide with.
+  // unlike USOIL (which needed one, see below), there's no pre-existing external
+  // plain-ticker convention (a TradingView alert, say) for this brand-new pair that a
+  // space-containing broker name here would collide with.
   VOL75: { symbol: "Volatility 75 Index", pip: 0.01, decimals: 2 },
 };
 
@@ -60,30 +54,27 @@ export function isCrypto(pair: Pair): boolean {
   return CRYPTO_PAIRS.has(pair);
 }
 
-// Individual stocks trade on their own daily window (confirmed via real
-// quoteSessions/tradeSessions data: NFLX/MSFT ~10:00-19:44, SPCX ~08:01-23:58, both
-// Mon-Fri only) -- neither the forex killzone window nor crypto's 24/7 pattern. Rather
-// than hardcoding a converted UTC window here (broker "server time" commonly drifts on
-// its own DST schedule through the year, so a conversion verified today isn't
-// guaranteed to stay correct), signalEngine.ts exempts these from the killzone gate the
-// same way crypto is exempted: the real candle stream itself only ever produces bars
-// during actual trading hours (brokers don't backfill closed-market candles), so both
-// live (candle-close events) and backtest (iterating the real fetched array) already
-// naturally enforce real hours with zero special-casing -- see
-// backtestEngine.ts's own comment on this.
-const STOCK_PAIRS: ReadonlySet<Pair> = new Set(["NFLX", "MSFT", "SPCX"]);
+// Individual stocks (NFLX/MSFT/SPCX) traded on this app once, each on its own daily
+// window (confirmed via real quoteSessions/tradeSessions data), neither the forex
+// killzone window nor crypto's 24/7 pattern -- signalEngine.ts's own isStock() exemption
+// existed for that. Removed entirely 2026-09-17 (operator: "remove pairs we are not
+// using") along with the pairs themselves; STOCK_PAIRS stays as a real, empty set (not
+// deleted outright) so isStock() and its two real call sites (signalEngine.ts,
+// marketHours.ts) keep working correctly -- always false, since there are no stock
+// pairs left -- without touching that gate logic for a hypothetical future stock pair.
+const STOCK_PAIRS: ReadonlySet<Pair> = new Set([]);
 
 export function isStock(pair: Pair): boolean {
   return STOCK_PAIRS.has(pair);
 }
 
-// Oil (USOIL/UKOIL) is a USD-quoted commodity that trends through Asia and the full US
+// Oil (USOIL) is a USD-quoted commodity that trends through Asia and the full US
 // session, not a forex pair -- unlike the FX majors, its move isn't concentrated in the
 // London/NY overlap. signalEngine.ts exempts it from the killzone gate for the same
-// structural reason it exempts crypto and stocks (see its own comment): restricting a
-// 23-hour commodity to a 5-hour forex window would suppress the majority of its real
-// setups. This is what "USOIL as a priority instrument" concretely means in the engine.
-const COMMODITY_PAIRS: ReadonlySet<Pair> = new Set(["USOIL", "UKOIL"]);
+// structural reason it exempts crypto (see its own comment): restricting a 23-hour
+// commodity to a 5-hour forex window would suppress the majority of its real setups.
+// This is what "USOIL as a priority instrument" concretely means in the engine.
+const COMMODITY_PAIRS: ReadonlySet<Pair> = new Set(["USOIL"]);
 
 export function isCommodity(pair: Pair): boolean {
   return COMMODITY_PAIRS.has(pair);
@@ -128,16 +119,6 @@ const BROKER_SYMBOL_OVERRIDE: Partial<Record<Pair, string>> = {
   // Confirmed 2026-09-16 against a real getSymbolSpecification call on Deriv (SVG)
   // LLC's own account after switching brokers from Exness.
   USOIL: "US Oil",
-  // UKOIL isn't in today's active PAIRS, but metaApiConnection.ts's stale-subscription
-  // cleanup still tries to unsubscribe every historically-named Pair defensively (see
-  // ALL_PAIRS's own doc comment) -- without this override it was requesting "UKOIL"
-  // unsuffixed, a symbol name Deriv's broker terminal doesn't recognize at all (their
-  // real name is "UK Brent Oil", same space-and-words pattern as "US Oil" above). A real,
-  // confirmed incident (2026-09-16): unsubscribing from a broker-unrecognized symbol name
-  // hung/timed out on every single connection attempt after switching to Deriv, which
-  // stalled the ENTIRE connect() sequence behind it (the loop awaits each call in turn)
-  // -- not a slow account, a wrong symbol name for a pair nothing even trades right now.
-  UKOIL: "UK Brent Oil",
 };
 
 const CONFIG: Record<Pair, PairConfig> = Object.fromEntries(
