@@ -25,6 +25,7 @@ const PAIR_SPOKEN_NAMES: Record<Pair, string> = {
   NFLX: "Netflix",
   MSFT: "Microsoft",
   SPCX: "SpaceX",
+  VOL75: "Volatility 75 Index",
 };
 
 // Three independent signal engines (15m/30m/1h, see SIGNAL_TIMEFRAMES in

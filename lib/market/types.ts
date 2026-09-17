@@ -20,7 +20,16 @@ export type Pair =
   | "ETH/USD"
   | "NFLX"
   | "MSFT"
-  | "SPCX";
+  | "SPCX"
+  // Deriv's Volatility 75 Index -- added 2026-09-16 for backtesting only, NOT in PAIRS
+  // below (never streamed live, never auto-traded) until real backtest evidence exists.
+  // A synthetic, algorithmically-generated instrument with a fixed 75% volatility
+  // profile, ticking continuously 24/7 (no real sessions, no real news, no weekend
+  // close) -- fundamentally different market behavior from every other Pair here, which
+  // SMC/Signer B/Range/Trend Continuation were all built and validated against real
+  // market dynamics, not this. See symbols.ts's own comment on why its broker symbol
+  // ("Volatility 75 Index") needs no BROKER_SYMBOL_OVERRIDE the way USOIL/UKOIL did.
+  | "VOL75";
 
 // Widened from 9 to 13 on 2026-08-28, then REVERTED back to 9 the same night after
 // real production evidence: within minutes of deploying 13 pairs, the live account hit

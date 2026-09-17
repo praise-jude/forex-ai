@@ -42,6 +42,13 @@ const BASE_CONFIG: Record<Pair, { symbol: string; pip: number; decimals: number 
   NFLX: { symbol: "NFLX", pip: 1, decimals: 2 },
   MSFT: { symbol: "MSFT", pip: 1, decimals: 2 },
   SPCX: { symbol: "SPCX", pip: 1, decimals: 2 },
+  // Confirmed 2026-09-16 against a real getSymbolSpecification call on Deriv (SVG)
+  // LLC's own account: contractSize 1, digits 2, tickSize 0.01 -- same shape as BTC/USD
+  // and ETH/USD above. Real broker name directly, no BROKER_SYMBOL_OVERRIDE needed --
+  // unlike USOIL/UKOIL, there's no pre-existing external plain-ticker convention (a
+  // TradingView alert, say) for this brand-new pair that a space-containing broker name
+  // here would collide with.
+  VOL75: { symbol: "Volatility 75 Index", pip: 0.01, decimals: 2 },
 };
 
 // Crypto trades 24/7 with no ICT-style institutional session structure the killzone
