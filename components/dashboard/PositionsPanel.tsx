@@ -73,6 +73,33 @@ function isRunningLongForALoss(position: OpenPosition, stats: DurationStats | nu
 function PositionRow({ position, risk, now }: { position: OpenPosition; risk: PositionRiskAssessment | undefined; now: number }) {
   const isLong = position.direction === "long";
   const inProfit = position.profit >= 0;
+  const [closing, setClosing] = useState(false);
+
+  // Real operator request: bank a winning trade's profit right now rather than wait for
+  // its take-profit to be hit (or reverse first) -- a genuine early-exit decision, not
+  // an emergency stop, so this is deliberately separate from EmergencyStopControl.tsx's
+  // "close ALL positions" panic button. Confirmed the same way that one is, since this
+  // is equally irreversible once sent.
+  async function closeThisPosition() {
+    if (!window.confirm(`Close this ${position.pair} ${isLong ? "long" : "short"} now at ${inProfit ? "+" : ""}${position.profit.toFixed(2)}? This cannot be undone.`)) {
+      return;
+    }
+    setClosing(true);
+    try {
+      const res = await fetch(`/api/positions/${encodeURIComponent(position.id)}/close`, { method: "POST" });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || body?.success === false) {
+        window.alert(`Couldn't close ${position.pair}: ${body?.message ?? "unknown error"}`);
+      }
+      // No local state mutation on success -- PositionsPanel's own 1s poll picks up the
+      // real closed state within a second, the same source of truth every other field
+      // on this row already reads from.
+    } catch (error) {
+      window.alert(`Couldn't close ${position.pair}: ${error instanceof Error ? error.message : "network error"}`);
+    } finally {
+      setClosing(false);
+    }
+  }
   const { data: durationStats } = usePolledResource<DurationStats>(
     `duration:${position.pair}`,
     () => fetchDurationStatsForPair(position.pair),
@@ -103,6 +130,16 @@ function PositionRow({ position, risk, now }: { position: OpenPosition; risk: Po
         <span className="tabular-nums">
           {formatPrice(position.pair, position.openPrice)} &rarr; {formatPrice(position.pair, position.currentPrice)}
         </span>
+      </div>
+      <div className="mt-1.5 flex justify-end">
+        <button
+          type="button"
+          onClick={closeThisPosition}
+          disabled={closing}
+          className="rounded-md border border-white/10 bg-zinc-700/50 px-2 py-1 text-[11px] font-semibold text-zinc-300 transition hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {closing ? "Closing…" : "Close now"}
+        </button>
       </div>
       {/* Only for a trade this app itself placed -- openedAt is undefined for a
           position opened directly on the broker outside the app (see OpenPosition's own

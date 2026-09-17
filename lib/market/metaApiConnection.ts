@@ -1707,8 +1707,9 @@ export async function modifyPosition(positionId: string, input: ModifyPositionIn
 }
 
 /**
- * Used by positionInvalidation.ts's early-exit path -- never called anywhere else. Same
- * non-throwing-on-broker-rejection posture as modifyPosition/placeMarketOrder above.
+ * Used by positionInvalidation.ts's early-exit path, and by app/api/positions/[id]/close
+ * for an operator's own manual "close this one now" click. Same non-throwing-on-broker-
+ * rejection posture as modifyPosition/placeMarketOrder above.
  */
 export async function closePosition(positionId: string, accountKey: AccountKey = "live"): Promise<ModifyPositionResult> {
   const connection = stateFor(accountKey).connection;
