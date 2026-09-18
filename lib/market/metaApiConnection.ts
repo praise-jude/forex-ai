@@ -1608,28 +1608,41 @@ interface FillPriceLookup {
   attempts: number;
   /** Only populated on timeout -- the real position ids present at that moment, so a
    * genuine id-matching bug can be told apart from the sync just not catching up yet. */
-  presentIds?: number[];
+  presentIds?: (string | number)[];
 }
 
+// Real, confirmed root cause (2026-09-18): this compared p.id (declared `number` in the
+// SDK's own .d.ts) against Number(positionId) -- but fillPriceCheckLog's persisted
+// evidence showed EVERY SINGLE recorded check (33 of 33 since the retry/logging went in
+// on 2026-09-12) timed out as "not found", even though the exact broker position id it
+// was looking for was present in presentIds every single time -- e.g. brokerPositionId
+// "5779095613" alongside presentIds ["5779095613"]. That is not the sync failing to
+// catch up (which would show the id genuinely absent); it's a strict-equality type
+// mismatch: this account's real terminalState.positions carry `.id` as a STRING at
+// runtime despite the SDK's own type declaration, so `p.id === Number(positionId)`
+// (string === number) can never be true regardless of whether the value matches.
+// filledEntry has silently fallen back to requestedEntry on 100% of trades since this
+// diagnostic existed -- real entry slippage has never actually been measured. Comparing
+// both sides as strings fixes it regardless of which runtime type either side turns out
+// to be, without needing to trust either declared type.
 /** Polls the connection's own terminal state for the newly-opened position (real
  * fill price included) for up to FILL_PRICE_POLL_TIMEOUT_MS -- see placeMarketOrder's
  * own doc comment for why a single immediate check missed it most of the time. Never
  * throws; `position` is undefined on timeout, letting the caller fall back honestly. */
 async function waitForOpenedPosition(connection: StreamingMetaApiConnectionInstance, positionId: string | undefined): Promise<FillPriceLookup> {
   if (positionId === undefined) return { position: undefined, attempts: 0 };
-  const numericId = Number(positionId);
   const deadline = Date.now() + FILL_PRICE_POLL_TIMEOUT_MS;
   let attempts = 0;
   for (;;) {
     attempts++;
-    const position = connection.terminalState.positions.find((p) => p.id === numericId);
+    const position = connection.terminalState.positions.find((p) => String(p.id) === positionId);
     if (position) {
-      console.log(`[metaapi] waitForOpenedPosition found id=${numericId} after ${attempts} attempt(s), openPrice=${position.openPrice}`);
+      console.log(`[metaapi] waitForOpenedPosition found id=${positionId} after ${attempts} attempt(s), openPrice=${position.openPrice}`);
       return { position, attempts };
     }
     if (Date.now() >= deadline) {
       const presentIds = connection.terminalState.positions.map((p) => p.id);
-      console.log(`[metaapi] waitForOpenedPosition TIMED OUT for id=${numericId} after ${attempts} attempt(s); terminalState.positions ids=[${presentIds.join(", ")}]`);
+      console.log(`[metaapi] waitForOpenedPosition TIMED OUT for id=${positionId} after ${attempts} attempt(s); terminalState.positions ids=[${presentIds.join(", ")}]`);
       return { position: undefined, attempts, presentIds };
     }
     await new Promise((resolve) => setTimeout(resolve, FILL_PRICE_POLL_INTERVAL_MS));

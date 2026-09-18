@@ -281,7 +281,10 @@ export const fillPriceCheckLog = pgTable("fill_price_check_log", {
   /** Only populated when `found` is false -- the real position ids that WERE present in
    * terminalState.positions at the moment of timeout, for comparing against
    * brokerPositionId by hand (a genuine id-matching bug vs. the sync just not having
-   * caught up in time look identical from `found` alone). */
-  presentPositionIds: jsonb("present_position_ids").$type<number[] | null>(),
+   * caught up in time look identical from `found` alone). Typed loosely (string | number)
+   * -- this is exactly the field that caught the real 2026-09-18 id-type mismatch bug
+   * (terminalState.positions[].id is `number` per the SDK's own .d.ts, but was actually a
+   * string at runtime for this account), so it must not assume either type is correct. */
+  presentPositionIds: jsonb("present_position_ids").$type<(string | number)[] | null>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
 });

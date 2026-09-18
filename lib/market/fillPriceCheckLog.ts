@@ -23,7 +23,7 @@ export function recordFillPriceCheck(input: {
   found: boolean;
   attempts: number;
   openPrice: number | null;
-  presentPositionIds: number[] | null;
+  presentPositionIds: (string | number)[] | null;
 }): void {
   const db = getOptionalDb();
   if (!db) return;
