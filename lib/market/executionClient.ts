@@ -55,6 +55,20 @@ export function statusFromBlockedOutcome(code: string, reason: string): CardStat
 // produces the blank "This page couldn't load" crash screen, not the slow request itself.
 const EXECUTE_TIMEOUT_MS = 20_000;
 
+// Reloading (or closing the tab) while this request is in flight is the real, confirmed
+// cause of the blank "This page couldn't load" crash screen operators keep hitting on
+// Buy/Sell (see EXECUTE_TIMEOUT_MS's own comment) -- not the slow request itself, which
+// this function already handles gracefully via the timeout above. A broker round-trip
+// that legitimately takes several seconds, with nothing on screen but a static "Placing
+// order…" label, reads as "frozen" to an operator and is exactly what pushes them to hit
+// reload mid-request. The native beforeunload confirm dialog can't be worded (browsers
+// show their own fixed text), but it buys the one thing that actually matters here: a
+// moment of friction that stops an impulsive reload before it strands the order attempt.
+function warnBeforeUnload(event: BeforeUnloadEvent): void {
+  event.preventDefault();
+  event.returnValue = "";
+}
+
 export async function executeSignalRequest(
   signalId: string,
   confirmationPhrase: string,
@@ -62,6 +76,7 @@ export async function executeSignalRequest(
 ): Promise<ExecuteResponse> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), EXECUTE_TIMEOUT_MS);
+  window.addEventListener("beforeunload", warnBeforeUnload);
   try {
     const res = await fetch(`/api/signals/${signalId}/execute`, {
       method: "POST",
@@ -75,5 +90,6 @@ export async function executeSignalRequest(
     return { status: "network_error" };
   } finally {
     clearTimeout(timer);
+    window.removeEventListener("beforeunload", warnBeforeUnload);
   }
 }

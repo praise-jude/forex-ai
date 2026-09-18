@@ -203,6 +203,15 @@ export function TradeProposalCard({
           ⏸ Wait
         </button>
       </div>
+      {busy && (
+        // Reassurance, not just a spinner -- a broker round-trip can legitimately take
+        // several seconds, and a bare "Placing order…" with nothing else changing reads
+        // as frozen, which is what pushes an operator to reload (the real, confirmed
+        // cause of the blank "page couldn't load" crash screen -- see
+        // executionClient.ts's own comments). executeSignalRequest also now warns via
+        // the browser's own beforeunload prompt if you try anyway.
+        <p className="mt-1.5 text-[11px] text-zinc-500">This can take up to 20 seconds — please don't refresh the page.</p>
+      )}
     </div>
   );
 }

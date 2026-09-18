@@ -310,6 +310,12 @@ export function ManualTradeWidget() {
           {submitting ? "Placing order…" : direction === "long" ? "🟢 Place Buy" : "🔴 Place Sell"}
         </button>
       </div>
+      {submitting && (
+        // Same reassurance as TradeProposalCard's busy state -- see executionClient.ts's
+        // own comments on why reloading mid-request (not the slow request itself) is the
+        // real cause of the blank "page couldn't load" crash screen.
+        <p className="mt-1.5 text-[11px] text-zinc-500">This can take up to 20 seconds — please don't refresh the page.</p>
+      )}
 
       {error && <p className="mt-2 text-xs font-semibold text-amber-400">{error}</p>}
       {placeResult && <p className="mt-2 text-xs font-semibold text-zinc-300">{describeExecuteResponse(placeResult)}</p>}
