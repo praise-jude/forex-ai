@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PAIRS, type AnalysisJob, type Pair, type PairAnalysisResult, type PredictionUpdate, type StreamEvent, type Timeframe } from "@/lib/market/types";
-import { executeSignalRequest, type ExecuteResponse } from "@/lib/market/executionClient";
+import { executeSignalRequest, warnBeforeUnload, type ExecuteResponse } from "@/lib/market/executionClient";
 import { describeExecuteResponse } from "./TradeProposalCard";
 import { buildConfirmPhrase } from "@/lib/voice/grammar";
 import { TimeframeSelector } from "./TimeframeSelector";
@@ -74,6 +74,10 @@ export function OnDemandSignalWidget({ streamEvent = null }: OnDemandSignalWidge
     if (!signal) return;
     setPlacing(true);
     setPlaceResult(null);
+    // Covers BOTH network calls below (publish, then execute) -- see
+    // executionClient.ts's warnBeforeUnload doc comment for why the publish call needs
+    // this too, not just executeSignalRequest's own internal guard.
+    window.addEventListener("beforeunload", warnBeforeUnload);
     try {
       const publishRes = await fetch("/api/signals/evaluate/publish", {
         method: "POST",
@@ -90,6 +94,7 @@ export function OnDemandSignalWidget({ streamEvent = null }: OnDemandSignalWidge
       setPlaceResult({ status: "network_error" });
     } finally {
       setPlacing(false);
+      window.removeEventListener("beforeunload", warnBeforeUnload);
     }
   };
 

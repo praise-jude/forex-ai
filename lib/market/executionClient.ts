@@ -64,7 +64,13 @@ const EXECUTE_TIMEOUT_MS = 20_000;
 // reload mid-request. The native beforeunload confirm dialog can't be worded (browsers
 // show their own fixed text), but it buys the one thing that actually matters here: a
 // moment of friction that stops an impulsive reload before it strands the order attempt.
-function warnBeforeUnload(event: BeforeUnloadEvent): void {
+// Exported so callers with a registration step BEFORE executeSignalRequest (manual trade's
+// /api/signals/manual, on-demand's /api/signals/evaluate/publish) can wrap that first fetch
+// too -- a real, confirmed gap (2026-09-18): this guard originally only wrapped
+// executeSignalRequest itself, leaving the registration call's own window completely
+// unprotected, so "it still breaks, but only for manual trades" was a real, distinct report
+// of the same root cause, not a separate bug.
+export function warnBeforeUnload(event: BeforeUnloadEvent): void {
   event.preventDefault();
   event.returnValue = "";
 }

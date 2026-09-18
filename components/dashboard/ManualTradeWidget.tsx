@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PAIRS, type MarketRegime, type Pair, type Signal } from "@/lib/market/types";
-import { executeSignalRequest, type ExecuteResponse } from "@/lib/market/executionClient";
+import { executeSignalRequest, warnBeforeUnload, type ExecuteResponse } from "@/lib/market/executionClient";
 import { buildConfirmPhrase } from "@/lib/voice/grammar";
 import { decimals } from "@/lib/market/symbols";
 import { formatPrice } from "@/lib/market/format";
@@ -139,6 +139,10 @@ export function ManualTradeWidget() {
     }
 
     setSubmitting(true);
+    // Covers BOTH network calls below (register, then execute) -- see
+    // executionClient.ts's warnBeforeUnload doc comment for why the registration call
+    // needs this too, not just executeSignalRequest's own internal guard.
+    window.addEventListener("beforeunload", warnBeforeUnload);
     try {
       const buildRes = await fetch("/api/signals/manual", {
         method: "POST",
@@ -170,6 +174,7 @@ export function ManualTradeWidget() {
       setError("Couldn't reach the server -- check your connection and try again.");
     } finally {
       setSubmitting(false);
+      window.removeEventListener("beforeunload", warnBeforeUnload);
     }
   };
 
