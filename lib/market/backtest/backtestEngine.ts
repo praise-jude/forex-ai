@@ -1,5 +1,5 @@
 import type { Candle, ExecutedTrade, MarketRegime, Pair, Signal, SignalEvaluation, SymbolSpec, Timeframe } from "../types";
-import { evaluateSignal } from "../signalEngine";
+import { evaluateSignalDualDirection } from "../signalEngine";
 import { TIMEFRAME_MS } from "../timeframes";
 import { detectMarketRegime } from "../marketRegime";
 import { calculateAdx } from "../indicators/adx";
@@ -306,26 +306,29 @@ export interface RunBacktestInput {
    * same as before this feature existed. */
   historicalNewsEvents?: EconomicEvent[];
   onBar?: (done: number, total: number) => void;
-  /** Defaults to SMC's own evaluateSignal -- overridable so other engines (e.g.
-   * rangeEngine.ts's mean-reversion evaluator, via its own evaluateSignal-shaped
+  /** Defaults to SMC's own evaluateSignalDualDirection -- overridable so other engines
+   * (e.g. rangeEngine.ts's mean-reversion evaluator, via its own evaluateSignal-shaped
    * adapter) can reuse this exact same window-walking/outcome-simulation scaffolding
    * instead of forking it. */
-  evaluate?: typeof evaluateSignal;
+  evaluate?: typeof evaluateSignalDualDirection;
 }
 
 /**
- * Walks `primary` bar by bar across the requested window, replaying evaluateSignal
- * exactly as metaApiConnection.ts does live -- same function, same gates, same
- * scoring. usdStrength/newsStatus (see evaluateSignal's own doc comment) are computed
- * for real from historical data when currencyStrengthCloses/historicalNewsEvents are
- * supplied, or fall back to the same deterministic "unavailable"/"clear" defaults as
- * before either existed when they aren't (no live connection or subscription
- * configured to source them from). On a fired signal, forward-scans the bars after it
- * via simulateOutcome.
+ * Walks `primary` bar by bar across the requested window, replaying
+ * evaluateSignalDualDirection exactly as metaApiConnection.ts's live per-candle
+ * pipeline does -- same function, same gates, same scoring (see that function's own
+ * doc comment for why live moved off single-direction evaluateSignal on 2026-09-06:
+ * a rejected counter-trend candidate used to mean a real same-data opposite-direction
+ * setup was never even checked). usdStrength/newsStatus (see evaluateSignal's own doc
+ * comment) are computed for real from historical data when
+ * currencyStrengthCloses/historicalNewsEvents are supplied, or fall back to the same
+ * deterministic "unavailable"/"clear" defaults as before either existed when they
+ * aren't (no live connection or subscription configured to source them from). On a
+ * fired signal, forward-scans the bars after it via simulateOutcome.
  */
 export function runBacktest(input: RunBacktestInput): BacktestBarResult[] {
   const { pair, timeframe, primary, h1, h4, d1, windowStart, windowEnd } = input;
-  const evaluate = input.evaluate ?? evaluateSignal;
+  const evaluate = input.evaluate ?? evaluateSignalDualDirection;
   const results: BacktestBarResult[] = [];
 
   const startIndex = primary.findIndex((c) => c.time >= windowStart);
