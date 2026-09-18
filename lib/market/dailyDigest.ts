@@ -1,6 +1,18 @@
 import fs from "node:fs";
 import { getPerformanceBreakdown, getPerformanceStats, tradeJournal } from "./tradeJournal";
 import { sendNotification } from "./pushNotifier";
+import { getEngineMode } from "./engineMode";
+
+// Operator-set bar for "is DEMO showing enough real evidence to consider switching to
+// LIVE" (2026-09-18) -- deliberately sample-size AND profitability, not win rate alone:
+// VOL75's own first day showed a 75% win rate that was still net -0.84R, so win rate by
+// itself would have said "ready" on genuinely bad evidence. 30/15 mirrors the same
+// "single digits is noise" reasoning the VOL75 90-day-vs-180-day backtest comparison
+// already established (5 trades looked great at 80% win rate, 8.0 PF; the fuller
+// 180-day sample told the real story at 42.9%/1.50 PF).
+const READINESS_MIN_TOTAL_TRADES = 30;
+const READINESS_MIN_PAIR_TRADES = 15;
+const READINESS_TRACKED_PAIR = "VOL75";
 
 // Runtime state, not source -- survives a restart so a redeploy right at the daily
 // boundary can't cause a duplicate (or missed) digest. Same on-disk-JSON-file
@@ -53,13 +65,45 @@ function startOfUtcDay(date: Date): number {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
 }
 
+function sumR(entries: { rMultiple: number | null }[]): number {
+  return entries.reduce((sum, e) => sum + (e.rMultiple ?? 0), 0);
+}
+
+/** All-time (not just today) DEMO-account progress toward READINESS_MIN_TOTAL_TRADES/
+ * READINESS_MIN_PAIR_TRADES -- only meaningful while still on DEMO, so buildDigestMessage
+ * omits this line entirely once the operator has switched to LIVE. */
+function buildReadinessLine(): string | null {
+  if (getEngineMode() !== "demo") return null;
+
+  const demoEntries = tradeJournal.all().filter((e) => e.account === "demo");
+  const totalCount = demoEntries.length;
+  const totalR = sumR(demoEntries);
+
+  const pairEntries = demoEntries.filter((e) => e.pair === READINESS_TRACKED_PAIR);
+  const pairCount = pairEntries.length;
+  const pairR = sumR(pairEntries);
+
+  const totalReady = totalCount >= READINESS_MIN_TOTAL_TRADES && totalR > 0;
+  const pairReady = pairCount >= READINESS_MIN_PAIR_TRADES && pairR > 0;
+
+  if (totalReady && pairReady) {
+    return `Live readiness: MET -- ${totalCount} demo trades (${totalR >= 0 ? "+" : ""}${totalR.toFixed(1)}R), ${READINESS_TRACKED_PAIR} ${pairCount} trades (${pairR >= 0 ? "+" : ""}${pairR.toFixed(1)}R). Real evidence now supports considering LIVE.`;
+  }
+  const totalRPart = totalCount > 0 ? ` (${totalR >= 0 ? "+" : ""}${totalR.toFixed(1)}R)` : "";
+  const pairRPart = pairCount > 0 ? ` (${pairR >= 0 ? "+" : ""}${pairR.toFixed(1)}R)` : "";
+  return `Live readiness: ${totalCount}/${READINESS_MIN_TOTAL_TRADES} demo trades${totalRPart}, ${READINESS_TRACKED_PAIR} ${pairCount}/${READINESS_MIN_PAIR_TRADES}${pairRPart}. Not enough evidence yet${totalR < 0 || pairR < 0 ? " (currently net negative)" : ""}.`;
+}
+
 function buildDigestMessage(now: Date): { title: string; body: string } {
   const cutoff = startOfUtcDay(now);
   const todaysEntries = tradeJournal.all().filter((e) => e.closedAt >= cutoff);
   const stats = getPerformanceStats(todaysEntries);
 
+  const readinessLine = buildReadinessLine();
+
   if (stats.count === 0) {
-    return { title: "Daily Auto Pilot digest", body: "No closed trades today." };
+    const body = readinessLine ? `No closed trades today.\n${readinessLine}` : "No closed trades today.";
+    return { title: "Daily Auto Pilot digest", body };
   }
 
   const rPart = stats.averageR === null ? "" : ` ${stats.averageR >= 0 ? "+" : ""}${stats.averageR.toFixed(1)}R avg`;
@@ -79,6 +123,9 @@ function buildDigestMessage(now: Date): { title: string; body: string } {
     });
   if (pairLines.length > 1) {
     body += `\n${pairLines.join("\n")}`;
+  }
+  if (readinessLine) {
+    body += `\n${readinessLine}`;
   }
 
   return { title: "Daily Auto Pilot digest", body };
