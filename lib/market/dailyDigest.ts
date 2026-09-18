@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { getPerformanceStats, tradeJournal } from "./tradeJournal";
+import { getPerformanceBreakdown, getPerformanceStats, tradeJournal } from "./tradeJournal";
 import { sendNotification } from "./pushNotifier";
 
 // Runtime state, not source -- survives a restart so a redeploy right at the daily
@@ -63,10 +63,25 @@ function buildDigestMessage(now: Date): { title: string; body: string } {
   }
 
   const rPart = stats.averageR === null ? "" : ` ${stats.averageR >= 0 ? "+" : ""}${stats.averageR.toFixed(1)}R avg`;
-  return {
-    title: "Daily Auto Pilot digest",
-    body: `${stats.count} trade${stats.count === 1 ? "" : "s"} today: ${stats.winRate.toFixed(0)}% win rate.${rPart}`,
-  };
+  let body = `${stats.count} trade${stats.count === 1 ? "" : "s"} today: ${stats.winRate.toFixed(0)}% win rate.${rPart}`;
+
+  // Per-pair breakdown -- the aggregate line above answers "am I profitable today", this
+  // answers "which pair is that actually coming from" without the operator having to ask
+  // for it separately, same reasoning getPerformanceBreakdown's own doc comment gives.
+  // Only shown once more than one pair traded today; a single-pair day would just repeat
+  // the aggregate line above.
+  const byPair = getPerformanceBreakdown(todaysEntries, "pair");
+  const pairLines = Object.entries(byPair)
+    .sort(([, a], [, b]) => b.count - a.count)
+    .map(([pair, s]) => {
+      const pairRPart = s.averageR === null ? "" : ` ${s.averageR >= 0 ? "+" : ""}${s.averageR.toFixed(1)}R`;
+      return `  ${pair}: ${s.count}t, ${s.winRate.toFixed(0)}% win${pairRPart}`;
+    });
+  if (pairLines.length > 1) {
+    body += `\n${pairLines.join("\n")}`;
+  }
+
+  return { title: "Daily Auto Pilot digest", body };
 }
 
 async function tick(): Promise<void> {

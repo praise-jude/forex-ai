@@ -9,6 +9,8 @@ import { detectMarketRegime } from "@/lib/market/marketRegime";
 import { calculateAdx } from "@/lib/market/indicators/adx";
 import { calculateAtr } from "@/lib/market/indicators/atr";
 import { checkNews } from "@/lib/market/newsFilter";
+import { emaTrendDirection } from "@/lib/market/indicators/emaTrend";
+import { TREND_AGREEMENT_MODE_DEFAULT } from "@/lib/market/signalEngine";
 
 export const runtime = "nodejs";
 
@@ -47,6 +49,30 @@ export async function POST(request: Request) {
   }
   if (typeof body?.stopLoss !== "number" || typeof body?.takeProfit !== "number") {
     return Response.json({ error: "stopLoss and takeProfit are required numbers" }, { status: 400 });
+  }
+
+  // Same D1/H4 trend-agreement hard gate evaluateDirectionalCandidate applies to every
+  // auto-detected signal -- a hand-entered trade used to skip it entirely, which meant a
+  // manual long straight into a bearish D1+H4 (or the short-side mirror) went through
+  // with no check at all. TREND_AGREEMENT_MODE_DEFAULT ("d1_or_h4") is reused rather than
+  // forked so a future change to that constant governs manual trades identically to
+  // auto-fired ones without a second place to update.
+  const zoneDirection = direction === "long" ? "bullish" : "bearish";
+  const d1Trend = emaTrendDirection(candleStore.get(pair, "1d"));
+  const h4Trend = emaTrendDirection(candleStore.get(pair, "4h"));
+  const d1Agrees = d1Trend === zoneDirection;
+  const h4Agrees = h4Trend === zoneDirection;
+  const trendAgrees = TREND_AGREEMENT_MODE_DEFAULT === "d1_or_h4" ? d1Agrees || h4Agrees : d1Agrees;
+  if (!trendAgrees) {
+    return Response.json(
+      {
+        error: "trend_disagreement",
+        message: `Blocked: D1 is ${d1Trend} and H4 is ${h4Trend} -- neither agrees with a ${direction} trade on ${pair}.`,
+        d1: d1Trend,
+        h4: h4Trend,
+      },
+      { status: 400 }
+    );
   }
 
   const price = priceStore.get(pair);
