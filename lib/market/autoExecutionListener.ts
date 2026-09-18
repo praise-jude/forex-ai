@@ -183,6 +183,15 @@ export function startAutoExecutionListener(): void {
     // it already has a human reviewing every trade via the proposal/approve flow.
     const equity = getAccountInformation(accountKey)?.equity ?? 0;
     if (requiresAcknowledgement(riskState.current(Date.now(), equity, accountKey))) {
+      // Every other block reason below (and above, via attemptExecutionWithRetry's own
+      // outcome handling) already pushes a notification -- this one silently didn't,
+      // a real gap found 2026-09-18 auditing why zero SMC-sourced trades appeared in six
+      // days of a genuinely qualifying signal existing. A halt/cooldown awaiting review
+      // is exactly the kind of "signal fired, nothing happened, and you'd have no way to
+      // know" case notifyBlocked exists for.
+      const reason = `A qualifying ${event.signal.direction} ${event.signal.pair} signal fired, but auto-execution is paused pending your review of a risk halt/cooldown -- acknowledge it in Settings if you want this (or future) signals to fire.`;
+      notifyBlocked(event.signal, reason);
+      recordBlockedOutcome(event.signal.id, "risk_ack_required", reason);
       recordOutcome(event.signal, accountKey, "blocked: risk_ack_required");
       return;
     }
