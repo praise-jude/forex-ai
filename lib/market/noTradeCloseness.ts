@@ -56,7 +56,7 @@ export function rankNoTradeCloseness(reason: NoTradeReason): NoTradeCloseness {
     case "range_below_threshold":
       return { tier: 2, label: `Scored ${reason.total.toFixed(0)}/100 so far` };
     case "weak_trend_adx":
-      return { tier: 3, label: `ADX ${reason.adx.toFixed(1)}, needs 20+` };
+      return { tier: 3, label: `ADX ${reason.adx.toFixed(1)}, needs 15+` };
     case "low_volatility":
       return { tier: 3, label: `Volatility below its recent average (ATR ${reason.atr.toFixed(5)} vs ${reason.atrAverage.toFixed(5)})` };
     case "no_boundary_touch":
