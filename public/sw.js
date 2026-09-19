@@ -18,17 +18,38 @@
 const CACHE_NAME = "forex-ai-offline-v1";
 const OFFLINE_URL = "/offline.html";
 
+// Real, confirmed gap (2026-09-19): the precache below used to be a single best-effort
+// attempt with a silent catch -- if that ONE fetch failed for any transient reason
+// during install (this file's own retry logic elsewhere documents that transient
+// failures on this app are real and common, e.g. Railway edge-routing inconsistency),
+// offline.html was never cached, and `install` never re-runs until the NEXT deploy
+// ships a new service-worker version. Every navigation-retry exhaustion in between then
+// fell all the way through to the browser's own raw "this page couldn't load" screen --
+// exactly the operator-reported symptom -- instead of the intended graceful fallback.
+// Retrying here (same backoff shape as NAVIGATE_RETRY_DELAYS_MS, deliberately not
+// importing that array to keep this event handler fully self-contained and easy to
+// reason about in isolation) makes a transient install-time failure self-heal instead
+// of silently and permanently breaking the fallback for potentially weeks.
+const PRECACHE_RETRY_DELAYS_MS = [500, 1500, 3000];
+
+async function precacheOfflinePage() {
+  const cache = await caches.open(CACHE_NAME);
+  for (let attempt = 0; attempt <= PRECACHE_RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      await cache.add(OFFLINE_URL);
+      return;
+    } catch {
+      if (attempt < PRECACHE_RETRY_DELAYS_MS.length) {
+        await new Promise((resolve) => setTimeout(resolve, PRECACHE_RETRY_DELAYS_MS[attempt]));
+      }
+      // Every retry exhausted -- fetchNavigationWithRetry's own last-chance fetch (see
+      // below) is the remaining safety net, not a second silent failure here.
+    }
+  }
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) => cache.add(OFFLINE_URL))
-      .catch(() => {
-        // Best-effort -- a failed precache just means a genuine sustained outage falls
-        // through to the browser's own native error page instead, same as before this
-        // fallback existed.
-      })
-  );
+  event.waitUntil(precacheOfflinePage());
   self.skipWaiting();
 });
 
@@ -73,11 +94,30 @@ async function fetchNavigationWithRetry(request) {
   }
   // Every retry genuinely failed -- a sustained outage, not a blip. Serve the
   // precached, static, zero-trading-data offline page instead of leaving the browser to
-  // show its own generic (and less actionable) network-error screen. Falls through to
-  // that same browser error only if even the offline page itself isn't cached yet (a
-  // brand-new install whose "install" precache never got the chance to finish).
+  // show its own generic (and less actionable) network-error screen.
   const offline = await caches.match(OFFLINE_URL, { cacheName: CACHE_NAME });
   if (offline) return offline;
+  // Self-healing last chance (2026-09-19): the precache retry above covers a transient
+  // install-time failure, but if it's STILL missing here -- an old service-worker
+  // version installed before that retry existed, or a genuinely unlucky repeat failure
+  // -- try one direct, fresh fetch for offline.html before giving up. This is a brand
+  // new connection, not a retry of the already-stranded navigation request above, so it
+  // has a real chance of succeeding even when the retries just failed (this file's own
+  // doc comment on NAVIGATE_RETRY_DELAYS_MS: the confirmed failure mode is often a
+  // stale/stranded connection to a specific Railway edge node, not a true absence of
+  // network -- a fresh request can land on a healthy edge node the stranded one
+  // couldn't). Only falls through to the raw browser error if this also genuinely fails,
+  // meaning the network is actually down, not just this one connection.
+  try {
+    const response = await fetch(OFFLINE_URL);
+    if (response.ok) {
+      const cache = await caches.open(CACHE_NAME);
+      void cache.put(OFFLINE_URL, response.clone());
+      return response;
+    }
+  } catch {
+    // Falls through to the throw below -- a genuine, real outage.
+  }
   throw lastError;
 }
 
