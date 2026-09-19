@@ -4,16 +4,21 @@ import { evaluateSpecificDirection } from "@/lib/market/signalEngine";
 
 export const runtime = "nodejs";
 
-// Same three timeframes the SMC engine actually generates signals on -- see
-// /api/signals/evaluate/route.ts's own identical list and doc comment.
-const SIGNAL_TIMEFRAMES: Timeframe[] = ["15m", "30m", "1h"];
+// Mirrors /api/signals/analyze/route.ts's own ANALYZABLE_TIMEFRAMES exactly -- this
+// route re-checks a signal "Check a pair" already produced, so it must accept every
+// timeframe that route can start a job on, or a 4h/1d result would qualify and then
+// immediately break the weakening monitor polling it. See that file's own doc comment
+// for why 4h/1d are safe here specifically (on-demand reads of already-populated
+// candleStore data, never a new live subscription) despite metaApiConnection.ts's own,
+// deliberately narrower SIGNAL_TIMEFRAMES.
+const ANALYZABLE_TIMEFRAMES: Timeframe[] = ["15m", "30m", "1h", "4h", "1d"];
 
 function isPair(value: string | null): value is Pair {
   return PAIRS.includes(value as Pair);
 }
 
-function isSignalTimeframe(value: string | null): value is Timeframe {
-  return SIGNAL_TIMEFRAMES.includes(value as Timeframe);
+function isAnalyzableTimeframe(value: string | null): value is Timeframe {
+  return ANALYZABLE_TIMEFRAMES.includes(value as Timeframe);
 }
 
 function isDirection(value: string | null): value is "long" | "short" {
@@ -41,8 +46,8 @@ export async function GET(request: Request) {
   if (!isPair(pair)) {
     return Response.json({ error: `pair must be one of ${PAIRS.join(", ")}` }, { status: 400 });
   }
-  if (!isSignalTimeframe(timeframe)) {
-    return Response.json({ error: `timeframe must be one of ${SIGNAL_TIMEFRAMES.join(", ")}` }, { status: 400 });
+  if (!isAnalyzableTimeframe(timeframe)) {
+    return Response.json({ error: `timeframe must be one of ${ANALYZABLE_TIMEFRAMES.join(", ")}` }, { status: 400 });
   }
   if (!isDirection(direction)) {
     return Response.json({ error: "direction must be one of long, short" }, { status: 400 });

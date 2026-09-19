@@ -5,7 +5,7 @@ import { PAIRS, type AnalysisJob, type Pair, type PairAnalysisResult, type Predi
 import { executeSignalRequest, warnBeforeUnload, type ExecuteResponse } from "@/lib/market/executionClient";
 import { describeExecuteResponse } from "./TradeProposalCard";
 import { buildConfirmPhrase } from "@/lib/voice/grammar";
-import { TimeframeSelector } from "./TimeframeSelector";
+import { ON_DEMAND_TIMEFRAMES, TimeframeSelector } from "./TimeframeSelector";
 import { PriceChart } from "./PriceChart";
 import { AnalysisProgressScreen } from "./AnalysisProgressScreen";
 import { AnalysisResultCard, qualifyingSignal } from "./AnalysisResultCard";
@@ -154,7 +154,7 @@ export function OnDemandSignalWidget({ streamEvent = null }: OnDemandSignalWidge
             </option>
           ))}
         </select>
-        <TimeframeSelector value={timeframe} onChange={setTimeframe} />
+        <TimeframeSelector value={timeframe} onChange={setTimeframe} timeframes={ON_DEMAND_TIMEFRAMES} />
         <button
           type="button"
           onClick={analyze}

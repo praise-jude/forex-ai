@@ -2,16 +2,40 @@
 
 import type { Timeframe } from "@/lib/market/types";
 
-// The three timeframes that actually have their own independent SMC signal engine
-// (see SIGNAL_TIMEFRAMES in metaApiConnection.ts) -- 5m/4h/1d are tracked for charting
-// and higher-timeframe trend confirmation, but never generate their own predictions,
-// so there's nothing for a user to select them into here.
-const SELECTABLE_TIMEFRAMES: Timeframe[] = ["15m", "30m", "1h"];
+// 15m/30m/1h have their own always-on LIVE SMC signal engine (see SIGNAL_TIMEFRAMES in
+// metaApiConnection.ts) -- the only timeframes the main dashboard's live chart/signal
+// card can ever show real data for (predictions only ever arrive over SSE for these
+// three), so this stays the default. 5m is excluded here too: no engine, live or
+// on-demand, evaluates it at all.
+const LIVE_TIMEFRAMES: Timeframe[] = ["15m", "30m", "1h"];
 
-export function TimeframeSelector({ value, onChange }: { value: Timeframe; onChange: (timeframe: Timeframe) => void }) {
+// 4h/1d don't run live (a 2026-09-01 production incident -- a real MetaApi
+// subscription-downgrade storm -- is why their live streaming was removed, see
+// higherTimeframeRefresh.ts), but a one-off ON-DEMAND analysis (e.g. "Check a pair")
+// can still run its real evaluation on them: candleStore already keeps 4h/1d data
+// fresh via periodic REST polling for the D1/H4 trend-context display, and a single
+// on-demand read adds no new subscription cost. Deliberately NOT the default -- only a
+// caller that actually triggers a fresh on-demand job per selection (not one reading a
+// live SSE stream keyed by timeframe) should pass this in. Must match
+// app/api/signals/analyze/route.ts's own ANALYZABLE_TIMEFRAMES. Operator request,
+// 2026-09-19.
+export const ON_DEMAND_TIMEFRAMES: Timeframe[] = ["15m", "30m", "1h", "4h", "1d"];
+
+export function TimeframeSelector({
+  value,
+  onChange,
+  timeframes = LIVE_TIMEFRAMES,
+}: {
+  value: Timeframe;
+  onChange: (timeframe: Timeframe) => void;
+  /** Defaults to the live-only set (matches the main dashboard's chart, which can only
+   * ever show real data for these) -- pass ON_DEMAND_TIMEFRAMES for a caller that
+   * triggers a fresh on-demand analysis per selection instead, like "Check a pair". */
+  timeframes?: Timeframe[];
+}) {
   return (
     <div className="flex items-center gap-0.5 rounded-lg bg-zinc-800 p-0.5">
-      {SELECTABLE_TIMEFRAMES.map((timeframe) => (
+      {timeframes.map((timeframe) => (
         <button
           key={timeframe}
           type="button"
