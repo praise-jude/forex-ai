@@ -3,6 +3,7 @@ import { candleStore } from "@/lib/market/candleStore";
 import { priceStore } from "@/lib/market/priceStore";
 import { predictionStore } from "@/lib/market/predictionStore";
 import { suggestManualTradeLevels } from "@/lib/market/manualTradeSuggestion";
+import { currentManualConfidence } from "@/lib/market/manualConfidenceCheck";
 
 export const runtime = "nodejs";
 
@@ -50,5 +51,13 @@ export async function GET(request: Request) {
   // evaluation has run yet for this pair -- never guessed.
   const regime = predictionStore.get(pair, SUGGEST_TIMEFRAME, "smc")?.regime;
 
-  return Response.json({ entry, regime, ...suggestion });
+  // Real, currently-live confidence for this exact pair/direction (see
+  // manualConfidenceCheck.ts's own doc comment) -- shown so the operator has a genuine
+  // number before submitting, not a hardcoded placeholder. Null means no engine
+  // currently has a qualifying signal in this direction; the manual POST route enforces
+  // MIN_CONFIDENCE_TO_PLACE_MANUAL against this same value regardless of what the client
+  // shows, so this is informational, not the actual gate.
+  const confidence = currentManualConfidence(pair, direction);
+
+  return Response.json({ entry, regime, confidence, ...suggestion });
 }

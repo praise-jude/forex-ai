@@ -17,10 +17,16 @@ interface ManualSignalResponse {
 interface SuggestResponse {
   entry?: number;
   regime?: MarketRegime;
+  confidence?: number | null;
   stopLoss?: number;
   takeProfit?: number;
   error?: string;
 }
+
+// Mirrors lib/market/manualConfidenceCheck.ts's own MIN_CONFIDENCE_TO_PLACE_MANUAL --
+// the server is what actually enforces this, this is purely so the UI matches instead
+// of offering a button the server would then reject.
+const MIN_CONFIDENCE_TO_PLACE_MANUAL = 70;
 
 interface RegimePerformance {
   count: number;
@@ -62,6 +68,7 @@ export function ManualTradeWidget() {
   const [error, setError] = useState<string | null>(null);
   const [placeResult, setPlaceResult] = useState<ExecuteResponse | null>(null);
   const [regime, setRegime] = useState<MarketRegime | undefined>(undefined);
+  const [confidence, setConfidence] = useState<number | null>(null);
   const [rangePerformance, setRangePerformance] = useState<RegimePerformance | null>(null);
 
   // Same default source OnDemandSignalWidget/Dashboard.tsx already read -- a risk % typed
@@ -104,12 +111,14 @@ export function ManualTradeWidget() {
   // switching pairs quickly must not have an older suggestion land after a newer one.
   useEffect(() => {
     let cancelled = false;
+    setConfidence(null);
     fetch(`/api/signals/manual/suggest?pair=${encodeURIComponent(pair)}&direction=${direction}`)
       .then((res) => res.json())
       .then((body: SuggestResponse) => {
         if (cancelled) return;
         if (typeof body.entry === "number") setEntry(body.entry);
         setRegime(body.regime);
+        setConfidence(typeof body.confidence === "number" ? body.confidence : null);
         if (typeof body.stopLoss === "number" && typeof body.takeProfit === "number") {
           const dp = decimals(pair);
           setStopLoss(body.stopLoss.toFixed(dp));
@@ -177,6 +186,12 @@ export function ManualTradeWidget() {
       window.removeEventListener("beforeunload", warnBeforeUnload);
     }
   };
+
+  // Real, live confidence for this exact pair/direction (see manualConfidenceCheck.ts) --
+  // null means no engine currently has a qualifying signal this direction at all.
+  // Mirrors the server-side gate in app/api/signals/manual/route.ts exactly, so the
+  // button reflects what a click would actually do instead of erroring after the fact.
+  const lowConfidence = confidence === null || confidence < MIN_CONFIDENCE_TO_PLACE_MANUAL;
 
   return (
     <div className="rounded-xl border border-white/10 bg-zinc-900 p-3.5">
@@ -307,7 +322,7 @@ export function ManualTradeWidget() {
         <button
           type="button"
           onClick={placeTrade}
-          disabled={submitting}
+          disabled={submitting || lowConfidence}
           className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${
             direction === "long" ? "bg-emerald-600 hover:bg-emerald-500" : "bg-rose-600 hover:bg-rose-500"
           }`}
@@ -315,6 +330,16 @@ export function ManualTradeWidget() {
           {submitting ? "Placing order…" : direction === "long" ? "🟢 Place Buy" : "🔴 Place Sell"}
         </button>
       </div>
+      {lowConfidence && (
+        <p className="mt-1.5 text-[11px] font-semibold text-amber-400">
+          {confidence === null
+            ? `No engine currently has a qualifying ${direction} setup on ${pair} -- no real confidence to check yet.`
+            : `Blocked: live confidence for this ${direction} setup is ${confidence.toFixed(0)}%, below the ${MIN_CONFIDENCE_TO_PLACE_MANUAL}% floor.`}
+        </p>
+      )}
+      {!lowConfidence && confidence !== null && (
+        <p className="mt-1.5 text-[11px] font-semibold text-emerald-400">Live confidence: {confidence.toFixed(0)}%</p>
+      )}
       {submitting && (
         // Same reassurance as TradeProposalCard's busy state -- see executionClient.ts's
         // own comments on why reloading mid-request (not the slow request itself) is the
