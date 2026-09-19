@@ -31,6 +31,12 @@ interface OnDemandSignalWidgetProps {
   streamEvent?: StreamEvent | null;
 }
 
+// Mirrors app/api/signals/evaluate/publish/route.ts's own MIN_CONFIDENCE_TO_PLACE -- kept
+// as a second literal (not imported) since that constant lives in a server-only route
+// module; the server is what actually enforces this, this is purely so the UI can match
+// its behavior instead of offering a button the server would then reject.
+const MIN_CONFIDENCE_TO_PLACE = 70;
+
 export function OnDemandSignalWidget({ streamEvent = null }: OnDemandSignalWidgetProps) {
   const [pair, setPair] = useState<Pair>(PAIRS[0]);
   const [timeframe, setTimeframe] = useState<Timeframe>("15m");
@@ -99,7 +105,13 @@ export function OnDemandSignalWidget({ streamEvent = null }: OnDemandSignalWidge
   };
 
   const qualified = result ? qualifyingSignal(result) : null;
-  const canPlaceTrade = qualified !== null && !invalidated && !placeResult;
+  // Mirrors app/api/signals/evaluate/publish/route.ts's own MIN_CONFIDENCE_TO_PLACE --
+  // the server enforces this regardless, but showing it here means a low-confidence
+  // setup never even offers the button, instead of the operator clicking Place Trade
+  // and being told no. Operator request (2026-09-19): only a qualifying setup at 70%+
+  // confidence should be placeable from "Check a pair."
+  const lowConfidence = qualified !== null && qualified.confidence < MIN_CONFIDENCE_TO_PLACE;
+  const canPlaceTrade = qualified !== null && !lowConfidence && !invalidated && !placeResult;
 
   // PriceChart's forecast overlay (real entry/SL/TP lines, dotted projected path on a
   // qualifying signal) expects the older single-direction PredictionUpdate shape --
@@ -199,6 +211,13 @@ export function OnDemandSignalWidget({ streamEvent = null }: OnDemandSignalWidge
           <div className="mt-2.5 h-80 overflow-hidden rounded-lg border border-white/10">
             <PriceChart pair={pair} timeframe={timeframe} streamEvent={streamEvent} prediction={chartPrediction} />
           </div>
+        </div>
+      )}
+
+      {lowConfidence && qualified && (
+        <div className="mt-2.5 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-300">
+          Blocked: this setup scored {qualified.confidence.toFixed(0)}% confidence, below the {MIN_CONFIDENCE_TO_PLACE}% floor for
+          placing a trade this way.
         </div>
       )}
 

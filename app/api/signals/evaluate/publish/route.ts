@@ -5,6 +5,12 @@ import { scoreSetupQuality } from "@/lib/market/setupQualityScore";
 
 export const runtime = "nodejs";
 
+// Operator request (2026-09-19): "Check a pair" -> Place Trade should refuse to fire a
+// low-confidence setup, the same way the D1/H4 trend-agreement gate already blocks a
+// counter-trend manual trade -- a real server-side floor, not just a UI hint, so it
+// can't be bypassed by calling this route directly.
+const MIN_CONFIDENCE_TO_PLACE = 70;
+
 const VALID_REGIMES: MarketRegime[] = [
   "news_driven",
   "breakout",
@@ -54,6 +60,16 @@ export async function POST(request: Request) {
 
   if (!isPlausibleSignal(signal) || !regime || !VALID_REGIMES.includes(regime)) {
     return Response.json({ error: "invalid signal or regime" }, { status: 400 });
+  }
+
+  if (signal.confidence < MIN_CONFIDENCE_TO_PLACE) {
+    return Response.json(
+      {
+        error: "confidence_too_low",
+        message: `Blocked: this setup scored ${signal.confidence.toFixed(0)}% confidence, below the ${MIN_CONFIDENCE_TO_PLACE}% floor for placing a trade from "Check a pair."`,
+      },
+      { status: 400 }
+    );
   }
 
   publishSignal(signal);
