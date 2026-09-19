@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { PAIRS } from "@/lib/market/types";
-import { isCrypto, isStock } from "@/lib/market/symbols";
+import { isCrypto, isStock, isVolatilityIndex } from "@/lib/market/symbols";
 import { isMarketClosed } from "@/lib/market/marketHours";
 
 // Stocks are excluded here for the same reason crypto is -- this banner only reasons
 // about the standard forex weekly close, and has no price data on hand to check a
 // stock's own daily hours (see marketHours.ts's isMarketClosed doc comment); Watchlist.tsx
 // handles per-stock closed state correctly since it does have a live price to check.
-const WEEKLY_SESSION_PAIRS = PAIRS.filter((pair) => !isCrypto(pair) && !isStock(pair));
+// Volatility indices (VOL75) are excluded too -- they trade straight through the
+// weekend with no close at all, so they should never count toward "every pair closed."
+const WEEKLY_SESSION_PAIRS = PAIRS.filter((pair) => !isCrypto(pair) && !isStock(pair) && !isVolatilityIndex(pair));
 const REFRESH_MS = 60_000;
 
 // Ticks its own "now" on a 60s interval rather than depending on a live price tick --

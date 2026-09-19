@@ -1,5 +1,5 @@
 import type { Pair } from "./types";
-import { isCrypto, isStock } from "./symbols";
+import { isCrypto, isStock, isVolatilityIndex } from "./symbols";
 import { isTickStale } from "./marketHealth";
 
 // Standard forex/metals/oil weekly session: opens Sunday 5pm New York time, closes
@@ -50,7 +50,7 @@ function isForexWeeklyClose(utcMs: number): boolean {
  * price-store access itself. `lastTickMs` is ignored for every other pair.
  */
 export function isMarketClosed(pair: Pair, utcMs: number, lastTickMs?: number | null): boolean {
-  if (isCrypto(pair)) return false;
+  if (isCrypto(pair) || isVolatilityIndex(pair)) return false;
   if (isStock(pair)) return isTickStale(lastTickMs, utcMs);
   return isForexWeeklyClose(utcMs);
 }
@@ -59,7 +59,8 @@ export function isMarketClosed(pair: Pair, utcMs: number, lastTickMs?: number | 
  * Whether `pair` is within `hoursBefore` hours of the Friday 5pm New York weekly close --
  * used to gate NEW auto-execution from opening a position that would otherwise sit
  * through the weekend gap (see signalEngine.ts's own "weekend_close_blackout" no-trade
- * code). Crypto is exempt (trades straight through the weekend, no gap -- see isCrypto).
+ * code). Crypto and volatility indices (VOL75) are exempt -- both trade straight through
+ * the weekend with no gap (see isCrypto/isVolatilityIndex).
  * Deliberately one-sided: only checks the Friday-approaching-close side, never the
  * Sunday-just-reopened side -- a position opened moments after Sunday's reopen carries
  * no more gap risk than any other open position, there's no equivalent "just opened"
@@ -69,7 +70,7 @@ export function isMarketClosed(pair: Pair, utcMs: number, lastTickMs?: number | 
  * working rather than roll over correctly.
  */
 export function isWithinWeekendCloseWindow(pair: Pair, utcMs: number, hoursBefore: number): boolean {
-  if (isCrypto(pair)) return false;
+  if (isCrypto(pair) || isVolatilityIndex(pair)) return false;
   const { weekday, hour } = nyWeekdayAndHour(utcMs);
   if (weekday !== 5) return false;
   return hour >= 17 - hoursBefore && hour < 17;

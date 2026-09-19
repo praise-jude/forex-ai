@@ -80,6 +80,19 @@ export function isCommodity(pair: Pair): boolean {
   return COMMODITY_PAIRS.has(pair);
 }
 
+// Synthetic/volatility indices (VOL75) are generated continuously by the broker's own
+// servers, not a real-world market -- like crypto, there is no weekend close and no gap
+// to reopen from. Found missing 2026-09-19: marketHours.ts's isMarketClosed() and
+// MarketClosedBanner.tsx's WEEKLY_SESSION_PAIRS both only exempted isCrypto/isStock, so
+// VOL75 fell through to the regular forex weekly-close check and was shown as "CLOSED"
+// on the weekend dashboard despite live price data confirming it was actively ticking
+// (tradeMode FULL, not stale) the whole time -- display-only, never affected execution.
+const VOLATILITY_INDEX_PAIRS: ReadonlySet<Pair> = new Set(["VOL75"]);
+
+export function isVolatilityIndex(pair: Pair): boolean {
+  return VOLATILITY_INDEX_PAIRS.has(pair);
+}
+
 const BY_PLAIN_SYMBOL: Map<string, Pair> = new Map(
   Object.entries(BASE_CONFIG).map(([pair, cfg]) => [cfg.symbol, pair as Pair])
 );
