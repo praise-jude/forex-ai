@@ -3,7 +3,13 @@ import { candleStore } from "@/lib/market/candleStore";
 
 export const runtime = "nodejs";
 
-const TIMEFRAMES: Timeframe[] = ["5m", "15m", "30m", "1h"];
+// Real, confirmed bug (2026-09-19): this whitelist was never updated when "Check a
+// pair" gained 4h/1d as selectable analysis timeframes (see
+// app/api/signals/analyze/route.ts's own ANALYZABLE_TIMEFRAMES) -- PriceChart.tsx
+// fetches from this exact route for its candle data regardless of which timeframe
+// selector triggered the change, so selecting 4h/1d correctly ran a real analysis but
+// left the chart itself unable to load any candles for it at all.
+const TIMEFRAMES: Timeframe[] = ["5m", "15m", "30m", "1h", "4h", "1d"];
 
 function isPair(value: string | null): value is Pair {
   return PAIRS.includes(value as Pair);

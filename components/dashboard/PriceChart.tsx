@@ -628,7 +628,7 @@ export function PriceChart({ pair, timeframe, streamEvent, prediction }: PriceCh
     });
 
     fetch(`/api/candles?pair=${encodeURIComponent(pair)}&timeframe=${timeframe}`)
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`candles fetch failed: ${res.status}`))))
       .then((data: { candles: Candle[] }) => {
         if (cancelled) return;
 
