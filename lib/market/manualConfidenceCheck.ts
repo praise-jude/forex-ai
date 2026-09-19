@@ -1,4 +1,4 @@
-import type { Pair, Timeframe } from "./types";
+import type { Pair, Signal, Timeframe } from "./types";
 import { predictionStore } from "./predictionStore";
 
 /** Same floor app/api/signals/evaluate/publish/route.ts's own MIN_CONFIDENCE_TO_PLACE
@@ -25,13 +25,29 @@ const CHECK_TIMEFRAME: Timeframe = "15m";
  * agrees, not only if SMC specifically does.
  */
 export function currentManualConfidence(pair: Pair, direction: "long" | "short"): number | null {
+  return currentManualSignal(pair, direction)?.confidence ?? null;
+}
+
+/**
+ * Same real, currently-live read as currentManualConfidence, but returns the whole
+ * qualifying Signal (not just its confidence number) -- lets a caller use its real,
+ * structure-anchored entry/stopLoss/takeProfit (the same levels the live SMC/Range/
+ * Trend Continuation engine actually computed) as a genuine suggestion instead of a
+ * generic ATR-multiple guess (see manualTradeSuggestion.ts's own doc comment on why
+ * that guess existed at all: "a hand-entered trade has no SMC zone/structure to anchor
+ * a stop to" -- no longer strictly true now that a manual trade can't even be placed
+ * without a real qualifying signal existing in that direction, see
+ * MIN_CONFIDENCE_TO_PLACE_MANUAL). Ties to the exact same underlying data
+ * currentManualConfidence reads, so "the number I was shown" and "the levels I was
+ * suggested" can never silently disagree.
+ */
+export function currentManualSignal(pair: Pair, direction: "long" | "short"): Signal | null {
   const updates = predictionStore.forPair(pair).filter((u) => u.timeframe === CHECK_TIMEFRAME);
-  let best: number | null = null;
+  let best: Signal | null = null;
   for (const update of updates) {
     if (update.evaluation.status !== "signal") continue;
     if (update.evaluation.signal.direction !== direction) continue;
-    const confidence = update.evaluation.signal.confidence;
-    if (best === null || confidence > best) best = confidence;
+    if (best === null || update.evaluation.signal.confidence > best.confidence) best = update.evaluation.signal;
   }
   return best;
 }

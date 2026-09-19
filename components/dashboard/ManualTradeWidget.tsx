@@ -8,6 +8,7 @@ import { decimals } from "@/lib/market/symbols";
 import { formatPrice } from "@/lib/market/format";
 import { describeManualTradePlan, describeRangePerformance, type RangePerformanceTone } from "@/lib/market/manualTradeSuggestion";
 import { describeExecuteResponse } from "./TradeProposalCard";
+import type { JournalEntry } from "@/lib/market/tradeJournal";
 
 interface ManualSignalResponse {
   signal?: Signal;
@@ -18,6 +19,7 @@ interface SuggestResponse {
   entry?: number;
   regime?: MarketRegime;
   confidence?: number | null;
+  suggestionSource?: "structure" | "atr";
   stopLoss?: number;
   takeProfit?: number;
   error?: string;
@@ -32,6 +34,48 @@ interface RegimePerformance {
   count: number;
   winRate: number;
   profitFactor: number | null;
+}
+
+interface ManualPairStat {
+  pair: Pair;
+  count: number;
+  winRate: number;
+  averageR: number | null;
+}
+
+interface ManualPerformance {
+  overall: { count: number; winRate: number; averageR: number | null };
+  byPair: ManualPairStat[];
+}
+
+/** Real win rate/R for the operator's OWN manual trades, broken down by pair -- built
+ * from the same raw journal entries the rest of the dashboard's breakdowns use
+ * (getPerformanceBreakdown is server-only, so this is a small client-side equivalent
+ * scoped to source === "manual" specifically, which that shared function's own
+ * dimensions don't isolate in one pass). Sorted by count descending -- the pairs with
+ * enough of a sample to actually mean something come first. Operator request,
+ * 2026-09-19: "a good source before I place that trade" -- real evidence of what's
+ * actually working, shown before the click, not a new metric invented for this. */
+function summarizeManualPerformance(entries: JournalEntry[]): ManualPerformance {
+  const manual = entries.filter((e) => e.context?.source === "manual");
+  const byPairMap = new Map<Pair, JournalEntry[]>();
+  for (const e of manual) {
+    const bucket = byPairMap.get(e.pair);
+    if (bucket) bucket.push(e);
+    else byPairMap.set(e.pair, [e]);
+  }
+  const statsFor = (group: JournalEntry[]): { count: number; winRate: number; averageR: number | null } => {
+    const count = group.length;
+    const wins = group.filter((e) => e.profit > 0).length;
+    const winRate = count === 0 ? 0 : (wins / count) * 100;
+    const rValues = group.map((e) => e.rMultiple).filter((r): r is number => r !== null);
+    const averageR = rValues.length === 0 ? null : rValues.reduce((sum, r) => sum + r, 0) / rValues.length;
+    return { count, winRate, averageR };
+  };
+  const byPair = [...byPairMap.entries()]
+    .map(([p, group]) => ({ pair: p, ...statsFor(group) }))
+    .sort((a, b) => b.count - a.count);
+  return { overall: statsFor(manual), byPair };
 }
 
 // Styling for describeRangePerformance's tone -- warning stays the original amber (a
@@ -69,7 +113,10 @@ export function ManualTradeWidget() {
   const [placeResult, setPlaceResult] = useState<ExecuteResponse | null>(null);
   const [regime, setRegime] = useState<MarketRegime | undefined>(undefined);
   const [confidence, setConfidence] = useState<number | null>(null);
+  const [suggestionSource, setSuggestionSource] = useState<"structure" | "atr" | null>(null);
   const [rangePerformance, setRangePerformance] = useState<RegimePerformance | null>(null);
+  const [manualPerformance, setManualPerformance] = useState<ManualPerformance | null>(null);
+  const [defaultRiskPct, setDefaultRiskPct] = useState<number | null>(null);
 
   // Same default source OnDemandSignalWidget/Dashboard.tsx already read -- a risk % typed
   // here matches whatever the account is actually configured to risk per trade.
@@ -77,7 +124,10 @@ export function ManualTradeWidget() {
     fetch("/api/engine-mode")
       .then((res) => res.json())
       .then((body) => {
-        if (typeof body?.riskPerTradePct === "number") setRiskPct(body.riskPerTradePct);
+        if (typeof body?.riskPerTradePct === "number") {
+          setRiskPct(body.riskPerTradePct);
+          setDefaultRiskPct(body.riskPerTradePct);
+        }
       })
       .catch(() => {});
   }, []);
@@ -93,12 +143,14 @@ export function ManualTradeWidget() {
   useEffect(() => {
     fetch("/api/trade-journal")
       .then((res) => res.json())
-      .then((body: { breakdownByRegime?: Record<string, RegimePerformance> }) => {
+      .then((body: { breakdownByRegime?: Record<string, RegimePerformance>; entries?: JournalEntry[] }) => {
         const range = body.breakdownByRegime?.range;
         if (range && range.count > 0) setRangePerformance(range);
+        if (body.entries) setManualPerformance(summarizeManualPerformance(body.entries));
       })
       .catch(() => {
-        // Best-effort -- absence of this context just means no warning banner shows.
+        // Best-effort -- absence of this context just means no warning banner/performance
+        // panel shows.
       });
   }, []);
 
@@ -112,6 +164,7 @@ export function ManualTradeWidget() {
   useEffect(() => {
     let cancelled = false;
     setConfidence(null);
+    setSuggestionSource(null);
     fetch(`/api/signals/manual/suggest?pair=${encodeURIComponent(pair)}&direction=${direction}`)
       .then((res) => res.json())
       .then((body: SuggestResponse) => {
@@ -119,6 +172,7 @@ export function ManualTradeWidget() {
         if (typeof body.entry === "number") setEntry(body.entry);
         setRegime(body.regime);
         setConfidence(typeof body.confidence === "number" ? body.confidence : null);
+        setSuggestionSource(body.suggestionSource ?? null);
         if (typeof body.stopLoss === "number" && typeof body.takeProfit === "number") {
           const dp = decimals(pair);
           setStopLoss(body.stopLoss.toFixed(dp));
@@ -193,6 +247,15 @@ export function ManualTradeWidget() {
   // button reflects what a click would actually do instead of erroring after the fact.
   const lowConfidence = confidence === null || confidence < MIN_CONFIDENCE_TO_PLACE_MANUAL;
 
+  // Mirrors lib/market/riskOverride.ts's own ceiling exactly -- the server is what
+  // actually enforces this (a value above it gets silently capped there), so showing
+  // the same limit here means the operator sees why, instead of submitting a number and
+  // having less risk applied than they typed with no visible explanation.
+  const RISK_MAX_OVERRIDE_MULTIPLE = 3;
+  const RISK_ABSOLUTE_CEILING_PCT = 2;
+  const riskCeiling = defaultRiskPct !== null ? Math.min(defaultRiskPct * RISK_MAX_OVERRIDE_MULTIPLE, RISK_ABSOLUTE_CEILING_PCT) : RISK_ABSOLUTE_CEILING_PCT;
+  const riskExceedsCeiling = riskPct > riskCeiling;
+
   return (
     <div className="rounded-xl border border-white/10 bg-zinc-900 p-3.5">
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-400">Manual trade</h2>
@@ -202,6 +265,34 @@ export function ManualTradeWidget() {
         can leave as-is or edit before placing. Fills at the current market price; still goes through every safety check (daily
         loss limit, correlation, spread, sizing) a signal-based trade does.
       </p>
+
+      {manualPerformance && manualPerformance.overall.count > 0 && (
+        <div className="mb-2.5 rounded-lg border border-white/10 bg-zinc-800/50 px-3 py-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Your manual trade record</p>
+          <p className="mt-0.5 text-xs text-zinc-300">
+            {manualPerformance.overall.count} trade{manualPerformance.overall.count === 1 ? "" : "s"} ·{" "}
+            {manualPerformance.overall.winRate.toFixed(0)}% win
+            {manualPerformance.overall.averageR !== null && (
+              <> · {manualPerformance.overall.averageR >= 0 ? "+" : ""}{manualPerformance.overall.averageR.toFixed(2)}R avg</>
+            )}
+          </p>
+          {(() => {
+            const thisPair = manualPerformance.byPair.find((p) => p.pair === pair);
+            if (!thisPair || thisPair.count === 0) return null;
+            return (
+              <p className="mt-1 text-[11px] text-zinc-500">
+                {pair} specifically: {thisPair.count} trade{thisPair.count === 1 ? "" : "s"}, {thisPair.winRate.toFixed(0)}% win
+                {thisPair.averageR !== null && (
+                  <>
+                    , {thisPair.averageR >= 0 ? "+" : ""}
+                    {thisPair.averageR.toFixed(2)}R avg
+                  </>
+                )}
+              </p>
+            );
+          })()}
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <select
@@ -281,6 +372,11 @@ export function ManualTradeWidget() {
           Stop-loss and take-profit below are AI-suggested from this pair’s recent volatility -- review or edit before placing.
         </p>
       )}
+      <p className="mt-1 text-[11px] text-zinc-500">
+        {suggestionSource === "structure"
+          ? "Suggested levels are the real detected setup's own stop/target, not a generic estimate."
+          : "Suggested levels are a volatility-based estimate (no live setup detected yet in this direction)."}
+      </p>
 
       <div className="mt-2.5 flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1 text-xs text-zinc-400">
@@ -311,13 +407,19 @@ export function ManualTradeWidget() {
             <input
               type="number"
               min={0.01}
+              max={riskCeiling}
               step={0.01}
               value={riskPct}
               onChange={(e) => setRiskPct(Number(e.target.value) || riskPct)}
-              className="w-16 rounded border border-white/10 bg-zinc-800 px-1.5 py-1 text-zinc-100 outline-none focus:border-sky-500"
+              className={`w-16 rounded border bg-zinc-800 px-1.5 py-1 text-zinc-100 outline-none focus:border-sky-500 ${
+                riskExceedsCeiling ? "border-amber-600" : "border-white/10"
+              }`}
             />
             <span className="text-zinc-500">% of equity</span>
           </div>
+          {riskExceedsCeiling && (
+            <span className="text-[11px] font-semibold text-amber-400">Will be capped to {riskCeiling.toFixed(2)}% when placed.</span>
+          )}
         </label>
         <button
           type="button"

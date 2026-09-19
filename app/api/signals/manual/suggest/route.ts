@@ -3,7 +3,7 @@ import { candleStore } from "@/lib/market/candleStore";
 import { priceStore } from "@/lib/market/priceStore";
 import { predictionStore } from "@/lib/market/predictionStore";
 import { suggestManualTradeLevels } from "@/lib/market/manualTradeSuggestion";
-import { currentManualConfidence } from "@/lib/market/manualConfidenceCheck";
+import { currentManualSignal } from "@/lib/market/manualConfidenceCheck";
 
 export const runtime = "nodejs";
 
@@ -39,11 +39,28 @@ export async function GET(request: Request) {
   }
   const entry = direction === "long" ? price.ask : price.bid;
 
+  // Real, currently-live qualifying signal for this exact pair/direction (see
+  // manualConfidenceCheck.ts's own doc comment) -- its confidence is shown so the
+  // operator has a genuine number before submitting (the manual POST route enforces
+  // MIN_CONFIDENCE_TO_PLACE_MANUAL against this same value regardless of what the client
+  // shows, so this alone is informational, not the actual gate), and its own
+  // structure-anchored stopLoss/takeProfit are used as the suggested levels below in
+  // place of a generic ATR guess -- real numbers from the same engine that found the
+  // setup, not invented ones. Null means no engine currently has a qualifying signal in
+  // this direction (the operator can't submit anyway once they try, but the chart is
+  // still worth showing a starting point for).
+  const liveSignal = currentManualSignal(pair, direction);
+  const confidence = liveSignal?.confidence ?? null;
+
   const candles = candleStore.get(pair, SUGGEST_TIMEFRAME);
-  const suggestion = suggestManualTradeLevels(candles, direction, entry);
+  const atrSuggestion = suggestManualTradeLevels(candles, direction, entry);
+  const suggestion = liveSignal
+    ? { stopLoss: liveSignal.stopLoss, takeProfit: liveSignal.takeProfit }
+    : atrSuggestion;
   if (!suggestion) {
     return Response.json({ error: "not enough candle history yet to suggest levels" }, { status: 400 });
   }
+  const suggestionSource = liveSignal ? "structure" : "atr";
 
   // Real, informational only -- the operator's own journal shows this pair/regime's
   // actual historical track record (see ManualTradeWidget's own range-regime warning),
@@ -51,13 +68,5 @@ export async function GET(request: Request) {
   // evaluation has run yet for this pair -- never guessed.
   const regime = predictionStore.get(pair, SUGGEST_TIMEFRAME, "smc")?.regime;
 
-  // Real, currently-live confidence for this exact pair/direction (see
-  // manualConfidenceCheck.ts's own doc comment) -- shown so the operator has a genuine
-  // number before submitting, not a hardcoded placeholder. Null means no engine
-  // currently has a qualifying signal in this direction; the manual POST route enforces
-  // MIN_CONFIDENCE_TO_PLACE_MANUAL against this same value regardless of what the client
-  // shows, so this is informational, not the actual gate.
-  const confidence = currentManualConfidence(pair, direction);
-
-  return Response.json({ entry, regime, confidence, ...suggestion });
+  return Response.json({ entry, regime, confidence, suggestionSource, ...suggestion });
 }

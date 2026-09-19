@@ -9,6 +9,7 @@ import { loadExecutionConfig } from "./executionConfig";
 import { computeLotSize, confidenceAdjustedRiskPct, confluenceAdjustedMultiplier, roundToTick } from "./positionSizing";
 import { tradeJournal, getConfidenceCalibration, getConfluenceBreakdown, defaultCalibrationMinSamples } from "./tradeJournal";
 import { deEscalationSizeMultiplier } from "./deEscalation";
+import { normalizeRiskPctOverride } from "./riskOverride";
 import { engineSizeMultiplier, sessionSizeMultiplier } from "./adaptiveEdge";
 import {
   calculateOrderMargin,
@@ -38,10 +39,13 @@ export type ExecutionResult =
  * confirmation route, the TradingView webhook (always "live"), and the auto-execution
  * listener for DEMO/LIVE engine mode.
  *
- * `riskPctOverride` is the dashboard proposal card's one-off "Edit Risk" control --
- * computeLotSize already takes risk% as a plain argument, so this is the entire feature:
- * fall back to the account's configured riskPerTradePct when omitted (every caller
- * except the manual-execute route's own "Edit Risk" field omits it).
+ * `riskPctOverride` is the dashboard proposal card's one-off "Edit Risk" control, and
+ * ManualTradeWidget/OnDemandSignalWidget's own risk% field -- computeLotSize already
+ * takes risk% as a plain argument, so this is most of the feature. As of 2026-09-19,
+ * the raw parameter is normalized immediately below into a real "is this genuinely a
+ * deliberate override" decision (compared against config.riskPerTradePct, not trusted
+ * by presence/absence alone -- see that block's own doc comment) and capped to a sane
+ * ceiling, before anything else in this function reads it.
  */
 export async function attemptExecution(signal: Signal, accountKey: AccountKey = "live", riskPctOverride?: number): Promise<ExecutionResult> {
   // Primary idempotency guard. Must run synchronously, before the first `await` in
@@ -58,6 +62,17 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
 
   const config = loadExecutionConfig(accountKey);
   const manualOverride = config.unrestrictedManualTrading && signal.source === "manual";
+
+  // See riskOverride.ts's own module doc comment for the full reasoning: only a value
+  // that genuinely differs from the account's configured default counts as a deliberate
+  // override (restoring real de-escalation/adaptive-sizing protection for the common
+  // case where a client always sends the pre-filled default), and any genuine override
+  // is capped to a sane ceiling rather than unbounded.
+  const normalizedOverride = normalizeRiskPctOverride(riskPctOverride, config.riskPerTradePct);
+  if (normalizedOverride.wasCapped) {
+    console.log(`[execution] risk override for ${signal.pair} ${signal.id} (${accountKey}) capped to ${normalizedOverride.value}%`);
+  }
+  riskPctOverride = normalizedOverride.value;
 
   // Checked unconditionally, even under manualOverride -- every other check below can be
   // relaxed by UNRESTRICTED_MANUAL_TRADING (an operator's explicit "let my own reviewed
