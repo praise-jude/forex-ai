@@ -1696,8 +1696,9 @@ export interface ModifyPositionInput {
 }
 
 /**
- * Used by positionManager.ts for break-even moves and arming a trailing stop -- never
- * called anywhere else. Mirrors placeMarketOrder's own shape: never throws on a
+ * Used by positionManager.ts for break-even moves and arming a trailing stop, and by
+ * app/api/positions/[id]/modify for an operator's own manual stop-loss/take-profit edit
+ * on an open position. Mirrors placeMarketOrder's own shape: never throws on a
  * broker-level rejection (e.g. a position that already closed a moment earlier), only on
  * a genuine transport-level exception, so a poller iterating many positions can log one
  * failure and keep going rather than crash the whole cycle.

@@ -87,6 +87,18 @@ function stateKeyFor(accountKey: AccountKey, brokerPositionId: string): string {
   return `${accountKey}:${brokerPositionId}`;
 }
 
+/**
+ * Read-only check for app/api/positions/[id]/modify -- once trailing is armed, the
+ * BROKER owns the stop from then on (see evaluatePositionForManagement's own doc
+ * comment) and can move it again on its own next favorable tick, independent of this
+ * app. An operator's manual stop-loss edit on such a position isn't necessarily wrong,
+ * but it can get overwritten by the broker's own trailing algorithm shortly after --
+ * worth surfacing, not silently letting them believe their edit is the final word.
+ */
+export function isTrailingArmed(accountKey: AccountKey, brokerPositionId: string): boolean {
+  return globalState.positionStates.get(stateKeyFor(accountKey, brokerPositionId))?.trailingArmed ?? false;
+}
+
 async function runAccountCycle(accountKey: AccountKey): Promise<void> {
   const config = loadExecutionConfig(accountKey);
   if (!config.positionManagementEnabled) return;

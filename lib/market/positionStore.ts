@@ -58,6 +58,15 @@ async function persistRejected(record: ExecutedTrade): Promise<void> {
     .where(eq(executedTradesTable.id, record.id));
 }
 
+async function persistLevels(record: ExecutedTrade): Promise<void> {
+  const db = getOptionalDb();
+  if (!db) return;
+  await db
+    .update(executedTradesTable)
+    .set({ stopLoss: record.stopLoss, takeProfit: record.takeProfit })
+    .where(eq(executedTradesTable.id, record.id));
+}
+
 // Bounds the audit ledger so a long-running process doesn't grow this (and the
 // /api/signals payload that serializes all of it) unbounded -- generous relative to
 // realistic trade volume (a handful of trades/day), so this only ever prunes ancient
@@ -178,6 +187,26 @@ class PositionStore {
     record.rejectReason = rejectReason;
     void persistRejected(record).catch((error: unknown) => {
       console.error(`[positionStore] failed to persist rejection ${record.id}:`, error);
+    });
+  }
+
+  /**
+   * Called only after a real, operator-initiated broker modify succeeds (see
+   * app/api/positions/[id]/modify) -- updates the SAME stopLoss/takeProfit fields
+   * positionManager.ts's own R-multiple/break-even/trailing-arm math reads, and
+   * recordJournalOutcome (metaApiConnection.ts) reads at close for the trade's final
+   * R-multiple. Deliberate: once the operator hand-adjusts a level, that IS the real
+   * risk on the trade from that point on -- both the live management math and the
+   * eventual journal entry should reflect what actually happened, not a stale
+   * entry-time snapshot. No-op if the position isn't tracked (opened outside this app).
+   */
+  updateLevels(brokerPositionId: string, account: AccountKey, updates: { stopLoss?: number; takeProfit?: number }): void {
+    const record = this.all().find((t) => t.account === account && t.status === "filled" && t.brokerPositionId === brokerPositionId);
+    if (!record) return;
+    if (updates.stopLoss !== undefined) record.stopLoss = updates.stopLoss;
+    if (updates.takeProfit !== undefined) record.takeProfit = updates.takeProfit;
+    void persistLevels(record).catch((error: unknown) => {
+      console.error(`[positionStore] failed to persist level update ${record.id}:`, error);
     });
   }
 

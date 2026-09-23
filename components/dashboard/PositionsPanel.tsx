@@ -74,6 +74,60 @@ function PositionRow({ position, risk, now }: { position: OpenPosition; risk: Po
   const isLong = position.direction === "long";
   const inProfit = position.profit >= 0;
   const [closing, setClosing] = useState(false);
+  const [adjusting, setAdjusting] = useState(false);
+  const [savingLevels, setSavingLevels] = useState(false);
+  const [stopLossInput, setStopLossInput] = useState(() => (position.stopLoss !== undefined ? String(position.stopLoss) : ""));
+  const [takeProfitInput, setTakeProfitInput] = useState(() => (position.takeProfit !== undefined ? String(position.takeProfit) : ""));
+
+  // Real operator request, 2026-09-23: "always adjust on a trade that's on -- adjust my
+  // position on trade", separate from the SL/TP fields on ManualTradeWidget (those only
+  // ever apply before Place Buy/Sell, never to a position already running). Prefills
+  // from the position's own live broker-side levels each time the panel is opened, not
+  // stale state left over from a prior open -- see the two useState initializers above,
+  // which only run once per mount, so this re-syncs on each toggle-open instead.
+  function openAdjustPanel() {
+    setStopLossInput(position.stopLoss !== undefined ? String(position.stopLoss) : "");
+    setTakeProfitInput(position.takeProfit !== undefined ? String(position.takeProfit) : "");
+    setAdjusting(true);
+  }
+
+  async function saveLevels() {
+    const stopLoss = stopLossInput.trim() === "" ? undefined : Number(stopLossInput);
+    const takeProfit = takeProfitInput.trim() === "" ? undefined : Number(takeProfitInput);
+    if (stopLoss === undefined && takeProfit === undefined) {
+      window.alert("Enter a stop-loss and/or take-profit price first.");
+      return;
+    }
+    if ((stopLoss !== undefined && !Number.isFinite(stopLoss)) || (takeProfit !== undefined && !Number.isFinite(takeProfit))) {
+      window.alert("Stop-loss and take-profit must be numbers.");
+      return;
+    }
+    setSavingLevels(true);
+    try {
+      const res = await fetch(`/api/positions/${encodeURIComponent(position.id)}/modify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stopLoss, takeProfit }),
+      });
+      const responseBody = await res.json().catch(() => null);
+      if (!res.ok || responseBody?.success === false) {
+        window.alert(`Couldn't adjust ${position.pair}: ${responseBody?.error ?? responseBody?.message ?? "unknown error"}`);
+        return;
+      }
+      if (responseBody?.trailingArmed) {
+        window.alert(
+          `${position.pair} adjusted. Note: a trailing stop is already active on this position -- the broker may move the stop again on its own from here.`
+        );
+      }
+      setAdjusting(false);
+      // No local state mutation on success -- PositionsPanel's own 1s poll picks up the
+      // real new levels within a second, same as closeThisPosition's own comment above.
+    } catch (error) {
+      window.alert(`Couldn't adjust ${position.pair}: ${error instanceof Error ? error.message : "network error"}`);
+    } finally {
+      setSavingLevels(false);
+    }
+  }
 
   // Real operator request: bank a winning trade's profit right now rather than wait for
   // its take-profit to be hit (or reverse first) -- a genuine early-exit decision, not
@@ -131,7 +185,14 @@ function PositionRow({ position, risk, now }: { position: OpenPosition; risk: Po
           {formatPrice(position.pair, position.openPrice)} &rarr; {formatPrice(position.pair, position.currentPrice)}
         </span>
       </div>
-      <div className="mt-1.5 flex justify-end">
+      <div className="mt-1.5 flex justify-end gap-1.5">
+        <button
+          type="button"
+          onClick={adjusting ? () => setAdjusting(false) : openAdjustPanel}
+          className="rounded-md border border-white/10 bg-zinc-700/50 px-2 py-1 text-[11px] font-semibold text-zinc-300 transition hover:bg-zinc-700"
+        >
+          {adjusting ? "Cancel" : "Adjust"}
+        </button>
         <button
           type="button"
           onClick={closeThisPosition}
@@ -141,6 +202,38 @@ function PositionRow({ position, risk, now }: { position: OpenPosition; risk: Po
           {closing ? "Closing…" : "Close now"}
         </button>
       </div>
+      {adjusting && (
+        <div className="mt-1.5 flex flex-wrap items-end gap-2 rounded-md border border-white/10 bg-zinc-900/60 p-2">
+          <label className="flex flex-col gap-0.5 text-[10px] text-zinc-500">
+            Stop-loss
+            <input
+              type="number"
+              step="any"
+              value={stopLossInput}
+              onChange={(e) => setStopLossInput(e.target.value)}
+              className="w-24 rounded border border-white/10 bg-zinc-800 px-1.5 py-1 text-xs text-zinc-100 outline-none focus:border-sky-500"
+            />
+          </label>
+          <label className="flex flex-col gap-0.5 text-[10px] text-zinc-500">
+            Take-profit
+            <input
+              type="number"
+              step="any"
+              value={takeProfitInput}
+              onChange={(e) => setTakeProfitInput(e.target.value)}
+              className="w-24 rounded border border-white/10 bg-zinc-800 px-1.5 py-1 text-xs text-zinc-100 outline-none focus:border-sky-500"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={saveLevels}
+            disabled={savingLevels}
+            className="rounded-md bg-sky-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {savingLevels ? "Saving…" : "Save"}
+          </button>
+        </div>
+      )}
       {/* Only for a trade this app itself placed -- openedAt is undefined for a
           position opened directly on the broker outside the app (see OpenPosition's own
           doc comment), and there's no real "when" to count from for those. */}
