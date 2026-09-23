@@ -73,6 +73,28 @@ export type Pair =
 // this pair again is the known, already-proven fix, not a different pacing tweak.
 export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL", "ETH/USD", "VOL75", "BCH/USD"];
 
+// Pairs excluded from LIVE auto-execution specifically (see autoExecutionListener.ts's
+// own gate using this, scoped to accountKey === "live" only) -- DEMO auto-execution on
+// an excluded pair stays ON, deliberately: that's exactly how it earns its way off this
+// list (real, evidence-generating demo trade history), so excluding DEMO too would
+// freeze a pair here forever with no path off it. Manual trades (ManualTradeWidget),
+// on-demand analysis + place ("Check a pair"), and backtesting are all unaffected on
+// either account, since none of those go through autoExecutionListener.ts at all.
+// Operator request 2026-09-24: keep BCH/USD off LIVE autopilot until it has a real
+// track record -- it was added 2026-09-23 with zero backtest validation and zero real
+// trade history, so letting the unattended autopilot fire on it with real money
+// immediately would be exactly the kind of "trust it before there's evidence" mistake
+// this app has deliberately avoided everywhere else (see the trailing-arm-trigger
+// revert the same week for a concrete example of what trusting an unvalidated live
+// change costs). Not a permanent ban -- remove a pair from here once it has genuine
+// backtest + demo evidence behind it, the same standard every other live parameter here
+// is held to.
+export const AUTO_EXECUTION_EXCLUDED_PAIRS: ReadonlySet<Pair> = new Set(["BCH/USD"]);
+
+export function isAutoExecutionEligible(pair: Pair): boolean {
+  return !AUTO_EXECUTION_EXCLUDED_PAIRS.has(pair);
+}
+
 export interface Candle {
   time: number; // unix ms, candle open time
   open: number;

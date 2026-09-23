@@ -1,4 +1,5 @@
 import type { AccountKey, ExecutedTrade, OpenPosition, Pair, Signal, Timeframe } from "./types";
+import { isAutoExecutionEligible } from "./types";
 import { eventBus } from "./eventBus";
 import { attemptExecution } from "./executionEngine";
 import { autoExecutionAccount, getEngineMode } from "./engineMode";
@@ -174,6 +175,20 @@ export function startAutoExecutionListener(): void {
     }
     if (event.signal.source === "trend_continuation" && !loadExecutionConfig(accountKey).trendContinuationEnabled) {
       recordOutcome(event.signal, accountKey, "blocked: trend_continuation_disabled");
+      return;
+    }
+
+    // See AUTO_EXECUTION_EXCLUDED_PAIRS's own doc comment (types.ts) -- LIVE only,
+    // deliberately: DEMO auto-execution on an excluded pair is exactly how it earns its
+    // way off this list (real, evidence-generating demo trade history), so blocking it
+    // there too would freeze the pair in "excluded" forever with no path off it. Manual
+    // trades, on-demand "Check a pair", and backtesting are all unaffected on EITHER
+    // account, since none of those go through this listener. Silent (no push
+    // notification), same as the two config-disabled checks just above -- an expected,
+    // standing configuration state, not a surprising "why didn't this fire" moment.
+    if (accountKey === "live" && !isAutoExecutionEligible(event.signal.pair)) {
+      console.log(`[auto-execution] skip ${event.signal.pair} ${event.signal.id}: pair excluded from LIVE auto-execution (no track record yet)`);
+      recordOutcome(event.signal, accountKey, "blocked: pair_excluded_from_live_auto_execution");
       return;
     }
 
