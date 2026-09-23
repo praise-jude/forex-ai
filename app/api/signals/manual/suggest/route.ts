@@ -41,14 +41,14 @@ export async function GET(request: Request) {
 
   // Real, currently-live qualifying signal for this exact pair/direction (see
   // manualConfidenceCheck.ts's own doc comment) -- its confidence is shown so the
-  // operator has a genuine number before submitting (the manual POST route enforces
-  // MIN_CONFIDENCE_TO_PLACE_MANUAL against this same value regardless of what the client
-  // shows, so this alone is informational, not the actual gate), and its own
-  // structure-anchored stopLoss/takeProfit are used as the suggested levels below in
-  // place of a generic ATR guess -- real numbers from the same engine that found the
-  // setup, not invented ones. Null means no engine currently has a qualifying signal in
-  // this direction (the operator can't submit anyway once they try, but the chart is
-  // still worth showing a starting point for).
+  // operator has a genuine number before submitting. Purely informational (operator
+  // request, 2026-09-23: manual trading is the operator's own discretionary call, not
+  // gated on this number -- MIN_CONFIDENCE_TO_PLACE_MANUAL no longer blocks the manual
+  // POST route). Its structure-anchored stopLoss/takeProfit are still used as the
+  // suggested levels below in place of a generic ATR guess when available -- real
+  // numbers from the same engine that found the setup, not invented ones. Null means no
+  // engine currently has a qualifying signal in this direction (the operator can still
+  // place the trade -- the suggestion just falls back to the ATR estimate).
   const liveSignal = currentManualSignal(pair, direction);
   const confidence = liveSignal?.confidence ?? null;
 

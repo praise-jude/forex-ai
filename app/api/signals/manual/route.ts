@@ -11,7 +11,6 @@ import { calculateAtr } from "@/lib/market/indicators/atr";
 import { checkNews } from "@/lib/market/newsFilter";
 import { emaTrendDirection } from "@/lib/market/indicators/emaTrend";
 import { TREND_AGREEMENT_MODE_DEFAULT } from "@/lib/market/signalEngine";
-import { currentManualConfidence, MIN_CONFIDENCE_TO_PLACE_MANUAL } from "@/lib/market/manualConfidenceCheck";
 
 export const runtime = "nodejs";
 
@@ -71,26 +70,6 @@ export async function POST(request: Request) {
         message: `Blocked: D1 is ${d1Trend} and H4 is ${h4Trend} -- neither agrees with a ${direction} trade on ${pair}.`,
         d1: d1Trend,
         h4: h4Trend,
-      },
-      { status: 400 }
-    );
-  }
-
-  // Operator request (2026-09-19): manual trades should require the same real
-  // confidence floor as "Check a pair" -- see manualConfidenceCheck.ts's own doc
-  // comment for why this reads the live predictionStore rather than a client-supplied
-  // number (never trustworthy on its own) or a fresh on-demand analysis (this panel's
-  // whole point is placing instantly, not waiting on a new job).
-  const confidence = currentManualConfidence(pair, direction);
-  if (confidence === null || confidence < MIN_CONFIDENCE_TO_PLACE_MANUAL) {
-    return Response.json(
-      {
-        error: "confidence_too_low",
-        message:
-          confidence === null
-            ? `Blocked: no engine currently has a qualifying ${direction} setup on ${pair} -- there's no real confidence to check.`
-            : `Blocked: the live read on this ${direction} setup is ${confidence.toFixed(0)}% confidence, below the ${MIN_CONFIDENCE_TO_PLACE_MANUAL}% floor.`,
-        confidence,
       },
       { status: 400 }
     );

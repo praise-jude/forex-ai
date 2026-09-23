@@ -2,9 +2,13 @@ import type { Pair, Signal, Timeframe } from "./types";
 import { predictionStore } from "./predictionStore";
 
 /** Same floor app/api/signals/evaluate/publish/route.ts's own MIN_CONFIDENCE_TO_PLACE
- * uses for "Check a pair" -- kept as its own literal here rather than a shared import
- * so each route stays independently readable; both are the one real number the
- * operator asked to be applied consistently across both manual flows (2026-09-19). */
+ * uses for "Check a pair". Originally enforced as a hard block on manual trades too
+ * (2026-09-19), but the operator clarified (2026-09-23) that was never the deal for the
+ * hand-entered Manual Trade panel specifically -- that panel exists precisely so the
+ * operator can place a trade on their own read of the market even when no engine agrees.
+ * "Check a pair" still enforces this number (that flow IS the algorithm's own judgment,
+ * with nothing else backing it); the manual POST route no longer does. Kept here and
+ * still shown to the operator client-side purely as information before they click. */
 export const MIN_CONFIDENCE_TO_PLACE_MANUAL = 70;
 
 const CHECK_TIMEFRAME: Timeframe = "15m";

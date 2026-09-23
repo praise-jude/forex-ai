@@ -26,8 +26,10 @@ interface SuggestResponse {
 }
 
 // Mirrors lib/market/manualConfidenceCheck.ts's own MIN_CONFIDENCE_TO_PLACE_MANUAL --
-// the server is what actually enforces this, this is purely so the UI matches instead
-// of offering a button the server would then reject.
+// purely informational here (operator request, 2026-09-23: this panel is for placing a
+// trade on the operator's own read of the market, so it never blocks on this number --
+// only "Check a pair" enforces it server-side). Shown so there's still a real number in
+// front of the operator before they click, never a reason the button is disabled.
 const MIN_CONFIDENCE_TO_PLACE_MANUAL = 70;
 
 interface RegimePerformance {
@@ -243,8 +245,8 @@ export function ManualTradeWidget() {
 
   // Real, live confidence for this exact pair/direction (see manualConfidenceCheck.ts) --
   // null means no engine currently has a qualifying signal this direction at all.
-  // Mirrors the server-side gate in app/api/signals/manual/route.ts exactly, so the
-  // button reflects what a click would actually do instead of erroring after the fact.
+  // Informational only -- never disables the button, see MIN_CONFIDENCE_TO_PLACE_MANUAL's
+  // own doc comment above.
   const lowConfidence = confidence === null || confidence < MIN_CONFIDENCE_TO_PLACE_MANUAL;
 
   // Mirrors lib/market/riskOverride.ts's own ceiling exactly -- the server is what
@@ -424,7 +426,7 @@ export function ManualTradeWidget() {
         <button
           type="button"
           onClick={placeTrade}
-          disabled={submitting || lowConfidence}
+          disabled={submitting}
           className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 ${
             direction === "long" ? "bg-emerald-600 hover:bg-emerald-500" : "bg-rose-600 hover:bg-rose-500"
           }`}
@@ -435,8 +437,8 @@ export function ManualTradeWidget() {
       {lowConfidence && (
         <p className="mt-1.5 text-[11px] font-semibold text-amber-400">
           {confidence === null
-            ? `No engine currently has a qualifying ${direction} setup on ${pair} -- no real confidence to check yet.`
-            : `Blocked: live confidence for this ${direction} setup is ${confidence.toFixed(0)}%, below the ${MIN_CONFIDENCE_TO_PLACE_MANUAL}% floor.`}
+            ? `No engine currently has a qualifying ${direction} setup on ${pair} right now -- your own call.`
+            : `Live confidence for this ${direction} setup is ${confidence.toFixed(0)}%, below the ${MIN_CONFIDENCE_TO_PLACE_MANUAL}% floor -- your own call.`}
         </p>
       )}
       {!lowConfidence && confidence !== null && (
