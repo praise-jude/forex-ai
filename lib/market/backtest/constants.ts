@@ -5,10 +5,16 @@ import type { Timeframe } from "../types";
 // values, and a client component can't import anything that pulls in node:fs or
 // metaapi.cloud-sdk/node.
 
-// Only these three timeframes are ever actually evaluated by the live signal engine
-// (mirrors metaApiConnection.ts's own private SIGNAL_TIMEFRAMES) -- backtesting
-// anything else would test a combination the live engine never runs.
-export const BACKTEST_TIMEFRAMES: Timeframe[] = ["15m", "30m", "1h"];
+// 15m/30m/1h are evaluated by the always-on live signal engine (mirrors
+// metaApiConnection.ts's own private SIGNAL_TIMEFRAMES); 4h/1d don't run live but ARE a
+// real, currently-reachable path via "Check a pair" on-demand analysis (see
+// TimeframeSelector.tsx's own ON_DEMAND_TIMEFRAMES, operator request 2026-09-19) and
+// manual trade placement -- so backtesting them tests something genuinely tradeable
+// today, not a combination that can never happen. 1w deliberately excluded: no weekly-
+// candle concept exists anywhere in this app yet (not in Timeframe itself, not in any
+// data feed) -- backtesting it would mean testing a strategy that can't actually be
+// placed, live or on-demand. Operator request, 2026-09-23.
+export const BACKTEST_TIMEFRAMES: Timeframe[] = ["15m", "30m", "1h", "4h", "1d"];
 
 export const MAX_LOOKBACK_DAYS = 180;
 export const DEFAULT_LOOKBACK_DAYS = 60;
