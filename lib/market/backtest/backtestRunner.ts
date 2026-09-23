@@ -40,6 +40,22 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // backtestEngine.ts's windowStart handling.
 const LEAD_IN_DAYS = { d1: 220, h4: 40, h1: 10, primary: 3 };
 
+// The primary series' own lead-in must exceed ITS OWN detector lookback (ADX/ATR/RSI/
+// structure warmup) the same way LEAD_IN_DAYS.{h1,h4,d1} do for the higher-timeframe
+// context series -- LEAD_IN_DAYS.primary's flat 3 days is plenty for a 15m/30m/1h
+// primary (72-288 bars, comfortably past any ~14-50-period indicator's warmup), but
+// nowhere near enough once BACKTEST_TIMEFRAMES widened to include 4h/1d as primary
+// choices too (2026-09-23): 3 days is only 18 bars at 4h, 3 bars at 1d -- the first
+// stretch of the window would spuriously read as neutral/no-setup, same failure mode
+// LEAD_IN_DAYS's own doc comment already warns about. Reuses the SAME already-vetted
+// day-counts LEAD_IN_DAYS.h4/d1 use for their own EMA-200 warmup as higher-timeframe
+// readers -- generous, but a safe reuse rather than a new unvetted number.
+function primaryLeadInDays(timeframe: Timeframe): number {
+  if (timeframe === "4h") return LEAD_IN_DAYS.h4;
+  if (timeframe === "1d") return LEAD_IN_DAYS.d1;
+  return LEAD_IN_DAYS.primary;
+}
+
 // The 7 majors currencyStrength.ts's own TRACKED_CURRENCIES basket is built from --
 // fetched once per run regardless of which pairs are under test, since currency
 // strength needs all 7 (see computeHistoricalUsdStrength). Reuses loadHistoricalRange's
@@ -257,11 +273,11 @@ class BacktestRunner {
         );
       }
 
-      // A paid, separate subscription from TickAtlas (see newsFilter.ts's own
-      // FMP_CALENDAR_URL comment) -- an empty FMP_API_KEY makes this resolve to an
-      // empty array, and runBacktest already falls back to the same "clear" default it
-      // always has when historicalNewsEvents is empty/omitted, so this degrades
-      // gracefully for anyone who hasn't configured it.
+      // The same paid FMP subscription that powers the live news_blackout gate (see
+      // newsFilter.ts's own FMP_CALENDAR_URL comment) -- an empty FMP_API_KEY makes
+      // this resolve to an empty array, and runBacktest already falls back to the same
+      // "clear" default it always has when historicalNewsEvents is empty/omitted, so
+      // this degrades gracefully for anyone who hasn't configured it.
       const historicalNewsEvents: EconomicEvent[] = await fetchHistoricalEconomicEvents(
         new Date(windowStart - LEAD_IN_DAYS.primary * DAY_MS),
         new Date(windowEnd)
@@ -302,7 +318,7 @@ class BacktestRunner {
           account,
           pair,
           job.request.timeframe,
-          new Date(windowStart - LEAD_IN_DAYS.primary * DAY_MS),
+          new Date(windowStart - primaryLeadInDays(job.request.timeframe) * DAY_MS),
           new Date(windowEnd)
         );
         const h1 = await loadHistoricalRange(account, pair, "1h", new Date(windowStart - LEAD_IN_DAYS.h1 * DAY_MS), new Date(windowEnd));

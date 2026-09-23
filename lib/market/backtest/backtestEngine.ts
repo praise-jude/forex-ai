@@ -298,12 +298,11 @@ export interface RunBacktestInput {
    * feature existed). */
   currencyStrengthCloses?: Partial<Record<Pair, Candle[]>>;
   /** Real historical high-impact economic events for the whole backtest window (see
-   * newsFilter.ts's fetchHistoricalEconomicEvents, a paid FMP subscription -- separate
-   * from TickAtlas, which powers the live news_blackout gate but has no historical
-   * archive at all) -- when supplied, each bar's newsStatus override is computed for
-   * real via checkHistoricalNews instead of the hardcoded "clear". Omitted entirely
-   * (no FMP_API_KEY configured) keeps prior behavior exactly -- every bar reads "clear",
-   * same as before this feature existed. */
+   * newsFilter.ts's fetchHistoricalEconomicEvents -- the same paid FMP subscription
+   * that powers the live news_blackout gate) -- when supplied, each bar's newsStatus
+   * override is computed for real via checkHistoricalNews instead of the hardcoded
+   * "clear". Omitted entirely (no FMP_API_KEY configured) keeps prior behavior exactly
+   * -- every bar reads "clear", same as before this feature existed. */
   historicalNewsEvents?: EconomicEvent[];
   onBar?: (done: number, total: number) => void;
   /** Defaults to SMC's own evaluateSignalDualDirection -- overridable so other engines

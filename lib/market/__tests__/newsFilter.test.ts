@@ -3,58 +3,10 @@ import {
   checkHistoricalNews,
   checkNews,
   parseFmpCalendar,
-  parseTickAtlasCalendar,
   resetNewsFilterForTests,
   setNewsFilterStateForTests,
   type EconomicEvent,
 } from "../newsFilter";
-
-describe("parseTickAtlasCalendar", () => {
-  it("parses well-formed high-impact entries", () => {
-    const events = parseTickAtlasCalendar({
-      success: true,
-      data: {
-        events: [
-          { id: "1", datetime: "2026-01-05T13:30:00+00:00", currency: "USD", event: "Non-Farm Payrolls", impact: "high", forecast: "195K", previous: "187K", actual: null },
-          { id: "2", datetime: "2026-01-06T12:45:00+00:00", currency: "EUR", event: "ECB Rate Decision", impact: "high", forecast: null, previous: null, actual: null },
-        ],
-      },
-    });
-    expect(events).toHaveLength(2);
-    expect(events[0]).toMatchObject({ currency: "USD", event: "Non-Farm Payrolls", impact: "high" });
-    expect(events[1]).toMatchObject({ currency: "EUR", event: "ECB Rate Decision", impact: "high" });
-  });
-
-  it("skips non-high-impact entries even though the request already asks for impact=high server-side", () => {
-    const events = parseTickAtlasCalendar({
-      success: true,
-      data: { events: [{ id: "1", datetime: "2026-01-05T13:30:00+00:00", currency: "USD", event: "Minor release", impact: "low" }] },
-    });
-    expect(events).toHaveLength(0);
-  });
-
-  it("skips malformed entries instead of guessing", () => {
-    const events = parseTickAtlasCalendar({
-      success: true,
-      data: {
-        events: [
-          { id: "1", currency: "USD", event: "Missing datetime", impact: "high" },
-          { id: "2", datetime: "2026-01-05T13:30:00+00:00", event: "Missing currency", impact: "high" },
-          { id: "3", datetime: "2026-01-05T13:30:00+00:00", currency: "USD", impact: "high" }, // no event name
-          { id: "4", datetime: "not-a-date", currency: "USD", event: "Bad datetime", impact: "high" },
-        ],
-      },
-    });
-    expect(events).toHaveLength(0);
-  });
-
-  it("returns an empty array (never throws) on a completely unexpected shape", () => {
-    expect(parseTickAtlasCalendar(null)).toEqual([]);
-    expect(parseTickAtlasCalendar({ success: false, error: "invalid api key" })).toEqual([]);
-    expect(parseTickAtlasCalendar("unexpected string")).toEqual([]);
-    expect(parseTickAtlasCalendar({ success: true, data: {} })).toEqual([]);
-  });
-});
 
 describe("parseFmpCalendar", () => {
   it("parses well-formed high-impact entries, normalizing capitalized impact to lowercase", () => {
