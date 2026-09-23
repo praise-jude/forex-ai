@@ -43,12 +43,17 @@ const BASE_CONFIG: Record<Pair, { symbol: string; pip: number; decimals: number 
   // plain-ticker convention (a TradingView alert, say) for this brand-new pair that a
   // space-containing broker name here would collide with.
   VOL75: { symbol: "Volatility 75 Index", pip: 0.01, decimals: 2 },
+  // Confirmed 2026-09-23 against a real getSymbolSpecification call on this account:
+  // digits 3, pipSize 0.01, contractSize 1 (same shape as BTC/USD and ETH/USD above).
+  // NOT "BCHUSD.conv" -- that's a conversion-only symbol (tradeMode DISABLED) the same
+  // account also exposes; the real tradeable one has no suffix.
+  "BCH/USD": { symbol: "BCHUSD", pip: 0.01, decimals: 3 },
 };
 
 // Crypto trades 24/7 with no ICT-style institutional session structure the killzone
 // concept (see sessions.ts) was built around — signalEngine.ts exempts these pairs
 // from that gate rather than arbitrarily restricting them to forex trading hours.
-const CRYPTO_PAIRS: ReadonlySet<Pair> = new Set(["BTC/USD", "ETH/USD"]);
+const CRYPTO_PAIRS: ReadonlySet<Pair> = new Set(["BTC/USD", "ETH/USD", "BCH/USD"]);
 
 export function isCrypto(pair: Pair): boolean {
   return CRYPTO_PAIRS.has(pair);

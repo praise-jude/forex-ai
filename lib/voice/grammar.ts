@@ -22,6 +22,7 @@ const PAIR_SPOKEN_NAMES: Record<Pair, string> = {
   "AUD/JPY": "Australian Dollar against the Japanese Yen, A U D J P Y",
   "ETH/USD": "Ethereum against the US Dollar, E T H U S D",
   VOL75: "Volatility 75 Index",
+  "BCH/USD": "Bitcoin Cash against the US Dollar, B C H U S D",
 };
 
 // Three independent signal engines (15m/30m/1h, see SIGNAL_TIMEFRAMES in

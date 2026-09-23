@@ -39,7 +39,11 @@ export type Pair =
   // every other Pair here, which SMC/Signer B/Range/Trend Continuation were all built
   // and validated against real market dynamics, not this. See PAIRS's own doc comment
   // below for why it's active despite mixed backtest evidence.
-  | "VOL75";
+  | "VOL75"
+  // Added 2026-09-23 (operator request, real Deriv symbol "BCHUSD" confirmed via a live
+  // getSymbolSpecification call -- see symbols.ts's BASE_CONFIG entry) -- same crypto
+  // treatment as BTC/USD and ETH/USD (24/7, no killzone/weekend-close gate).
+  | "BCH/USD";
 
 // Real, hard-won lesson from months on the old Exness account, still relevant on Deriv:
 // MetaApi enforces a shared, account-wide credit budget (2 credits per candle/quote
@@ -61,7 +65,13 @@ export type Pair =
 // still only evaluates during real London/NY session hours regardless of the
 // underlying instrument's own hours, so this doesn't actually solve "more trade
 // frequency" the way it sounds like it would.
-export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL", "ETH/USD", "VOL75"];
+//
+// BCH/USD added 2026-09-23 (operator request) -- a THIRD always-on fast-ticking crypto
+// symbol alongside BTC/USD and ETH/USD, which is exactly the kind of addition this
+// comment's own subscription-downgrade-storm warning is about. Worth watching connection
+// health closely for a while after this specific deploy; if a storm reappears, removing
+// this pair again is the known, already-proven fix, not a different pacing tweak.
+export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL", "ETH/USD", "VOL75", "BCH/USD"];
 
 export interface Candle {
   time: number; // unix ms, candle open time
