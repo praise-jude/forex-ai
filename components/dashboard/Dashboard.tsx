@@ -10,7 +10,7 @@ import { usePolledResource } from "@/lib/hooks/usePolledResource";
 import { Watchlist, type WatchlistEntry } from "./Watchlist";
 import { SignalsPanel } from "./SignalsPanel";
 import { PredictionCard } from "./PredictionCard";
-import { TimeframeSelector } from "./TimeframeSelector";
+import { ON_DEMAND_TIMEFRAMES, TimeframeSelector } from "./TimeframeSelector";
 import { PositionsPanel } from "./PositionsPanel";
 import { RiskGuardianBanner } from "./RiskGuardianBanner";
 import { EngineConflictBanner } from "./EngineConflictBanner";
@@ -297,10 +297,10 @@ export function Dashboard() {
               <h2 className="text-base font-semibold text-zinc-100">{selectedPair}</h2>
               <TrendDirectionBadge trends={selectedPrediction?.trends} />
             </div>
-            <TimeframeSelector value={selectedTimeframe} onChange={setSelectedTimeframe} />
+            <TimeframeSelector value={selectedTimeframe} onChange={setSelectedTimeframe} timeframes={ON_DEMAND_TIMEFRAMES} />
           </div>
           <div className="mb-3">
-            <PredictionCard update={selectedPrediction} />
+            <PredictionCard update={selectedPrediction} timeframe={selectedTimeframe} />
           </div>
           <div className="h-105">
             <PriceChart

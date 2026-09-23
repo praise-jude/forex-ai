@@ -1,7 +1,7 @@
 "use client";
 
 import { memo } from "react";
-import type { HigherTimeframeTrends, NoTradeReason, PredictionUpdate } from "@/lib/market/types";
+import type { HigherTimeframeTrends, NoTradeReason, PredictionUpdate, Timeframe } from "@/lib/market/types";
 import { predictionHeadline, predictionSubline, type PredictionHeadline } from "@/lib/market/predictionLabel";
 import { describeNoTradeReason, REGIME_LABEL } from "@/lib/market/noTradeReason";
 import { TIMEFRAME_MS } from "@/lib/market/timeframes";
@@ -9,6 +9,7 @@ import { CONFLUENCE_LABEL } from "./SignalsPanel";
 import { DirectionBadge, type BadgeTone } from "./DirectionBadge";
 import { SignerBBreakdown } from "./SignerBBreakdown";
 import { SetupQualityBreakdown } from "./SetupQualityBreakdown";
+import { LIVE_TIMEFRAMES } from "./TimeframeSelector";
 
 // Exported for reuse by RecentAnalysis.tsx -- one place a headline's tone is defined,
 // not duplicated between the two components that show it.
@@ -79,9 +80,19 @@ function TrendsRow({ trends }: { trends: HigherTimeframeTrends }) {
 // Memoized so a Dashboard re-render for an unrelated pair's price tick or prediction
 // doesn't redo this card's SignerBBreakdown/SetupQualityBreakdown work -- `update` only
 // changes reference when THIS pair+timeframe's own prediction actually updates.
-export const PredictionCard = memo(function PredictionCard({ update }: { update: PredictionUpdate | null }) {
+export const PredictionCard = memo(function PredictionCard({ update, timeframe }: { update: PredictionUpdate | null; timeframe: Timeframe }) {
   if (!update) {
-    return <div className="rounded-lg border border-white/10 bg-zinc-800/60 p-3 text-sm text-zinc-500">Evaluating…</div>;
+    // "Evaluating…" is only honest for a timeframe the live engine actually streams
+    // predictions for (see LIVE_TIMEFRAMES's own doc comment) -- on 4h/1d (selectable on
+    // this chart since 2026-09-23, but never live-streamed) it would sit on "Evaluating…"
+    // forever, implying a result is imminent when none is coming. Points at the one place
+    // that DOES actually evaluate those timeframes, on demand.
+    const isLive = LIVE_TIMEFRAMES.includes(timeframe);
+    return (
+      <div className="rounded-lg border border-white/10 bg-zinc-800/60 p-3 text-sm text-zinc-500">
+        {isLive ? "Evaluating…" : `No live signal stream at ${timeframe} -- use "Check a pair" above to analyze it on demand.`}
+      </div>
+    );
   }
 
   const headline = predictionHeadline(update.evaluation);

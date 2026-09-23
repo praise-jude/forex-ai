@@ -3,11 +3,14 @@
 import type { Timeframe } from "@/lib/market/types";
 
 // 15m/30m/1h have their own always-on LIVE SMC signal engine (see SIGNAL_TIMEFRAMES in
-// metaApiConnection.ts) -- the only timeframes the main dashboard's live chart/signal
-// card can ever show real data for (predictions only ever arrive over SSE for these
-// three), so this stays the default. 5m is excluded here too: no engine, live or
-// on-demand, evaluates it at all.
-const LIVE_TIMEFRAMES: Timeframe[] = ["15m", "30m", "1h"];
+// metaApiConnection.ts) -- the only timeframes predictions ever arrive for over SSE, so
+// this stays the default and the only set PredictionCard can show a real live read for.
+// 5m is excluded here too: no engine, live or on-demand, evaluates it at all. Exported
+// (not just ON_DEMAND_TIMEFRAMES) so PredictionCard can tell "genuinely no signal right
+// now" apart from "this timeframe never streams a live signal at all" -- see its own
+// doc comment on why that distinction matters once 4h/1d became selectable on the main
+// dashboard chart too (operator request, 2026-09-23).
+export const LIVE_TIMEFRAMES: Timeframe[] = ["15m", "30m", "1h"];
 
 // 4h/1d don't run live (a 2026-09-01 production incident -- a real MetaApi
 // subscription-downgrade storm -- is why their live streaming was removed, see
