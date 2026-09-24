@@ -3,6 +3,7 @@
 import { memo, useEffect, useState } from "react";
 import type { AccountKey, OpenPosition, Pair, PositionRiskAssessment } from "@/lib/market/types";
 import { formatDurationRange, formatPrice } from "@/lib/market/format";
+import { decimals } from "@/lib/market/symbols";
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
 import type { DurationStats } from "@/lib/market/tradeJournal";
 
@@ -68,6 +69,22 @@ function isRunningLongForALoss(position: OpenPosition, stats: DurationStats | nu
   if (position.profit >= 0 || position.openedAt === undefined) return false;
   if (stats?.stopLoss.status !== "calibrated" || stats.stopLoss.p75Ms === null) return false;
   return now - position.openedAt > stats.stopLoss.p75Ms;
+}
+
+// Quick nudge for the Adjust panel's +/- buttons below -- 0.1% of the position's own
+// live current price per click, a simple, pair-agnostic default that scales sensibly
+// whether the price is ~1.3 (GBP/USD) or ~84,000 (BTC/USD), without needing a per-
+// instrument-tuned step size this app has no real data to justify. Operator request,
+// 2026-09-24: "add a sign of + to add and - to reduce... easy for me to navigate
+// freely" -- the manual number input stays available for an exact value, this is
+// purely a faster way to nudge up/down without typing a whole new price.
+const NUDGE_FRACTION = 0.001;
+
+function nudgeValue(currentInput: string, currentPrice: number, pair: Pair, direction: 1 | -1): string {
+  const parsed = Number(currentInput);
+  const base = currentInput.trim() !== "" && Number.isFinite(parsed) ? parsed : currentPrice;
+  const step = currentPrice * NUDGE_FRACTION;
+  return (base + direction * step).toFixed(decimals(pair));
 }
 
 function PositionRow({ position, risk, now }: { position: OpenPosition; risk: PositionRiskAssessment | undefined; now: number }) {
@@ -206,23 +223,55 @@ function PositionRow({ position, risk, now }: { position: OpenPosition; risk: Po
         <div className="mt-1.5 flex flex-wrap items-end gap-2 rounded-md border border-white/10 bg-zinc-900/60 p-2">
           <label className="flex flex-col gap-0.5 text-[10px] text-zinc-500">
             Stop-loss
-            <input
-              type="number"
-              step="any"
-              value={stopLossInput}
-              onChange={(e) => setStopLossInput(e.target.value)}
-              className="w-24 rounded border border-white/10 bg-zinc-800 px-1.5 py-1 text-xs text-zinc-100 outline-none focus:border-sky-500"
-            />
+            <div className="flex items-stretch gap-1">
+              <button
+                type="button"
+                onClick={() => setStopLossInput(nudgeValue(stopLossInput, position.currentPrice, position.pair, -1))}
+                className="w-6 rounded border border-white/10 bg-zinc-700/50 text-xs font-semibold text-zinc-300 transition hover:bg-zinc-700"
+              >
+                &minus;
+              </button>
+              <input
+                type="number"
+                step="any"
+                value={stopLossInput}
+                onChange={(e) => setStopLossInput(e.target.value)}
+                className="w-20 rounded border border-white/10 bg-zinc-800 px-1.5 py-1 text-xs text-zinc-100 outline-none focus:border-sky-500"
+              />
+              <button
+                type="button"
+                onClick={() => setStopLossInput(nudgeValue(stopLossInput, position.currentPrice, position.pair, 1))}
+                className="w-6 rounded border border-white/10 bg-zinc-700/50 text-xs font-semibold text-zinc-300 transition hover:bg-zinc-700"
+              >
+                +
+              </button>
+            </div>
           </label>
           <label className="flex flex-col gap-0.5 text-[10px] text-zinc-500">
             Take-profit
-            <input
-              type="number"
-              step="any"
-              value={takeProfitInput}
-              onChange={(e) => setTakeProfitInput(e.target.value)}
-              className="w-24 rounded border border-white/10 bg-zinc-800 px-1.5 py-1 text-xs text-zinc-100 outline-none focus:border-sky-500"
-            />
+            <div className="flex items-stretch gap-1">
+              <button
+                type="button"
+                onClick={() => setTakeProfitInput(nudgeValue(takeProfitInput, position.currentPrice, position.pair, -1))}
+                className="w-6 rounded border border-white/10 bg-zinc-700/50 text-xs font-semibold text-zinc-300 transition hover:bg-zinc-700"
+              >
+                &minus;
+              </button>
+              <input
+                type="number"
+                step="any"
+                value={takeProfitInput}
+                onChange={(e) => setTakeProfitInput(e.target.value)}
+                className="w-20 rounded border border-white/10 bg-zinc-800 px-1.5 py-1 text-xs text-zinc-100 outline-none focus:border-sky-500"
+              />
+              <button
+                type="button"
+                onClick={() => setTakeProfitInput(nudgeValue(takeProfitInput, position.currentPrice, position.pair, 1))}
+                className="w-6 rounded border border-white/10 bg-zinc-700/50 text-xs font-semibold text-zinc-300 transition hover:bg-zinc-700"
+              >
+                +
+              </button>
+            </div>
           </label>
           <button
             type="button"
