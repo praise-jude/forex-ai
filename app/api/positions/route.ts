@@ -1,5 +1,5 @@
 import { getEngineMode, manualExecutionAccount } from "@/lib/market/engineMode";
-import { getOpenPositions } from "@/lib/market/metaApiConnection";
+import { getOpenPositions, getSymbolSpecification } from "@/lib/market/metaApiConnection";
 import { positionStore } from "@/lib/market/positionStore";
 import { predictionStore } from "@/lib/market/predictionStore";
 import { candleStore } from "@/lib/market/candleStore";
@@ -31,9 +31,14 @@ export async function GET() {
       .filter((trade) => trade.status === "filled" && trade.brokerPositionId && trade.filledAt !== undefined)
       .map((trade) => [trade.brokerPositionId as string, trade.filledAt as number])
   );
+  // Same real getSymbolSpecification read positionManager.ts's own partial-close volume
+  // rounding already uses (a cheap local cache read, not a network call) -- lets the
+  // client show a real dollar risk/reward on the Adjust panel's SL/TP fields. Undefined
+  // only if the spec genuinely isn't available yet, never guessed.
   const positions = rawPositions.map((position) => {
     const openedAt = filledByBrokerPositionId.get(position.id);
-    return openedAt !== undefined ? { ...position, openedAt } : position;
+    const contractSize = getSymbolSpecification(position.pair, accountKey)?.contractSize;
+    return { ...position, ...(openedAt !== undefined ? { openedAt } : {}), ...(contractSize !== undefined ? { contractSize } : {}) };
   });
 
   // Always the FRESH, current read -- unlike metaApiConnection.ts's own position-risk

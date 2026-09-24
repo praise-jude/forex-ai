@@ -697,6 +697,14 @@ export interface OpenPosition {
    * from. Populated by the API route, never by getOpenPositions itself (that's a raw
    * broker read with no notion of "when," only "what's open now"). */
   openedAt?: number;
+  /** SymbolSpec.contractSize, same real getSymbolSpecification read positionManager.ts's
+   * own partial-close volume rounding already uses -- a cheap local cache read, not a
+   * network call. Lets the client show a real dollar risk/reward for the Adjust panel's
+   * SL/TP fields (operator request, 2026-09-24: "counting in USD... when adjusting or
+   * adding") without duplicating broker-specific contract math client-side. Undefined
+   * only if the spec genuinely isn't available yet (a symbol whose spec hasn't synced) --
+   * the client falls back to showing no dollar figure rather than guessing one. */
+  contractSize?: number;
 }
 
 export type ExecutionStatus = "pending" | "filled" | "rejected";

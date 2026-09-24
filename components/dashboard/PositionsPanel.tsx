@@ -87,6 +87,21 @@ function nudgeValue(currentInput: string, currentPrice: number, pair: Pair, dire
   return (base + direction * step).toFixed(decimals(pair));
 }
 
+// Real dollar P/L the CURRENT text in an SL/TP field would produce if hit, measured from
+// the position's own real entry (openPrice) -- same contractSize * priceDiff * lots math
+// positionSizing.ts's own risk-dollar calculations use, just run in reverse (price -> $,
+// not $ -> price). Operator request, 2026-09-24: "counting in USD... when adjusting or
+// adding" -- a raw price alone doesn't say what a nudge actually costs/gains in real
+// money. Returns null when it can't be computed honestly (empty/invalid input, or
+// contractSize not yet available from the broker) rather than showing a fabricated
+// number -- see OpenPosition.contractSize's own doc comment.
+function dollarIfHit(input: string, position: OpenPosition): number | null {
+  const target = Number(input);
+  if (input.trim() === "" || !Number.isFinite(target) || position.contractSize === undefined) return null;
+  const diff = position.direction === "long" ? target - position.openPrice : position.openPrice - target;
+  return diff * position.contractSize * position.lots;
+}
+
 function PositionRow({ position, risk, now }: { position: OpenPosition; risk: PositionRiskAssessment | undefined; now: number }) {
   const isLong = position.direction === "long";
   const inProfit = position.profit >= 0;
@@ -183,6 +198,8 @@ function PositionRow({ position, risk, now }: { position: OpenPosition; risk: Po
   // both at once -- showing the side that doesn't match the current direction of travel
   // would just be noise.
   const relevantBucket = inProfit ? durationStats?.takeProfit : durationStats?.stopLoss;
+  const stopLossDollar = adjusting ? dollarIfHit(stopLossInput, position) : null;
+  const takeProfitDollar = adjusting ? dollarIfHit(takeProfitInput, position) : null;
 
   return (
     <li className="rounded-lg border border-white/10 bg-zinc-800/60 p-2.5 text-xs">
@@ -246,6 +263,12 @@ function PositionRow({ position, risk, now }: { position: OpenPosition; risk: Po
                 +
               </button>
             </div>
+            {stopLossDollar !== null && (
+              <span className={`tabular-nums ${stopLossDollar < 0 ? "text-rose-400" : "text-emerald-400"}`}>
+                If hit: {stopLossDollar >= 0 ? "+" : ""}
+                {stopLossDollar.toFixed(2)}
+              </span>
+            )}
           </label>
           <label className="flex flex-col gap-0.5 text-[10px] text-zinc-500">
             Take-profit
@@ -272,6 +295,12 @@ function PositionRow({ position, risk, now }: { position: OpenPosition; risk: Po
                 +
               </button>
             </div>
+            {takeProfitDollar !== null && (
+              <span className={`tabular-nums ${takeProfitDollar < 0 ? "text-rose-400" : "text-emerald-400"}`}>
+                If hit: {takeProfitDollar >= 0 ? "+" : ""}
+                {takeProfitDollar.toFixed(2)}
+              </span>
+            )}
           </label>
           <button
             type="button"
