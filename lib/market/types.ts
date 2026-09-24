@@ -66,12 +66,18 @@ export type Pair =
 // underlying instrument's own hours, so this doesn't actually solve "more trade
 // frequency" the way it sounds like it would.
 //
-// BCH/USD added 2026-09-23 (operator request) -- a THIRD always-on fast-ticking crypto
-// symbol alongside BTC/USD and ETH/USD, which is exactly the kind of addition this
-// comment's own subscription-downgrade-storm warning is about. Worth watching connection
-// health closely for a while after this specific deploy; if a storm reappears, removing
-// this pair again is the known, already-proven fix, not a different pacing tweak.
-export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL", "ETH/USD", "VOL75", "BCH/USD"];
+// BCH/USD added 2026-09-23, then REMOVED again 2026-09-24 -- confirmed via real
+// production logs, a genuine subscription-downgrade storm: BCHUSD, ETHUSD, US Oil, and
+// XAUUSD were all repeatedly downgraded (81 occurrences in one log window), not just
+// the new pair itself -- the exact self-perpetuating, cascading-to-other-symbols
+// pattern this comment's own warning described, and very likely the direct cause of a
+// live dashboard error report the same night. Reverting to 6 pairs is the known,
+// already-proven fix (see this comment's own history above), not a different pacing
+// tweak. BCH/USD's Pair type entry and symbols.ts config are deliberately left in place
+// (not deleted) -- see ALL_PAIRS below -- so it stays a small, safe re-add later, not a
+// redo from scratch, if this ever gets revisited (e.g. after removing a different pair
+// to make room, or on a less credit-constrained MetaApi plan).
+export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL", "ETH/USD", "VOL75"];
 
 // Pairs excluded from LIVE auto-execution specifically (see autoExecutionListener.ts's
 // own gate using this, scoped to accountKey === "live" only) -- DEMO auto-execution on
@@ -80,15 +86,11 @@ export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL", "ETH/USD
 // freeze a pair here forever with no path off it. Manual trades (ManualTradeWidget),
 // on-demand analysis + place ("Check a pair"), and backtesting are all unaffected on
 // either account, since none of those go through autoExecutionListener.ts at all.
-// Operator request 2026-09-24: keep BCH/USD off LIVE autopilot until it has a real
-// track record -- it was added 2026-09-23 with zero backtest validation and zero real
-// trade history, so letting the unattended autopilot fire on it with real money
-// immediately would be exactly the kind of "trust it before there's evidence" mistake
-// this app has deliberately avoided everywhere else (see the trailing-arm-trigger
-// revert the same week for a concrete example of what trusting an unvalidated live
-// change costs). Not a permanent ban -- remove a pair from here once it has genuine
-// backtest + demo evidence behind it, the same standard every other live parameter here
-// is held to.
+// Currently inert -- BCH/USD (the only entry) was itself removed from PAIRS above
+// 2026-09-24 after a real subscription-downgrade storm, so no signal for it will ever
+// reach this gate at all right now. Left in place rather than deleted: if BCH/USD is
+// ever re-added to PAIRS, this same "no track record yet" reasoning still applies
+// immediately, with nothing to remember to re-add.
 export const AUTO_EXECUTION_EXCLUDED_PAIRS: ReadonlySet<Pair> = new Set(["BCH/USD"]);
 
 export function isAutoExecutionEligible(pair: Pair): boolean {
