@@ -1,5 +1,5 @@
 import { ensureMetaApiConnection, isAccountConfigured } from "./metaApiConnection";
-import { checkEngineModeAfterRestart, setEngineMode, startEngineModeReminder } from "./engineMode";
+import { checkEngineModeAfterRestart, getEngineMode, setEngineMode, startEngineModeReminder } from "./engineMode";
 import { isLiveAccountPaused } from "./livePause";
 import { startLiveModeRecovery } from "./liveModeRecovery";
 import { startEvaluationLogPruning, startEvaluationHealthMonitor } from "./evaluationLog";
@@ -93,6 +93,13 @@ export function startMarketEngine(): void {
         if (isLiveAccountPaused() && previousMode === "live") {
           setEngineMode("analysis");
           return startLiveModeRecovery(undefined);
+        }
+        // A persisted DEMO mode with no demo account configured (e.g. after moving to a
+        // single broker account, 2026-09-25) would auto-resume into a connection that
+        // doesn't exist and fail every execution attempt -- drop to ANALYSIS instead.
+        if (getEngineMode() === "demo" && !isAccountConfigured("demo")) {
+          console.log("[market] persisted DEMO mode but no demo account is configured -- dropping to ANALYSIS");
+          setEngineMode("analysis");
         }
         return startLiveModeRecovery(previousMode);
       })

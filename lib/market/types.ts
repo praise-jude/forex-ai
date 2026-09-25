@@ -77,7 +77,14 @@ export type Pair =
 // (not deleted) -- see ALL_PAIRS below -- so it stays a small, safe re-add later, not a
 // redo from scratch, if this ever gets revisited (e.g. after removing a different pair
 // to make room, or on a less credit-constrained MetaApi plan).
-export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL", "ETH/USD", "VOL75"];
+//
+// MOVED TO EBC 2026-09-25 (operator dropped Deriv): ETH/USD and VOL75 are removed because
+// EBC doesn't list them (confirmed against EBC's real 327-symbol list -- no ETH symbol at
+// all; VOL75 is a Deriv-only synthetic index). Four pairs remain, all confirmed to exist
+// on EBC with real specs: GBPUSD, XAUUSD, BTCUSD, and XTIUSD (USOIL). Fewer symbols is also
+// the direction this comment's storm history says is the safe one. The removed pairs keep
+// their Pair type entries and symbols.ts rows so historical journal rows still format.
+export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL"];
 
 // Pairs excluded from LIVE auto-execution specifically (see autoExecutionListener.ts's
 // own gate using this, scoped to accountKey === "live" only) -- DEMO auto-execution on

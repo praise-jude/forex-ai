@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { brokerSymbol, pairForPlainSymbol } from "../symbols";
+import { brokerSymbol, decimals, HISTORICALLY_SUBSCRIBED_PAIRS, pairForPlainSymbol } from "../symbols";
+import { PAIRS } from "../types";
 
 describe("pairForPlainSymbol", () => {
   it("matches a plain symbol", () => {
@@ -44,13 +45,38 @@ describe("pairForPlainSymbol", () => {
 
 describe("brokerSymbol / BROKER_SYMBOL_OVERRIDE", () => {
   // Real, confirmed bug (2026-09-16): renaming USOIL's BASE_CONFIG.symbol directly to
-  // Deriv's real broker name ("US Oil", with a space) to fix brokerSymbol() silently
+  // a broker's real name that differs from the plain ticker (Deriv "US Oil", now EBC "XTIUSD") to fix brokerSymbol() silently
   // broke pairForPlainSymbol("USOIL") -- both read the same BASE_CONFIG.symbol field,
   // but they answer two unrelated questions (this app's own live broker connection vs.
   // an external ticker convention like a TradingView alert). BROKER_SYMBOL_OVERRIDE
   // exists specifically to let the two disagree safely.
   it("uses the broker-specific override for USOIL without breaking the plain-ticker match", () => {
-    expect(brokerSymbol("USOIL")).toBe("US Oil");
+    expect(brokerSymbol("USOIL")).toBe("XTIUSD"); // EBC (was "US Oil" on Deriv)
     expect(pairForPlainSymbol("USOIL")).toBe("USOIL");
+  });
+});
+
+describe("EBC pair set (moved from Deriv 2026-09-25)", () => {
+  it("watches exactly the four pairs confirmed to exist on EBC, each with its real broker symbol", () => {
+    expect([...PAIRS].sort()).toEqual(["BTC/USD", "GBP/USD", "USOIL", "XAU/USD"]);
+    expect(brokerSymbol("GBP/USD")).toBe("GBPUSD");
+    expect(brokerSymbol("XAU/USD")).toBe("XAUUSD");
+    expect(brokerSymbol("BTC/USD")).toBe("BTCUSD");
+    expect(brokerSymbol("USOIL")).toBe("XTIUSD");
+  });
+
+  it("carries EBC's own decimals for the live pairs (XAUUSD is 2 digits there, was 3 on Deriv)", () => {
+    expect(decimals("XAU/USD")).toBe(2);
+    expect(decimals("USOIL")).toBe(3);
+    expect(decimals("GBP/USD")).toBe(5);
+  });
+
+  it("does not run the stale-unsubscribe cleanup over pairs that were never subscribed on this broker", () => {
+    expect(HISTORICALLY_SUBSCRIBED_PAIRS).toEqual([]);
+  });
+
+  it("still formats the dormant Deriv-only pairs so historical journal rows render", () => {
+    expect(decimals("VOL75")).toBe(2);
+    expect(decimals("ETH/USD")).toBe(2);
   });
 });

@@ -21,9 +21,17 @@ const BASE_CONFIG: Record<Pair, { symbol: string; pip: number; decimals: number 
   // (see signalEngine.ts's ATR-relative versions of both) — pip here only feeds
   // position sizing, where it's dimensionally self-cancelling, so the broker's own
   // value is the right one to use rather than an artificial calibration.
-  "XAU/USD": { symbol: "XAUUSD", pip: 0.01, decimals: 3 },
+  //
+  // MOVED TO EBC 2026-09-25 (operator dropped Deriv): the four LIVE pairs below
+  // (GBP/USD, XAU/USD, BTC/USD, USOIL) now carry EBC Financial Group's own values,
+  // confirmed against real getSymbolSpecification calls on the EBC demo account
+  // (GBPUSD digits 5/pip 0.0001; XAUUSD digits 2/pip 0.01, was 3 on Deriv; BTCUSD digits
+  // 2/pip 0.01; XTIUSD digits 3/pip 0.01, was pip 1 on Deriv). The dormant rows further
+  // down keep their old Deriv-era values -- they exist only so historical journal rows for
+  // those pairs still format correctly, and are never subscribed (see PAIRS).
+  "XAU/USD": { symbol: "XAUUSD", pip: 0.01, decimals: 2 },
   "XAG/USD": { symbol: "XAGUSD", pip: 0.01, decimals: 3 },
-  "USOIL": { symbol: "USOIL", pip: 1, decimals: 3 },
+  "USOIL": { symbol: "USOIL", pip: 0.01, decimals: 3 },
   "BTC/USD": { symbol: "BTCUSD", pip: 0.01, decimals: 2 },
   // Confirmed against a real getSymbolSpecification call on this account's own
   // USDCHFm/NZDUSDm/EURJPYm symbols, same discipline as every other row above.
@@ -125,6 +133,16 @@ export function pairForPlainSymbol(symbol: string): Pair | undefined {
 // client-side subscription cache happens to know about them.
 export const ALL_PAIRS: Pair[] = Object.keys(BASE_CONFIG) as Pair[];
 
+// Pairs that were ever actually SUBSCRIBED on the CURRENT broker's account and so could
+// linger as ghost subscriptions needing the stale-unsubscribe cleanup in
+// metaApiConnection.ts's connect(). Empty for EBC (2026-09-25): a brand-new account on a
+// different broker never subscribed anything, and running that cleanup over ALL_PAIRS
+// there would just spend ~6.5s + up to an 8s timeout per symbol the broker may not even
+// recognise (VOL75, ETH/USD, BCH/USD don't exist on EBC) -- the exact compounding delay
+// documented at STALE_UNSUBSCRIBE_TIMEOUT_MS, pushing connect() toward the connection
+// watchdog's patience. If a ghost ever appears on this broker, add its pair here.
+export const HISTORICALLY_SUBSCRIBED_PAIRS: Pair[] = [];
+
 // A handful of brokers rename a symbol outright rather than just adding a suffix (e.g.
 // Deriv's "US Oil", with a space and mixed case, instead of Exness's flat "USOILm") --
 // BROKER_SUFFIX alone can't express that. Deliberately separate from BASE_CONFIG.symbol
@@ -134,9 +152,10 @@ export const ALL_PAIRS: Pair[] = Object.keys(BASE_CONFIG) as Pair[];
 // changing BASE_CONFIG.symbol to "US Oil" broke "USOIL" (the real external convention)
 // matching entirely. This override only ever affects the real broker connection.
 const BROKER_SYMBOL_OVERRIDE: Partial<Record<Pair, string>> = {
-  // Confirmed 2026-09-16 against a real getSymbolSpecification call on Deriv (SVG)
-  // LLC's own account after switching brokers from Exness.
-  USOIL: "US Oil",
+  // Confirmed 2026-09-25 against a real getSymbolSpecification call on the EBC demo
+  // account ("Energy\XTIUSD", "US Dollar vs Crude Oil", contractSize 1000, min 0.01 lot).
+  // Was "US Oil" on Deriv (2026-09-16) and "USOILm" on Exness before that.
+  USOIL: "XTIUSD",
 };
 
 const CONFIG: Record<Pair, PairConfig> = Object.fromEntries(

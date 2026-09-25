@@ -24,7 +24,7 @@ import { evaluateTrendContinuation } from "./trendContinuationEngine";
 import { confirmsDirection, M5_CONFIRMATION_BARS } from "./m5Confirmation";
 import { publishSignal } from "./signalPublisher";
 import { predictionStore } from "./predictionStore";
-import { ALL_PAIRS, brokerSymbol, pairForBrokerSymbol } from "./symbols";
+import { HISTORICALLY_SUBSCRIBED_PAIRS, brokerSymbol, pairForBrokerSymbol } from "./symbols";
 import { seedHistoricalCandles } from "./seedHistory";
 import { startHigherTimeframeRefresh } from "./higherTimeframeRefresh";
 import { TIMEFRAME_MS } from "./timeframes";
@@ -1307,7 +1307,7 @@ async function connect(accountKey: AccountKey): Promise<void> {
   // today's PAIRS instead, so a historically-widened-then-reverted symbol always gets a
   // real unsubscribe attempt regardless of what the client-side cache happens to know.
   const wantedSymbols = new Set(PAIRS.map(brokerSymbol));
-  const historicallyStale = ALL_PAIRS.filter((pair) => !PAIRS.includes(pair)).map(brokerSymbol);
+  const historicallyStale = HISTORICALLY_SUBSCRIBED_PAIRS.filter((pair) => !PAIRS.includes(pair)).map(brokerSymbol);
   const staleSymbols = [...new Set([...connection.subscribedSymbols.filter((symbol) => !wantedSymbols.has(symbol)), ...historicallyStale])];
   for (const [index, symbol] of staleSymbols.entries()) {
     if (isSuperseded()) {

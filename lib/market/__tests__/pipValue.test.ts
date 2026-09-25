@@ -19,8 +19,8 @@ describe("pipValuePerLot", () => {
   });
 
   it("computes pip value directly for oil, same USD-quote shape as forex majors", () => {
-    // USOIL quotes directly in USD -- pip 1 * a 1000-barrel contract = $1000 per pip per lot.
-    expect(pipValuePerLot("USOIL", 1000)).toBeCloseTo(1000, 5);
+    // USOIL quotes directly in USD -- on EBC (XTIUSD) pip 0.01 * a 1000-barrel contract = $10 per pip per lot.
+    expect(pipValuePerLot("USOIL", 1000)).toBeCloseTo(10, 5);
   });
 
   it("computes pip value directly for crypto, same USD-quote shape as forex majors", () => {
