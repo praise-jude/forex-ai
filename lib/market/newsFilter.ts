@@ -1,16 +1,30 @@
 import type { Pair } from "./types";
 
 const REFRESH_INTERVAL_MS = 20 * 60 * 1000; // 20 min -- calendar entries don't need second-by-second freshness
-const LOOKAHEAD_DAYS = 7; // matches the old TickAtlas forward-looking window
-// FMP's economic calendar (financialmodelingprep.com) now powers BOTH the live
-// news_blackout gate and backtesting's historical replay (see
-// fetchHistoricalEconomicEvents below) -- a single paid subscription. Used to be split
-// across FMP (historical only) and a second paid subscription, TickAtlas (live only,
-// forward-looking-only per its own docs). Dropped TickAtlas (2026-09-23, operator
-// request to cut cost) after confirming live against this exact endpoint that FMP's own
-// from/to range genuinely returns future events too (estimate populated, actual: null),
-// not just historical ones -- it was never actually forward-looking-restricted the way
-// TickAtlas was, so there was nothing TickAtlas covered that this doesn't.
+// The LIVE news_blackout gate reads a free, keyless weekly calendar feed (the Forex
+// Factory data published by faireconomy.media) since 2026-09-25, when the operator's paid
+// FMP plan ended and FMP started answering 402 "endpoint not available under your current
+// subscription" -- which silently turned the blackout off (an unavailable feed never
+// blocks a trade, see checkNews). History of this source: TickAtlas (paid) -> FMP (paid,
+// 2026-09-23) -> this free feed. Verified live against the real feed before building on
+// it: a JSON array of { title, country (a currency code, e.g. "GBP"), date (ISO with UTC
+// offset), impact ("High"/"Medium"/"Low"/"Holiday"), forecast, previous }.
+// Caveats, stated rather than hidden: it's an unofficial free feed with no SLA or stated
+// terms; it only covers the current week (next week's file is published late in the week
+// and 404s until then -- an expected state, not a failure); and it can rate-limit
+// aggressive polling, which is why the refresh interval above is 20 min.
+const FREE_CALENDAR_THIS_WEEK_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json";
+const FREE_CALENDAR_NEXT_WEEK_URL = "https://nfs.faireconomy.media/ff_calendar_nextweek.json";
+const FREE_CALENDAR_HEADERS = { "User-Agent": "Mozilla/5.0" };
+// How long a previously-fetched calendar keeps being trusted after the latest refresh
+// FAILS. A failed feed fails OPEN (no news protection at all -- "unavailable" never blocks
+// a trade), so a brief outage or rate-limit blip must not throw away good data; a week's
+// calendar barely changes hour to hour. Past this, honestly report "unavailable" instead.
+const STALE_CACHE_TRUST_MS = 6 * 60 * 60 * 1000;
+// FMP's economic calendar (financialmodelingprep.com) is now used ONLY by backtesting's
+// historical replay (see fetchHistoricalEconomicEvents below), which needs a real
+// from/to date range the free feed can't give. Needs a paid FMP plan; without one the
+// backtester degrades to its long-standing "every bar reads clear" default.
 const FMP_CALENDAR_URL = "https://financialmodelingprep.com/stable/economic-calendar";
 // FMP's own documented per-request window cap -- fetchHistoricalEconomicEvents
 // paginates across this in slices rather than assuming one call covers an arbitrary
@@ -47,13 +61,15 @@ interface CacheState {
   /** null until the first fetch attempt resolves (success or failure) -- distinguishes
    * "haven't tried yet" from "tried and it's genuinely empty/unreachable". */
   lastFetchOk: boolean | null;
+  /** When the events above were last fetched successfully -- see STALE_CACHE_TRUST_MS. */
+  lastSuccessAt?: number | null;
   started: boolean;
 }
 
 const globalKey = Symbol.for("forex-ai.newsFilterCache");
 type GlobalWithCache = typeof globalThis & { [globalKey]?: CacheState };
 const g = globalThis as GlobalWithCache;
-const state: CacheState = g[globalKey] ?? (g[globalKey] = { events: [], lastFetchOk: null, started: false });
+const state: CacheState = g[globalKey] ?? (g[globalKey] = { events: [], lastFetchOk: null, lastSuccessAt: null, started: false });
 
 function currenciesForPair(pair: Pair): string[] {
   return pair.split("/").filter((leg) => KNOWN_CURRENCIES.has(leg));
@@ -82,6 +98,33 @@ export function parseFmpCalendar(json: unknown): EconomicEvent[] {
     const currency = typeof entry.currency === "string" ? entry.currency : null;
     const eventName = typeof entry.event === "string" ? entry.event : null;
     const timeMs = typeof entry.date === "string" ? Date.parse(`${entry.date.replace(" ", "T")}Z`) : NaN;
+    if (!currency || !eventName || Number.isNaN(timeMs)) continue;
+
+    events.push({ currency, event: eventName, impact: "high", timeMs });
+  }
+  return events;
+}
+
+/**
+ * Parses the free weekly calendar feed (see FREE_CALENDAR_THIS_WEEK_URL's comment for the
+ * verified shape) -- same defensive posture as the other parsers here: only "High" impact
+ * entries are kept (Medium/Low/Holiday are dropped, this app never gates on them), a
+ * malformed entry is skipped rather than guessed at, and an unexpected top-level shape
+ * returns an empty array instead of throwing. `country` in this feed is already a
+ * currency code (e.g. "GBP"); `date` is ISO 8601 WITH a UTC offset, so Date.parse yields
+ * the true UTC instant with no timezone assumption.
+ */
+export function parseFreeCalendar(json: unknown): EconomicEvent[] {
+  if (!Array.isArray(json)) return [];
+
+  const events: EconomicEvent[] = [];
+  for (const item of json) {
+    if (typeof item !== "object" || item === null) continue;
+    const entry = item as Record<string, unknown>;
+    if (typeof entry.impact !== "string" || entry.impact.toLowerCase() !== "high") continue;
+    const currency = typeof entry.country === "string" ? entry.country : null;
+    const eventName = typeof entry.title === "string" ? entry.title : null;
+    const timeMs = typeof entry.date === "string" ? Date.parse(entry.date) : NaN;
     if (!currency || !eventName || Number.isNaN(timeMs)) continue;
 
     events.push({ currency, event: eventName, impact: "high", timeMs });
@@ -169,29 +212,38 @@ export function checkHistoricalNews(events: EconomicEvent[], pair: Pair, atTimeM
 }
 
 async function refreshOnce(): Promise<void> {
-  const apiKey = process.env.FMP_API_KEY;
-  if (!apiKey) {
-    state.lastFetchOk = false;
-    return;
-  }
-
   try {
-    const from = new Date();
-    const to = new Date(from.getTime() + LOOKAHEAD_DAYS * 24 * 60 * 60 * 1000);
-    const url = `${FMP_CALENDAR_URL}?from=${formatDateOnly(from)}&to=${formatDateOnly(to)}&apikey=${apiKey}`;
-    const response = await fetch(url);
-    if (!response.ok) {
-      console.error(`[newsFilter] FMP request failed (${response.status}): ${await response.text().catch(() => "")}`);
+    const thisWeek = await fetch(FREE_CALENDAR_THIS_WEEK_URL, { headers: FREE_CALENDAR_HEADERS });
+    if (!thisWeek.ok) {
+      console.error(`[newsFilter] free calendar request failed (${thisWeek.status})`);
       state.lastFetchOk = false;
       return;
     }
-    const json = await response.json();
-    state.events = parseFmpCalendar(json);
+    const events = parseFreeCalendar(await thisWeek.json());
+
+    // Next week's file only exists late in the week -- a 404 (or any failure) before then
+    // is the normal state, never a reason to fail the refresh or discard this week's data.
+    try {
+      const nextWeek = await fetch(FREE_CALENDAR_NEXT_WEEK_URL, { headers: FREE_CALENDAR_HEADERS });
+      if (nextWeek.ok) events.push(...parseFreeCalendar(await nextWeek.json()));
+    } catch {
+      /* optional -- see above */
+    }
+
+    state.events = events;
     state.lastFetchOk = true;
+    state.lastSuccessAt = Date.now();
   } catch (error) {
-    console.error("[newsFilter] FMP request failed:", error);
+    console.error("[newsFilter] free calendar request failed:", error);
     state.lastFetchOk = false;
   }
+}
+
+/** True while the cache can be trusted: the latest refresh worked, OR it failed but a
+ * recent success (within STALE_CACHE_TRUST_MS) is still good -- see that constant. */
+function cacheUsable(now: number): boolean {
+  if (state.lastFetchOk === true) return true;
+  return state.lastSuccessAt != null && now - state.lastSuccessAt < STALE_CACHE_TRUST_MS;
 }
 
 /** Called once from bootstrap.ts, mirroring connectionWatcher.ts's own
@@ -206,11 +258,11 @@ export function startNewsFilter(): void {
 
 /**
  * Synchronous read of the cache -- never makes a network call itself. "unavailable"
- * whenever the cache hasn't been successfully populated yet (missing/invalid API key,
- * network failure, or simply not started) -- never reports "clear" as a guess.
+ * whenever the cache hasn't been successfully populated recently (network failure that
+ * outlasted STALE_CACHE_TRUST_MS, or simply not started) -- never reports "clear" as a guess.
  */
 export function checkNews(pair: Pair, atTimeMs: number): NewsStatus {
-  if (state.lastFetchOk !== true) return { status: "unavailable" };
+  if (!cacheUsable(Date.now())) return { status: "unavailable" };
 
   const currencies = currenciesForPair(pair);
   const windowMs = NEWS_WINDOW_MINUTES * 60_000;
@@ -229,22 +281,25 @@ export function checkNews(pair: Pair, atTimeMs: number): NewsStatus {
 export function resetNewsFilterForTests(): void {
   state.events = [];
   state.lastFetchOk = null;
+  state.lastSuccessAt = null;
   state.started = false;
 }
 
 /** Used by tests to seed the cache directly, bypassing the network fetch --
- * checkNews()'s window/currency-matching logic is what's under test, not FMP
- * connectivity itself. */
-export function setNewsFilterStateForTests(events: EconomicEvent[], lastFetchOk: boolean): void {
+ * checkNews()'s window/currency-matching logic is what's under test, not feed
+ * connectivity itself. `lastSuccessAt` defaults to "just now" for a successful seed, and
+ * can be set explicitly to exercise the stale-cache trust window. */
+export function setNewsFilterStateForTests(events: EconomicEvent[], lastFetchOk: boolean, lastSuccessAt?: number | null): void {
   state.events = events;
   state.lastFetchOk = lastFetchOk;
+  state.lastSuccessAt = lastSuccessAt !== undefined ? lastSuccessAt : lastFetchOk ? Date.now() : null;
 }
 
 /** Debug snapshot for /api/health -- reports presence/health, never a secret value
  * itself (same convention as getConnectionStatus in metaApiConnection.ts). */
 export function newsFilterStatus(): { configured: boolean; lastFetchOk: boolean | null; eventCount: number } {
   return {
-    configured: Boolean(process.env.FMP_API_KEY),
+    configured: true, // keyless free feed -- nothing to configure (see FREE_CALENDAR_THIS_WEEK_URL)
     lastFetchOk: state.lastFetchOk,
     eventCount: state.events.length,
   };

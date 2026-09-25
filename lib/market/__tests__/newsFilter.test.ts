@@ -3,6 +3,7 @@ import {
   checkHistoricalNews,
   checkNews,
   parseFmpCalendar,
+  parseFreeCalendar,
   resetNewsFilterForTests,
   setNewsFilterStateForTests,
   type EconomicEvent,
@@ -121,5 +122,63 @@ describe("checkNews", () => {
     const events: EconomicEvent[] = [{ currency: "EUR", event: "ECB Rate Decision", impact: "high", timeMs: now + 10 * 60_000 }];
     setNewsFilterStateForTests(events, true);
     expect(checkNews("EUR/USD", now)).toMatchObject({ status: "high_impact_soon", currency: "EUR" });
+  });
+});
+
+describe('parseFreeCalendar', () => {
+  it('keeps High-impact entries, using the currency code and the true UTC instant from the offset date', () => {
+    const events = parseFreeCalendar([
+      { title: 'SNB Policy Rate', country: 'CHF', date: '2026-09-24T03:30:00-04:00', impact: 'High', forecast: '', previous: '' },
+      { title: 'Non-Farm Employment Change', country: 'USD', date: '2026-10-02T08:30:00-04:00', impact: 'high', forecast: '', previous: '' },
+    ]);
+    expect(events).toHaveLength(2);
+    expect(events[0]).toMatchObject({ currency: 'CHF', event: 'SNB Policy Rate', impact: 'high' });
+    expect(events[0].timeMs).toBe(Date.UTC(2026, 8, 24, 7, 30, 0));
+    expect(events[1].timeMs).toBe(Date.UTC(2026, 9, 2, 12, 30, 0));
+  });
+
+  it('drops Medium/Low/Holiday entries', () => {
+    const events = parseFreeCalendar([
+      { title: 'a', country: 'USD', date: '2026-09-24T03:30:00-04:00', impact: 'Medium' },
+      { title: 'b', country: 'USD', date: '2026-09-24T03:30:00-04:00', impact: 'Low' },
+      { title: 'c', country: 'JPY', date: '2026-09-20T19:00:00-04:00', impact: 'Holiday' },
+    ]);
+    expect(events).toHaveLength(0);
+  });
+
+  it('skips malformed entries and never throws on an unexpected shape', () => {
+    expect(
+      parseFreeCalendar([
+        { country: 'USD', date: '2026-09-24T03:30:00-04:00', impact: 'High' },
+        { title: 'x', date: '2026-09-24T03:30:00-04:00', impact: 'High' },
+        { title: 'x', country: 'USD', impact: 'High' },
+        { title: 'x', country: 'USD', date: 'not-a-date', impact: 'High' },
+      ])
+    ).toHaveLength(0);
+    expect(parseFreeCalendar(null)).toEqual([]);
+    expect(parseFreeCalendar({ error: 'rate limited' })).toEqual([]);
+    expect(parseFreeCalendar('nope')).toEqual([]);
+  });
+});
+
+describe('checkNews across a failed refresh', () => {
+  beforeEach(() => resetNewsFilterForTests());
+
+  const now = Date.UTC(2026, 0, 5, 13, 0, 0);
+  const events: EconomicEvent[] = [{ currency: 'USD', event: 'Non-Farm Payrolls', impact: 'high', timeMs: now + 20 * 60_000 }];
+
+  it('keeps using good data when the latest refresh failed but a recent success exists (a brief outage must not drop protection)', () => {
+    setNewsFilterStateForTests(events, false, Date.now() - 30 * 60_000);
+    expect(checkNews('EUR/USD', now)).toMatchObject({ status: 'high_impact_soon', currency: 'USD' });
+  });
+
+  it('reports unavailable once the last success is older than the trust window', () => {
+    setNewsFilterStateForTests(events, false, Date.now() - 7 * 60 * 60_000);
+    expect(checkNews('EUR/USD', now)).toEqual({ status: 'unavailable' });
+  });
+
+  it('reports unavailable when it has never succeeded', () => {
+    setNewsFilterStateForTests(events, false);
+    expect(checkNews('EUR/USD', now)).toEqual({ status: 'unavailable' });
   });
 });
