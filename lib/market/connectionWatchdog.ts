@@ -1,4 +1,5 @@
 import { getConnectionStatus, forceReconnect, isAccountConfigured } from "./metaApiConnection";
+import { isLiveAccountPaused } from "./livePause";
 import { sendNotification } from "./pushNotifier";
 import type { AccountKey } from "./types";
 
@@ -119,7 +120,10 @@ export function startConnectionWatchdog(): void {
   if (state.started) return;
   state.started = true;
   setInterval(() => {
-    void checkOnce("live");
+    // Skipped while the operator has intentionally stopped the live account (see
+    // livePause.ts) -- otherwise a deliberately-stopped account reads as "stuck" and this
+    // escalates to restarting the whole process every few minutes, forever.
+    if (!isLiveAccountPaused()) void checkOnce("live");
     if (isAccountConfigured("demo")) void checkOnce("demo");
   }, POLL_INTERVAL_MS);
 }

@@ -1,4 +1,5 @@
 import { getConnectionStatus, type ConnectionStatus } from "./metaApiConnection";
+import { isLiveAccountPaused } from "./livePause";
 import { sendNotification } from "./pushNotifier";
 
 // getConnectionStatus() is a synchronous in-memory read -- no external I/O -- so this
@@ -11,6 +12,7 @@ const g = globalThis as GlobalWithWatcher;
 const state = g[globalKey] ?? (g[globalKey] = { lastStatus: null, started: false });
 
 function checkOnce(): void {
+  if (isLiveAccountPaused()) return; // see livePause.ts -- an intentional stop isn't a "connection lost"
   const { status } = getConnectionStatus("live");
   const previous = state.lastStatus;
   state.lastStatus = status;

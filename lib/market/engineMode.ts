@@ -3,6 +3,7 @@ import { getOptionalDb } from "../db/optionalClient";
 import { engineModeState } from "../db/tradingSchema";
 import type { AccountKey } from "./types";
 import { sendNotification } from "./pushNotifier";
+import { isLiveAccountPaused } from "./livePause";
 
 export type EngineMode = "analysis" | "demo" | "live";
 
@@ -73,6 +74,11 @@ export const LIVE_CONFIRMATION_PHRASE = "ENABLE LIVE TRADING";
  * gauntlet has passed.
  */
 export function enableLiveMode(confirmationPhrase: string): { ok: true } | { ok: false; error: string } {
+  // See livePause.ts -- LIVE can't trade while its account is intentionally stopped, and
+  // arming it anyway would just leave the app claiming a mode it can't execute in.
+  if (isLiveAccountPaused()) {
+    return { ok: false, error: "the live account is paused (LIVE_ACCOUNT_PAUSED) -- live mode NOT enabled" };
+  }
   if (confirmationPhrase.trim() !== LIVE_CONFIRMATION_PHRASE) {
     return { ok: false, error: "confirmation phrase did not match -- live mode NOT enabled" };
   }

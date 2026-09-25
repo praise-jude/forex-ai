@@ -5,6 +5,7 @@ import { evaluationLog as evaluationLogTable } from "../db/tradingSchema";
 import type { Pair, SignalEvaluation, Timeframe } from "./types";
 import { pipelineStages, type PipelineStage } from "./noTradeReason";
 import { sendNotification } from "./pushNotifier";
+import { isLiveAccountPaused } from "./livePause";
 
 // How long a row survives before startEvaluationLogPruning removes it. Generous enough
 // to browse "what happened this week", bounded enough that this genuinely high-volume
@@ -236,6 +237,9 @@ function recordHeartbeat(): void {
 }
 
 function checkEvaluationHealth(): void {
+  // See livePause.ts -- with the live feed intentionally stopped no evaluation can
+  // complete, so "the signal engine may be stuck" would be a false alarm every check.
+  if (isLiveAccountPaused()) return;
   if (healthState.alertActive) return;
   const baseline = healthState.lastEvaluationAt ?? healthState.bootedAt;
   const stalledMs = Date.now() - baseline;

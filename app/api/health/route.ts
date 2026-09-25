@@ -1,4 +1,5 @@
 import { getConnectionStatus, isAccountConfigured } from "@/lib/market/metaApiConnection";
+import { isLiveAccountPaused } from "@/lib/market/livePause";
 import { deviceStore } from "@/lib/market/deviceStore";
 import { currencyStrengthStatus } from "@/lib/market/currencyStrength";
 import { newsFilterStatus, historicalNewsFilterStatus } from "@/lib/market/newsFilter";
@@ -19,7 +20,7 @@ export async function GET() {
   return Response.json({
     status: "ok",
     metaApi: {
-      live: live.status,
+      live: isLiveAccountPaused() ? "paused" : live.status,
       demo: demoConfigured ? getConnectionStatus("demo").status : "not_configured",
     },
     voice: Boolean(process.env.OPENAI_API_KEY),

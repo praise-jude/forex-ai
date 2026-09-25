@@ -1,5 +1,6 @@
 import { ensureMetaApiConnection, isAccountConfigured } from "./metaApiConnection";
-import { checkEngineModeAfterRestart, startEngineModeReminder } from "./engineMode";
+import { checkEngineModeAfterRestart, setEngineMode, startEngineModeReminder } from "./engineMode";
+import { isLiveAccountPaused } from "./livePause";
 import { startLiveModeRecovery } from "./liveModeRecovery";
 import { startEvaluationLogPruning, startEvaluationHealthMonitor } from "./evaluationLog";
 import { hydrateAutopilotLock } from "./autopilotLock";
@@ -85,14 +86,27 @@ export function startMarketEngine(): void {
     // liveModeRecovery.ts. It also records this boot for cross-restart loop detection
     // regardless of the previous mode.
     checkEngineModeAfterRestart()
-      .then((previousMode) => startLiveModeRecovery(previousMode))
+      .then((previousMode) => {
+        // See livePause.ts -- with the live account intentionally stopped, LIVE can never
+        // be re-armed, so drop a persisted "live" to ANALYSIS (persisted) instead of
+        // letting recovery wait forever on a connection that will never come up.
+        if (isLiveAccountPaused() && previousMode === "live") {
+          setEngineMode("analysis");
+          return startLiveModeRecovery(undefined);
+        }
+        return startLiveModeRecovery(previousMode);
+      })
       .catch((error: unknown) => {
         console.error("[market] failed to check engine mode across restart:", error);
       });
 
-    ensureMetaApiConnection("live").catch((error: unknown) => {
-      console.error("[market] failed to start live engine:", error);
-    });
+    if (isLiveAccountPaused()) {
+      console.log("[market] LIVE_ACCOUNT_PAUSED=true -- not connecting the live account (no candle/signal feed until it is resumed)");
+    } else {
+      ensureMetaApiConnection("live").catch((error: unknown) => {
+        console.error("[market] failed to start live engine:", error);
+      });
+    }
 
     if (isAccountConfigured("demo")) {
       ensureMetaApiConnection("demo").catch((error: unknown) => {
