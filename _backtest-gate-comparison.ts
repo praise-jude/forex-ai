@@ -23,6 +23,9 @@ async function main() {
   const { loadExecutionConfig } = await import("./lib/market/executionConfig");
   const { DEFAULT_REALISTIC_SPREAD_FRACTION } = await import("./lib/market/backtest/constants");
   const { PAIRS } = await import("./lib/market/types");
+  // ALL_PAIRS, not just the watched PAIRS: this is read-only analysis, and evaluating a CANDIDATE
+  // pair before adding it to PAIRS is exactly the point of running it (2026-09-25).
+  const { ALL_PAIRS } = await import("./lib/market/symbols");
   type Pair = (typeof PAIRS)[number];
   type Timeframe = "15m" | "30m" | "1h";
 
@@ -35,7 +38,7 @@ async function main() {
   // SL-vs-TP1 outcome -- closer to what would actually happen live, at the cost of one
   // extra RPC connection (loadSymbolSpecs) per run.
   const realisticFlag = process.argv[5] === "realistic";
-  const pairs = (pairsArg ? (pairsArg.split(",") as Pair[]) : (["BTC/USD"] as Pair[])).filter((p) => PAIRS.includes(p));
+  const pairs = (pairsArg ? (pairsArg.split(",") as Pair[]) : (["BTC/USD"] as Pair[])).filter((p) => ALL_PAIRS.includes(p));
   if (pairs.length === 0) {
     console.error("no valid pairs given");
     process.exit(1);

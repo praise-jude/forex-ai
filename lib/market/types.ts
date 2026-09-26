@@ -84,7 +84,15 @@ export type Pair =
 // on EBC with real specs: GBPUSD, XAUUSD, BTCUSD, and XTIUSD (USOIL). Fewer symbols is also
 // the direction this comment's storm history says is the safe one. The removed pairs keep
 // their Pair type entries and symbols.ts rows so historical journal rows still format.
-export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL"];
+//
+// USD/CAD ADDED 2026-09-25/26 (operator request) after a two-window backtest on EBC's real history
+// (15m, live D1-or-H4 gate, idealized mode -- no spread/sizing simulated): 90 days = 19 trades,
+// 68.4% win, 1.03 avgR, PF 4.27; 180 days = 43 trades, 72.1% win, 1.15 avgR, PF 5.13. Both windows
+// agree and it had the largest sample of the candidates tested (EUR/USD, USD/JPY also passed;
+// AUD/USD did not). A USD-base pair: sized via pipValue.ts's live-price conversion, and already
+// modelled in pairCorrelation.ts. Five symbols total -- still well under the six that ran before
+// the BCH/USD subscription storm; if a storm reappears, removing the newest pair is the fix.
+export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL", "USD/CAD"];
 
 // Pairs excluded from LIVE auto-execution specifically (see autoExecutionListener.ts's
 // own gate using this, scoped to accountKey === "live" only) -- DEMO auto-execution on
