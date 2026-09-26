@@ -41,7 +41,7 @@ async function main() {
     console.log("deployed:", account.state, account.connectionStatus);
     const connection = account.getRPCConnection();
     await connection.connect();
-    await connection.waitSynchronized({ timeoutInSeconds: 120 });
+    await connection.waitSynchronized(120);
     const info = await connection.getAccountInformation();
     console.log("SYNCED. info:", JSON.stringify({ balance: info.balance, currency: info.currency, leverage: info.leverage, tradeAllowed: info.tradeAllowed, name: info.name }));
     synced = true;

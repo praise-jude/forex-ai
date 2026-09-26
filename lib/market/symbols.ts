@@ -9,6 +9,13 @@ interface PairConfig {
 // A broker suffix (e.g. "EURUSD.a", "EURUSDm") is common on live MT5 servers.
 // Configurable via env so this doesn't need a code change per broker.
 const BROKER_SUFFIX = process.env.MT5_SYMBOL_SUFFIX ?? "";
+// The suffix applies to every pair EXCEPT crypto: confirmed 2026-09-26 on EBC's Standard account,
+// where forex/metals/oil carry ".s" (GBPUSD.s, XAUUSD.s, XTIUSD.s, USDCAD.s, XAGUSD.s) but BTCUSD has
+// none -- a blanket suffix would have turned Bitcoin into a symbol that doesn't exist. (The Pro
+// account uses no suffix at all, so leaving the variable unset changes nothing.)
+function suffixFor(isCryptoPair: boolean): string {
+  return isCryptoPair ? "" : BROKER_SUFFIX;
+}
 
 const BASE_CONFIG: Record<Pair, { symbol: string; pip: number; decimals: number }> = {
   "EUR/USD": { symbol: "EURUSD", pip: 0.0001, decimals: 5 },
@@ -161,7 +168,7 @@ const BROKER_SYMBOL_OVERRIDE: Partial<Record<Pair, string>> = {
 const CONFIG: Record<Pair, PairConfig> = Object.fromEntries(
   Object.entries(BASE_CONFIG).map(([pair, cfg]) => [
     pair,
-    { brokerSymbol: BROKER_SYMBOL_OVERRIDE[pair as Pair] ?? cfg.symbol + BROKER_SUFFIX, pip: cfg.pip, decimals: cfg.decimals },
+    { brokerSymbol: (BROKER_SYMBOL_OVERRIDE[pair as Pair] ?? cfg.symbol) + suffixFor(CRYPTO_PAIRS.has(pair as Pair)), pip: cfg.pip, decimals: cfg.decimals },
   ])
 ) as Record<Pair, PairConfig>;
 
