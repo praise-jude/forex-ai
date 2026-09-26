@@ -25,6 +25,7 @@ import { confirmsDirection, M5_CONFIRMATION_BARS } from "./m5Confirmation";
 import { publishSignal } from "./signalPublisher";
 import { predictionStore } from "./predictionStore";
 import { HISTORICALLY_SUBSCRIBED_PAIRS, brokerSymbol, pairForBrokerSymbol } from "./symbols";
+import { dataAccountKey } from "./livePause";
 import { seedHistoricalCandles } from "./seedHistory";
 import { startHigherTimeframeRefresh } from "./higherTimeframeRefresh";
 import { TIMEFRAME_MS } from "./timeframes";
@@ -277,7 +278,7 @@ class MarketSyncListener extends SynchronizationListener {
     _updates: MarketDataSubscription[],
     unsubscriptions: MarketDataUnsubscription[]
   ): Promise<void> {
-    if (this.accountKey !== "live" || !this.connection) return;
+    if (this.accountKey !== dataAccountKey() || !this.connection) return;
     if (this.generation !== undefined && connectGeneration.get(this.accountKey) !== this.generation) return;
     // Defensive, not just typed loosely -- a real production log from this exact event
     // showed the SDK's own "updates" argument as undefined despite its declared type
@@ -399,7 +400,7 @@ class MarketSyncListener extends SynchronizationListener {
 
   async onSymbolPricesUpdated(_instanceIndex: string, prices: MetatraderSymbolPrice[]): Promise<void> {
     if (prices.length > 0) stateFor(this.accountKey).lastUpdateAt = Date.now();
-    if (this.accountKey !== "live") return;
+    if (this.accountKey !== dataAccountKey()) return;
 
     for (const raw of prices) {
       const pair = pairForBrokerSymbol(raw.symbol);
@@ -412,7 +413,7 @@ class MarketSyncListener extends SynchronizationListener {
   }
 
   async onCandlesUpdated(_instanceIndex: string, candles: MetatraderCandle[]): Promise<void> {
-    if (this.accountKey !== "live") return; // demo never subscribes to candles; guard is defense-in-depth
+    if (this.accountKey !== dataAccountKey()) return; // only the data account subscribes to candles; guard is defense-in-depth
 
     for (const raw of candles) {
       const pair = pairForBrokerSymbol(raw.symbol);
@@ -562,7 +563,7 @@ async function ingestCandle(pair: Pair, timeframe: Timeframe, candle: Candle): P
     // on-demand REST fetch, never a live subscription (see fetchRecentCandles's
     // own doc comment for why that distinction matters here specifically).
     if (evaluation.status === "signal" && loadExecutionConfig("live").m5ConfirmationEnabled) {
-      const m5Candles = await fetchRecentCandles(pair, "5m", M5_CONFIRMATION_BARS, "live");
+      const m5Candles = await fetchRecentCandles(pair, "5m", M5_CONFIRMATION_BARS, dataAccountKey());
       if (!confirmsDirection(m5Candles, evaluation.signal.direction)) {
         evaluation = { status: "no_trade", reason: { code: "m5_not_confirmed", impliedDirection: evaluation.signal.direction } };
       }
@@ -992,7 +993,7 @@ export function isPairTimeframeStale(pair: Pair, timeframe: Timeframe): boolean 
  * real, verified before/after answer, not just "we tried". Fails closed (returns false)
  * if this account has no live connection/account object at all.
  */
-export async function repairStaleMarketData(pair: Pair, timeframe: Timeframe, accountKey: AccountKey = "live"): Promise<{ success: boolean; stillStale: boolean }> {
+export async function repairStaleMarketData(pair: Pair, timeframe: Timeframe, accountKey: AccountKey = dataAccountKey()): Promise<{ success: boolean; stillStale: boolean }> {
   const account = stateFor(accountKey).account;
   if (!account) return { success: false, stillStale: isPairTimeframeStale(pair, timeframe) };
   await refreshPairTimeframeFromRest(account, pair, timeframe, "maintenance-repair");
@@ -1252,7 +1253,7 @@ async function connect(accountKey: AccountKey): Promise<void> {
   // real incident: one transient 504 here previously left the live engine fully
   // disconnected until the next redeploy, since ensureMetaApiConnection is only ever
   // attempted once at boot.
-  if (accountKey === "live") {
+  if (accountKey === dataAccountKey()) {
     // A brand-new connection's own subscribe loop (below) hasn't had a chance to downgrade
     // anything yet -- whatever this set held is from the connection being replaced, and
     // would otherwise leave refreshDowngradedPairsOnce REST-polling pairs that may already
@@ -1270,7 +1271,7 @@ async function connect(accountKey: AccountKey): Promise<void> {
 
   const connection = account.getStreamingConnection();
   connection.addSynchronizationListener(
-    new MarketSyncListener(accountKey, accountKey === "live" ? connection : undefined, myGeneration)
+    new MarketSyncListener(accountKey, accountKey === dataAccountKey() ? connection : undefined, myGeneration)
   );
 
   // Tracked here, before either of the two awaits below (connect()/waitSynchronized())
@@ -1345,7 +1346,7 @@ async function connect(accountKey: AccountKey): Promise<void> {
         // "demo" only ever needs quotes -- enough for terminalState.accountInformation/
         // specification/positions, never candles (it's purely an execution target, no
         // second signal engine, see MarketSyncListener's own doc comment above).
-        accountKey === "live" ? liveSubscriptionsForPair(pair) : [{ type: "quotes" }]
+        accountKey === dataAccountKey() ? liveSubscriptionsForPair(pair) : [{ type: "quotes" }]
       );
     } catch (error: unknown) {
       // A real, confirmed gap: this call threw uncaught (e.g. a rate-limit rejection on
@@ -1383,7 +1384,7 @@ async function connect(accountKey: AccountKey): Promise<void> {
   // after connect (present only for a symbol the broker actually serves) surfaces that
   // case immediately instead of it only showing up as "Check a Pair" reporting stale
   // data hours later with no clue why.
-  if (accountKey === "live") {
+  if (accountKey === dataAccountKey()) {
     for (const pair of PAIRS) {
       if (!getSymbolSpecification(pair, accountKey)) {
         console.error(`[market] live: broker terminal has no specification for ${brokerSymbol(pair)} (${pair}) -- this symbol name may not exist on this account, so it can never receive real data`);
@@ -1426,7 +1427,7 @@ export function getConnectionStatus(accountKey: AccountKey = "live"): { status: 
  * Never throws -- returns [] on any failure so a fetch hiccup just reads as "not
  * confirmed" (see confirmsDirection's own fail-closed doc comment), not a crash.
  */
-export async function fetchRecentCandles(pair: Pair, timeframe: Timeframe, barCount: number, accountKey: AccountKey = "live"): Promise<Candle[]> {
+export async function fetchRecentCandles(pair: Pair, timeframe: Timeframe, barCount: number, accountKey: AccountKey = dataAccountKey()): Promise<Candle[]> {
   const account = stateFor(accountKey).account;
   if (!account) return [];
   try {

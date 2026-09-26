@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { isLiveAccountPaused } from "../livePause";
+import { dataAccountKey, isLiveAccountPaused } from "../livePause";
 import { enableLiveMode, getEngineMode, LIVE_CONFIRMATION_PHRASE, resetEngineModeForTests } from "../engineMode";
 
 afterEach(() => {
@@ -33,5 +33,22 @@ describe("enableLiveMode while the live account is paused", () => {
   it("still works normally when not paused", () => {
     expect(enableLiveMode(LIVE_CONFIRMATION_PHRASE)).toEqual({ ok: true });
     expect(getEngineMode()).toBe("live");
+  });
+});
+
+describe('dataAccountKey', () => {
+  it('is the live account normally', () => {
+    expect(dataAccountKey()).toBe('live');
+  });
+
+  it('is the demo account while the live account is paused -- the demo then supplies candles and signals', () => {
+    process.env.LIVE_ACCOUNT_PAUSED = 'true';
+    expect(dataAccountKey()).toBe('demo');
+  });
+
+  it('goes back to live once the pause is removed', () => {
+    process.env.LIVE_ACCOUNT_PAUSED = 'true';
+    delete process.env.LIVE_ACCOUNT_PAUSED;
+    expect(dataAccountKey()).toBe('live');
   });
 });

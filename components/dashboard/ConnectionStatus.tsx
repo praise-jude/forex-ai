@@ -8,6 +8,9 @@ type ConnectionStatus = "live" | "reconnecting" | "disconnected";
 interface StatusResponse {
   status: ConnectionStatus;
   lastUpdateAt: number | null;
+  /** Which account supplies the data -- "demo" while the live account is paused. Absent on an
+   * older server response, which always meant the live account. */
+  source?: "live" | "demo";
 }
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
@@ -57,7 +60,7 @@ export function ConnectionStatus() {
   return (
     <div className="flex items-center gap-2 text-xs text-zinc-400">
       <span className={`h-2 w-2 rounded-full ${STATUS_DOT_CLASSES[data.status]}`} />
-      <span className="font-semibold text-zinc-300">{STATUS_LABEL[data.status]}</span>
+      <span className="font-semibold text-zinc-300">{data.source === "demo" ? STATUS_LABEL[data.status].replace("MT5 ", "MT5 DEMO ") : STATUS_LABEL[data.status]}</span>
       <span>&middot; {formatAgo(data.lastUpdateAt, now)}</span>
     </div>
   );

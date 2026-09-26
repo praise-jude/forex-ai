@@ -16,3 +16,17 @@
 export function isLiveAccountPaused(): boolean {
   return process.env.LIVE_ACCOUNT_PAUSED === "true";
 }
+
+/**
+ * Which account supplies the app's MARKET DATA (candles, prices, the signal engine, the
+ * candle REST refreshers) -- normally "live" (see metaApiConnection.ts: the live account
+ * is the streaming data source, the demo only carries quotes). While the live account is
+ * paused, the DEMO account takes that role instead, so "Live" can honestly mean the real
+ * account (shown as paused/not connected) while "Demo" is the working paper account with
+ * its own Demo mode -- instead of the demo being wired into the "live" slot and
+ * mislabelled (operator complaint, 2026-09-26). Execution is unaffected: which account a
+ * trade goes to is still decided by engine mode alone.
+ */
+export function dataAccountKey(): "live" | "demo" {
+  return isLiveAccountPaused() ? "demo" : "live";
+}
