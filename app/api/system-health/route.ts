@@ -8,6 +8,7 @@ import {
 } from "@/lib/market/metaApiConnection";
 import { priceStore } from "@/lib/market/priceStore";
 import { isPriceStale } from "@/lib/market/marketHealth";
+import { isLiveAccountPaused } from "@/lib/market/livePause";
 
 export const runtime = "nodejs";
 
@@ -38,7 +39,9 @@ function healthFor(accountKey: AccountKey) {
 // fine to poll frequently (see SystemHealthPanel.tsx).
 export async function GET() {
   return Response.json({
-    live: healthFor("live"),
+    // paused: the operator intentionally stopped the live account (see livePause.ts) -- the panel
+    // shows that plainly instead of a wall of red checks for something deliberate.
+    live: { ...healthFor("live"), paused: isLiveAccountPaused() },
     demo: isAccountConfigured("demo") ? healthFor("demo") : null,
   });
 }

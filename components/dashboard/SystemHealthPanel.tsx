@@ -16,6 +16,8 @@ interface PairHealth {
 
 interface AccountHealth {
   account: "live" | "demo";
+  /** Only ever set on the live block: the operator intentionally stopped the live account. */
+  paused?: boolean;
   connectionStatus: { status: "live" | "reconnecting" | "disconnected"; lastUpdateAt: number | null };
   accountInfo: AccountInfo | null;
   pairs: PairHealth[];
@@ -39,6 +41,17 @@ function CheckRow({ label, ok, value }: { label: string; ok: boolean; value: str
 }
 
 function AccountHealthBlock({ health }: { health: AccountHealth }) {
+  if (health.paused) {
+    return (
+      <div className="rounded-lg border border-white/10 bg-zinc-800/60 p-3">
+        <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">{health.account}</h3>
+        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-xs leading-snug text-amber-300">
+          Paused on purpose -- the real live account is intentionally not connected right now, so there is nothing to check
+          here. Nothing is broken. The demo block shows the connection the app is actually using.
+        </p>
+      </div>
+    );
+  }
   const connected = health.connectionStatus.status === "live";
   const info = health.accountInfo;
   const stalePairs = health.pairs.filter((p) => p.stale).length;

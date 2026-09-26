@@ -92,7 +92,15 @@ export type Pair =
 // AUD/USD did not). A USD-base pair: sized via pipValue.ts's live-price conversion, and already
 // modelled in pairCorrelation.ts. Five symbols total -- still well under the six that ran before
 // the BCH/USD subscription storm; if a storm reappears, removing the newest pair is the fix.
-export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL", "USD/CAD"];
+//
+// XAG/USD (silver) ADDED 2026-09-26 (operator request), same two-window backtest on EBC history: 90 days
+// = 11 trades, 90.9% win, 1.73 avgR, PF 20; 180 days = 22 trades, 90.9% win, 1.73 avgR, PF 20, max
+// drawdown 1R. Both windows agree. CAVEATS: idealized mode (no spread simulated, and silver has the
+// widest spread of the candidates), a small sample, and a very high win rate that likely reflects a
+// strongly trending stretch for silver -- expect live results well below this. Already grouped with gold
+// as "precious_metals" in pairCorrelation.ts, so the app will not open both at once. Six symbols total,
+// the same count that ran before the BCH/USD subscription storm.
+export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL", "USD/CAD", "XAG/USD"];
 
 // Pairs excluded from LIVE auto-execution specifically (see autoExecutionListener.ts's
 // own gate using this, scoped to accountKey === "live" only) -- DEMO auto-execution on
