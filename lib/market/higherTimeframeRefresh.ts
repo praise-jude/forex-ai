@@ -1,4 +1,4 @@
-import type { MetatraderAccount } from "metaapi.cloud-sdk/node";
+import type { HistoricalCandleSource } from "./candleSource";
 import type { Candle, Timeframe } from "./types";
 import { PAIRS } from "./types";
 import { candleStore } from "./candleStore";
@@ -38,7 +38,7 @@ const BATCH_SIZE = 4;
  * side effects (no event-bus publish, no re-triggering an evaluation) -- so none of
  * those consumers needed to change at all, only how this data gets fed.
  */
-async function refreshOnce(account: MetatraderAccount): Promise<void> {
+async function refreshOnce(account: HistoricalCandleSource): Promise<void> {
   for (let start = 0; start < PAIRS.length; start += BATCH_SIZE) {
     const batch = PAIRS.slice(start, start + BATCH_SIZE);
     await Promise.all(
@@ -69,18 +69,18 @@ async function refreshOnce(account: MetatraderAccount): Promise<void> {
 }
 
 const globalKey = Symbol.for("forex-ai.higherTimeframeRefresh");
-type GlobalWithState = typeof globalThis & { [globalKey]?: { account: MetatraderAccount | null; intervalStarted: boolean } };
+type GlobalWithState = typeof globalThis & { [globalKey]?: { account: HistoricalCandleSource | null; intervalStarted: boolean } };
 const g = globalThis as GlobalWithState;
 const state = g[globalKey] ?? (g[globalKey] = { account: null, intervalStarted: false });
 
 /** Called from connect() every time it runs -- including a forced reconnect, which
- * constructs a brand new MetatraderAccount entity. Always updates the account reference
+ * constructs a brand new account entity. Always updates the account reference
  * this refresh uses, even after the interval is already running, so a reconnect can
  * never leave it retrying REST calls against a stale, torn-down account indefinitely.
  * The interval itself is only ever started once (mirrors newsFilter.ts's own
  * startNewsFilter fetch-then-interval pattern), reading whichever account is current at
  * each tick rather than closing over the one passed in at start time. */
-export function startHigherTimeframeRefresh(account: MetatraderAccount): void {
+export function startHigherTimeframeRefresh(account: HistoricalCandleSource): void {
   state.account = account;
   if (state.intervalStarted) return;
   state.intervalStarted = true;

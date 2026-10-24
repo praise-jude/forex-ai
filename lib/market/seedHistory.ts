@@ -1,4 +1,4 @@
-import type { MetatraderAccount } from "metaapi.cloud-sdk/node";
+import type { HistoricalCandleSource } from "./candleSource";
 import type { Candle, Timeframe } from "./types";
 import { PAIRS } from "./types";
 import { candleStore } from "./candleStore";
@@ -34,7 +34,7 @@ const HISTORY_BARS = 300;
 // last request is still finishing when the next batch starts.
 const SEED_BATCH_SIZE = 4;
 
-export async function seedHistoricalCandles(account: MetatraderAccount): Promise<void> {
+export async function seedHistoricalCandles(account: HistoricalCandleSource): Promise<void> {
   for (let start = 0; start < PAIRS.length; start += SEED_BATCH_SIZE) {
     const batch = PAIRS.slice(start, start + SEED_BATCH_SIZE);
     await Promise.all(

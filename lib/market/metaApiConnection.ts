@@ -59,6 +59,33 @@ import { positionStore } from "./positionStore";
 import { consume as consumeInvalidationMark } from "./invalidationMarker";
 import { dealDedup } from "./dealDedup";
 import { recordFillPriceCheck } from "./fillPriceCheckLog";
+import type { HistoricalCandleSource } from "./candleSource";
+import { isBridgeConfigured, bridgeClient } from "./backends/mt5Bridge/bridgeClient";
+import {
+  bridgeAccountInformation,
+  bridgeCandleSource,
+  bridgeConnectionStatus,
+  bridgeOpenPositions,
+  bridgeRawPositionIds,
+  bridgeSymbolSpecification,
+  bridgeSymbolTradingInfo,
+  reconnectBridge,
+  refreshBridgeStateNow,
+  setBridgeTrailingStop,
+  startBridge,
+  type ClosedDealEvent,
+} from "./backends/mt5Bridge/bridgeConnection";
+
+/**
+ * Which broker backend this process talks to. "metaapi" (the default, and the original
+ * backend) streams through MetaApi's cloud; "mt5bridge" polls the self-hosted Python
+ * bridge in mt5-bridge/ (MetaTrader5 terminal on a Windows machine, no third party) --
+ * see backends/mt5Bridge/bridgeConnection.ts. Every exported function in this file keeps
+ * its exact signature on both, so nothing outside this file knows or cares which is live.
+ */
+export function usesMt5Bridge(): boolean {
+  return process.env.MARKET_BACKEND === "mt5bridge";
+}
 
 // Three independent signal engines run concurrently per pair, one per timeframe --
 // each closed candle on any of these is evaluated on its own, sharing the same
@@ -467,59 +494,70 @@ class MarketSyncListener extends SynchronizationListener {
     const equity = connection.terminalState.accountInformation?.equity;
     if (equity === undefined) return;
 
-    const now = Date.now();
-    dealDedup.markProcessed(deal.id, this.accountKey, now);
-    const config = loadExecutionConfig(this.accountKey);
+    handleClosedDeal(this.accountKey, deal, equity);
+  }
+}
 
-    const pair = deal.symbol ? pairForBrokerSymbol(deal.symbol) : undefined;
-    // Consumed exactly once here, before either reader below -- invalidationMarker's own
-    // consume() deletes the mark on read (deliberately single-use, see its own doc
-    // comment), so the notification and the journal entry must share this one read
-    // rather than each calling consume() independently, which would silently starve
-    // whichever ran second.
-    const wasInvalidation = deal.positionId !== undefined && consumeInvalidationMark(deal.positionId);
-    if (pair) {
-      const closeNotification = closedPositionNotification(pair, deal, this.accountKey, wasInvalidation);
-      void sendNotification(closeNotification);
-    }
-    // Sibling recording action alongside the notification above -- never alters the
-    // risk-state logic below it. Only ever produces a journal entry for a close this
-    // app itself opened (a matching ExecutedTrade must exist); a manually opened and
-    // closed position has no signal/entry/stop-loss to derive R from, so it's left out
-    // rather than guessed.
-    if (pair) recordJournalOutcome(pair, deal, this.accountKey, wasInvalidation);
+/**
+ * Everything a genuinely new position close drives -- notification, trade journal, the
+ * revenge-trading cooldown and the passive daily-loss halt. Shared by MetaApi's
+ * onDealAdded push (above) and the MT5 bridge's deal poller (bridgeConnection.ts's
+ * pollDeals), each of which has already filtered to closing trade deals and checked
+ * dealDedup before calling this.
+ */
+function handleClosedDeal(accountKey: AccountKey, deal: ClosedDealEvent, equity: number): void {
+  const now = Date.now();
+  dealDedup.markProcessed(deal.id, accountKey, now);
+  const config = loadExecutionConfig(accountKey);
 
-    // Captured before recordTradeClosed mutates it in place -- the only way to tell
-    // "cooldown just tripped on this deal" from "cooldown was already active" below.
-    const cooldownUntilBefore = riskState.current(now, equity, this.accountKey).cooldownUntil;
-    riskState.recordTradeClosed(now, equity, deal.profit, config.maxConsecutiveLosses, config.cooldownMinutes, this.accountKey);
+  const pair = deal.symbol ? pairForBrokerSymbol(deal.symbol) : undefined;
+  // Consumed exactly once here, before either reader below -- invalidationMarker's own
+  // consume() deletes the mark on read (deliberately single-use, see its own doc
+  // comment), so the notification and the journal entry must share this one read
+  // rather than each calling consume() independently, which would silently starve
+  // whichever ran second.
+  const wasInvalidation = deal.positionId !== undefined && consumeInvalidationMark(deal.positionId);
+  if (pair) {
+    const closeNotification = closedPositionNotification(pair, deal, accountKey, wasInvalidation);
+    void sendNotification(closeNotification);
+  }
+  // Sibling recording action alongside the notification above -- never alters the
+  // risk-state logic below it. Only ever produces a journal entry for a close this
+  // app itself opened (a matching ExecutedTrade must exist); a manually opened and
+  // closed position has no signal/entry/stop-loss to derive R from, so it's left out
+  // rather than guessed.
+  if (pair) recordJournalOutcome(pair, deal, accountKey, wasInvalidation);
 
-    const dayState = riskState.current(now, equity, this.accountKey);
-    if (cooldownUntilBefore === null && dayState.cooldownUntil !== null) {
-      const cooldownNotification = {
-        category: "risk_alert" as const,
-        title: "JUDE AI — Cooldown active",
-        body: `${config.maxConsecutiveLosses} consecutive losses on ${this.accountKey}. New entries paused for ${config.cooldownMinutes} minutes.`,
-      };
-      void sendNotification(cooldownNotification).catch((error: unknown) =>
-        console.error(`[risk] failed to send cooldown notification for ${this.accountKey}:`, error)
-      );
-    }
+  // Captured before recordTradeClosed mutates it in place -- the only way to tell
+  // "cooldown just tripped on this deal" from "cooldown was already active" below.
+  const cooldownUntilBefore = riskState.current(now, equity, accountKey).cooldownUntil;
+  riskState.recordTradeClosed(now, equity, deal.profit, config.maxConsecutiveLosses, config.cooldownMinutes, accountKey);
 
-    if (!dayState.haltedForToday && isDailyLossBreached(dayState.startOfDayEquity, equity, config.maxDailyLossPct)) {
-      console.log(
-        `[risk] daily_loss trip (closing-deal path): ${this.accountKey} equity=${equity} startOfDayEquity=${dayState.startOfDayEquity} maxDailyLossPct=${config.maxDailyLossPct}`
-      );
-      riskState.setHaltedForToday(now, equity, this.accountKey);
-      const haltNotification = {
-        category: "risk_alert" as const,
-        title: "JUDE AI — Autopilot locked",
-        body: `Daily loss limit (${config.maxDailyLossPct}%) reached on ${this.accountKey}. No new trades until the next trading day.`,
-      };
-      void sendNotification(haltNotification).catch((error: unknown) =>
-        console.error(`[risk] failed to send daily_loss halt notification for ${this.accountKey}:`, error)
-      );
-    }
+  const dayState = riskState.current(now, equity, accountKey);
+  if (cooldownUntilBefore === null && dayState.cooldownUntil !== null) {
+    const cooldownNotification = {
+      category: "risk_alert" as const,
+      title: "JUDE AI — Cooldown active",
+      body: `${config.maxConsecutiveLosses} consecutive losses on ${accountKey}. New entries paused for ${config.cooldownMinutes} minutes.`,
+    };
+    void sendNotification(cooldownNotification).catch((error: unknown) =>
+      console.error(`[risk] failed to send cooldown notification for ${accountKey}:`, error)
+    );
+  }
+
+  if (!dayState.haltedForToday && isDailyLossBreached(dayState.startOfDayEquity, equity, config.maxDailyLossPct)) {
+    console.log(
+      `[risk] daily_loss trip (closing-deal path): ${accountKey} equity=${equity} startOfDayEquity=${dayState.startOfDayEquity} maxDailyLossPct=${config.maxDailyLossPct}`
+    );
+    riskState.setHaltedForToday(now, equity, accountKey);
+    const haltNotification = {
+      category: "risk_alert" as const,
+      title: "JUDE AI — Autopilot locked",
+      body: `Daily loss limit (${config.maxDailyLossPct}%) reached on ${accountKey}. No new trades until the next trading day.`,
+    };
+    void sendNotification(haltNotification).catch((error: unknown) =>
+      console.error(`[risk] failed to send daily_loss halt notification for ${accountKey}:`, error)
+    );
   }
 }
 
@@ -913,7 +951,7 @@ function barsNeededFor(timeframe: Timeframe, lastKnownTime: number): number {
  * fed through the exact same ingestCandle pipeline live ticks use, so a signal born from a
  * REST-polled candle is indistinguishable downstream from one born off a live tick.
  */
-async function refreshPairTimeframeFromRest(account: MetatraderAccount, pair: Pair, timeframe: Timeframe, logLabel: string): Promise<void> {
+async function refreshPairTimeframeFromRest(account: HistoricalCandleSource, pair: Pair, timeframe: Timeframe, logLabel: string): Promise<void> {
   try {
     const known = candleStore.get(pair, timeframe);
     const lastKnownTime = known[known.length - 1]?.time ?? -Infinity;
@@ -945,7 +983,7 @@ async function refreshPairTimeframeFromRest(account: MetatraderAccount, pair: Pa
   }
 }
 
-async function refreshDowngradedPairsOnce(account: MetatraderAccount): Promise<void> {
+async function refreshDowngradedPairsOnce(account: HistoricalCandleSource): Promise<void> {
   for (const pair of downgradedPairs) {
     for (const timeframe of SIGNAL_TIMEFRAMES) {
       await refreshPairTimeframeFromRest(account, pair, timeframe, "downgraded-pair");
@@ -994,14 +1032,14 @@ export function isPairTimeframeStale(pair: Pair, timeframe: Timeframe): boolean 
  * if this account has no live connection/account object at all.
  */
 export async function repairStaleMarketData(pair: Pair, timeframe: Timeframe, accountKey: AccountKey = dataAccountKey()): Promise<{ success: boolean; stillStale: boolean }> {
-  const account = stateFor(accountKey).account;
+  const account = candleSourceFor(accountKey);
   if (!account) return { success: false, stillStale: isPairTimeframeStale(pair, timeframe) };
   await refreshPairTimeframeFromRest(account, pair, timeframe, "maintenance-repair");
   const stillStale = isPairTimeframeStale(pair, timeframe);
   return { success: !stillStale, stillStale };
 }
 
-async function refreshStaleLivePairsOnce(account: MetatraderAccount): Promise<void> {
+async function refreshStaleLivePairsOnce(account: HistoricalCandleSource): Promise<void> {
   for (const pair of PAIRS) {
     for (const timeframe of SIGNAL_TIMEFRAMES) {
       if (!isPairTimeframeStale(pair, timeframe)) continue;
@@ -1012,9 +1050,9 @@ async function refreshStaleLivePairsOnce(account: MetatraderAccount): Promise<vo
 }
 
 const downgradedRefreshStateKey = Symbol.for("forex-ai.metaApiConnection.downgradedRefreshState");
-type GlobalWithDowngradedRefreshState = typeof globalThis & { [downgradedRefreshStateKey]?: { account: MetatraderAccount | null; intervalStarted: boolean } };
+type GlobalWithDowngradedRefreshState = typeof globalThis & { [downgradedRefreshStateKey]?: { account: HistoricalCandleSource | null; intervalStarted: boolean } };
 const gDowngradedRefreshState = globalThis as GlobalWithDowngradedRefreshState;
-const downgradedRefreshState: { account: MetatraderAccount | null; intervalStarted: boolean } =
+const downgradedRefreshState: { account: HistoricalCandleSource | null; intervalStarted: boolean } =
   gDowngradedRefreshState[downgradedRefreshStateKey] ?? (gDowngradedRefreshState[downgradedRefreshStateKey] = { account: null, intervalStarted: false });
 
 /** Same idempotent, always-refresh-the-account-reference pattern as
@@ -1022,7 +1060,7 @@ const downgradedRefreshState: { account: MetatraderAccount | null; intervalStart
  * when downgradedPairs is non-empty, which is the overwhelmingly common case (nothing to
  * do), so this interval firing every minute is normally a single Set.size check and
  * nothing else. */
-function startDowngradedCandleRefresh(account: MetatraderAccount): void {
+function startDowngradedCandleRefresh(account: HistoricalCandleSource): void {
   downgradedRefreshState.account = account;
   if (downgradedRefreshState.intervalStarted) return;
   downgradedRefreshState.intervalStarted = true;
@@ -1032,9 +1070,9 @@ function startDowngradedCandleRefresh(account: MetatraderAccount): void {
 }
 
 const staleLiveRefreshStateKey = Symbol.for("forex-ai.metaApiConnection.staleLiveRefreshState");
-type GlobalWithStaleLiveRefreshState = typeof globalThis & { [staleLiveRefreshStateKey]?: { account: MetatraderAccount | null; intervalStarted: boolean } };
+type GlobalWithStaleLiveRefreshState = typeof globalThis & { [staleLiveRefreshStateKey]?: { account: HistoricalCandleSource | null; intervalStarted: boolean } };
 const gStaleLiveRefreshState = globalThis as GlobalWithStaleLiveRefreshState;
-const staleLiveRefreshState: { account: MetatraderAccount | null; intervalStarted: boolean } =
+const staleLiveRefreshState: { account: HistoricalCandleSource | null; intervalStarted: boolean } =
   gStaleLiveRefreshState[staleLiveRefreshStateKey] ?? (gStaleLiveRefreshState[staleLiveRefreshStateKey] = { account: null, intervalStarted: false });
 
 /** Same idempotent, always-refresh-the-account-reference pattern as
@@ -1043,7 +1081,7 @@ const staleLiveRefreshState: { account: MetatraderAccount | null; intervalStarte
  * into that one: downgradedPairs is a targeted fast-response list for a known failure
  * mode (an explicit downgrade event), while this is a much cheaper, infrequent backstop
  * for the failure mode that has no event to key off of at all. */
-function startStaleLiveCandleRefresh(account: MetatraderAccount): void {
+function startStaleLiveCandleRefresh(account: HistoricalCandleSource): void {
   staleLiveRefreshState.account = account;
   if (staleLiveRefreshState.intervalStarted) return;
   staleLiveRefreshState.intervalStarted = true;
@@ -1057,7 +1095,7 @@ function startStaleLiveCandleRefresh(account: MetatraderAccount): void {
  * (DEAL_REASON_CLIENT/EXPERT), indistinguishable from a genuine manual close by reason
  * alone. `wasInvalidation` is the one shared read of invalidationMarker.ts's short-lived
  * mark (see onDealAdded's own comment on why it can't be read again here). */
-function journalCloseReasonFor(deal: MetatraderDeal, wasInvalidation: boolean): JournalCloseReason {
+function journalCloseReasonFor(deal: ClosedDealEvent, wasInvalidation: boolean): JournalCloseReason {
   if (wasInvalidation) return "invalidation";
   if (deal.reason === "DEAL_REASON_SL") return "stop_loss";
   if (deal.reason === "DEAL_REASON_TP") return "take_profit";
@@ -1071,7 +1109,7 @@ function journalCloseReasonFor(deal: MetatraderDeal, wasInvalidation: boolean): 
  * positionStore's brokerPositionId <-> signalId link), then hands the real entry/
  * stop-loss/lots off to tradeJournal.recordOutcome for its own R-multiple math --
  * never recomputed here, so there's only one place that math lives. */
-function recordJournalOutcome(pair: Pair, deal: MetatraderDeal, accountKey: AccountKey, wasInvalidation: boolean): void {
+function recordJournalOutcome(pair: Pair, deal: ClosedDealEvent, accountKey: AccountKey, wasInvalidation: boolean): void {
   if (deal.positionId === undefined || deal.price === undefined) return;
   const trade = positionStore.all().find((t) => t.account === accountKey && t.brokerPositionId === deal.positionId);
   if (!trade) return;
@@ -1117,7 +1155,7 @@ function checkCalibrationMilestone(): void {
   }
 }
 
-function closedPositionNotification(pair: Pair, deal: MetatraderDeal, accountKey: AccountKey, wasInvalidation: boolean) {
+function closedPositionNotification(pair: Pair, deal: ClosedDealEvent, accountKey: AccountKey, wasInvalidation: boolean) {
   const outcome = deal.profit >= 0 ? "Profit" : "Loss";
   // wasInvalidation takes priority over the broker's own deal.reason -- see
   // positionInvalidation.ts's own flow: an opposite signal fires, closes this losing
@@ -1153,6 +1191,7 @@ const ACCOUNT_ENV_VARS: Record<AccountKey, { token: string; accountId: string }>
 /** Env-var presence only — no SDK call. Used to fail closed (reject a DEMO-mode switch,
  * or a demo auto-execution attempt) before ever assuming a demo connection exists. */
 export function isAccountConfigured(accountKey: AccountKey): boolean {
+  if (usesMt5Bridge()) return isBridgeConfigured(accountKey);
   const vars = ACCOUNT_ENV_VARS[accountKey];
   return Boolean(process.env[vars.token] && process.env[vars.accountId]);
 }
@@ -1223,7 +1262,35 @@ const connectGenerationGlobal = globalThis as GlobalWithConnectGeneration;
 const connectGeneration: Map<AccountKey, number> =
   connectGenerationGlobal[connectGenerationKey] ?? (connectGenerationGlobal[connectGenerationKey] = new Map());
 
+/** REST candle source for whichever backend is active -- null when this account has none yet. */
+function candleSourceFor(accountKey: AccountKey): HistoricalCandleSource | null {
+  if (usesMt5Bridge()) return isBridgeConfigured(accountKey) ? bridgeCandleSource(accountKey) : null;
+  return stateFor(accountKey).account;
+}
+
+/** The same data-account-only REST refreshers connect() starts for MetaApi, for the bridge. */
+function startCandleRefreshers(source: HistoricalCandleSource): void {
+  downgradedPairs.clear();
+  void seedHistoricalCandles(source).catch((error: unknown) => {
+    console.error("[market] historical candle seeding failed entirely (live polling unaffected):", error);
+  });
+  startHigherTimeframeRefresh(source);
+  startDowngradedCandleRefresh(source);
+  startStaleLiveCandleRefresh(source);
+}
+
+function connectBridge(accountKey: AccountKey): Promise<void> {
+  return startBridge(accountKey, {
+    ingestCandle,
+    handleClosedDeal,
+    startCandleRefreshers,
+    isDataAccount: (key) => key === dataAccountKey(),
+    signalTimeframes: SIGNAL_TIMEFRAMES,
+  });
+}
+
 async function connect(accountKey: AccountKey): Promise<void> {
+  if (usesMt5Bridge()) return connectBridge(accountKey);
   const myGeneration = (connectGeneration.get(accountKey) ?? 0) + 1;
   connectGeneration.set(accountKey, myGeneration);
   const isSuperseded = () => connectGeneration.get(accountKey) !== myGeneration;
@@ -1407,6 +1474,7 @@ export type ConnectionStatus = "live" | "reconnecting" | "disconnected";
  * to distinguish which specific link dropped.
  */
 export function getConnectionStatus(accountKey: AccountKey = "live"): { status: ConnectionStatus; lastUpdateAt: number | null } {
+  if (usesMt5Bridge()) return bridgeConnectionStatus(accountKey);
   const state = stateFor(accountKey);
   const connection = state.connection;
   if (!connection) return { status: "disconnected", lastUpdateAt: state.lastUpdateAt };
@@ -1428,7 +1496,7 @@ export function getConnectionStatus(accountKey: AccountKey = "live"): { status: 
  * confirmed" (see confirmsDirection's own fail-closed doc comment), not a crash.
  */
 export async function fetchRecentCandles(pair: Pair, timeframe: Timeframe, barCount: number, accountKey: AccountKey = dataAccountKey()): Promise<Candle[]> {
-  const account = stateFor(accountKey).account;
+  const account = candleSourceFor(accountKey);
   if (!account) return [];
   try {
     const raw = await account.getHistoricalCandles(brokerSymbol(pair), timeframe, new Date(), barCount);
@@ -1440,6 +1508,7 @@ export async function fetchRecentCandles(pair: Pair, timeframe: Timeframe, barCo
 }
 
 export function getAccountInformation(accountKey: AccountKey = "live"): AccountInfo | undefined {
+  if (usesMt5Bridge()) return bridgeAccountInformation(accountKey);
   const info = stateFor(accountKey).connection?.terminalState.accountInformation;
   if (!info) return undefined;
   return { balance: info.balance, equity: info.equity, freeMargin: info.freeMargin, margin: info.margin, tradeAllowed: info.tradeAllowed };
@@ -1450,6 +1519,7 @@ export function getAccountInformation(accountKey: AccountKey = "live"): AccountI
  * needs never touch that sizing-relevant type. Same cached terminalState.specification()
  * read -- no new network call. */
 export function getSymbolTradingInfo(pair: Pair, accountKey: AccountKey = "live"): { tradeMode: string | undefined; stopsLevel: number } | undefined {
+  if (usesMt5Bridge()) return bridgeSymbolTradingInfo(pair, accountKey);
   const spec = stateFor(accountKey).connection?.terminalState.specification(brokerSymbol(pair));
   if (!spec) return undefined;
   return { tradeMode: spec.tradeMode, stopsLevel: spec.stopsLevel };
@@ -1463,12 +1533,14 @@ export function getSymbolTradingInfo(pair: Pair, accountKey: AccountKey = "live"
  * exclusion can't mislead any other reader of "how many positions are open right now"
  * (getOpenPositions below is unaffected, deliberately). */
 export function getOpenPositionCount(accountKey: AccountKey = "live"): number {
+  if (usesMt5Bridge()) return bridgeRawPositionIds(accountKey).filter((id) => !isPending(id)).length;
   const positions = stateFor(accountKey).connection?.terminalState.positions ?? [];
   return positions.filter((p) => !isPending(String(p.id))).length;
 }
 
 /** Open positions mapped to our tracked pairs only (skips symbols outside PAIRS, e.g. opened manually). */
 export function getOpenPositions(accountKey: AccountKey = "live"): OpenPosition[] {
+  if (usesMt5Bridge()) return bridgeOpenPositions(accountKey);
   const positions = stateFor(accountKey).connection?.terminalState.positions ?? [];
   const result: OpenPosition[] = [];
   for (const raw of positions) {
@@ -1491,6 +1563,7 @@ export function getOpenPositions(accountKey: AccountKey = "live"): OpenPosition[
 }
 
 export function getSymbolSpecification(pair: Pair, accountKey: AccountKey = "live"): SymbolSpec | undefined {
+  if (usesMt5Bridge()) return bridgeSymbolSpecification(pair, accountKey);
   const spec = stateFor(accountKey).connection?.terminalState.specification(brokerSymbol(pair));
   if (!spec) return undefined;
   return { contractSize: spec.contractSize, volumeStep: spec.volumeStep, volumeMin: spec.minVolume, volumeMax: spec.maxVolume, point: spec.point };
@@ -1512,6 +1585,7 @@ export async function placeMarketOrder(
   requestedEntry: number,
   accountKey: AccountKey = "live"
 ): Promise<PlaceOrderResult> {
+  if (usesMt5Bridge()) return placeMarketOrderViaBridge(pair, direction, lots, stopLoss, takeProfit, requestedEntry, accountKey);
   const connection = stateFor(accountKey).connection;
   if (!connection) return { success: false, message: `no active MetaApi connection (${accountKey})` };
   const symbol = brokerSymbol(pair);
@@ -1601,6 +1675,54 @@ export async function placeMarketOrder(
   };
 }
 
+/** placeMarketOrder's bridge path. MT5's order_send reports the real fill price directly
+ * (result.price), so there's no terminal-sync wait like MetaApi's waitForOpenedPosition. */
+async function placeMarketOrderViaBridge(
+  pair: Pair,
+  direction: "long" | "short",
+  lots: number,
+  stopLoss: number,
+  takeProfit: number,
+  requestedEntry: number,
+  accountKey: AccountKey
+): Promise<PlaceOrderResult> {
+  const symbol = brokerSymbol(pair);
+  const comment = direction === "long" ? "JUDE" : "OMINI";
+  let result;
+  try {
+    result = await bridgeClient.placeMarketOrder(accountKey, { symbol, direction, lots, stopLoss, takeProfit, comment });
+  } catch (error) {
+    console.error(`[mt5-bridge] market ${direction} order failed for ${symbol} (${accountKey}):`, { error, lots, stopLoss, takeProfit, requestedEntry });
+    return { success: false, message: error instanceof Error ? error.message : String(error) };
+  }
+  if (!result.success) {
+    return { success: false, numericCode: result.numericCode ?? undefined, message: result.message ?? "order not filled" };
+  }
+  await refreshBridgeStateNow(accountKey);
+  return {
+    success: true,
+    filledEntry: result.filledEntry ?? requestedEntry,
+    brokerPositionId: result.brokerPositionId ?? undefined,
+    brokerOrderId: result.brokerOrderId ?? undefined,
+  };
+}
+
+/** Shared shape for the bridge's modify/close calls -- same never-throw-on-rejection
+ * contract as their MetaApi counterparts. */
+async function bridgeTradeCall(
+  accountKey: AccountKey,
+  call: () => Promise<{ success: boolean; numericCode?: number | null; message?: string | null }>
+): Promise<ModifyPositionResult> {
+  try {
+    const result = await call();
+    if (!result.success) return { success: false, numericCode: result.numericCode ?? undefined, message: result.message ?? "rejected by broker" };
+  } catch (error) {
+    return { success: false, message: error instanceof Error ? error.message : String(error) };
+  }
+  await refreshBridgeStateNow(accountKey);
+  return { success: true };
+}
+
 const FILL_PRICE_POLL_TIMEOUT_MS = 2_000;
 const FILL_PRICE_POLL_INTERVAL_MS = 150;
 
@@ -1672,6 +1794,14 @@ export async function calculateOrderMargin(
   openPrice: number,
   accountKey: AccountKey = "live"
 ): Promise<MarginCheckResult> {
+  if (usesMt5Bridge()) {
+    try {
+      const result = await bridgeClient.calculateMargin(accountKey, { symbol: brokerSymbol(pair), direction, lots, openPrice });
+      return result.success ? { success: true, marginRequired: result.requiredMargin ?? null } : { success: false, message: result.message ?? "margin check failed" };
+    } catch (error) {
+      return { success: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  }
   const connection = stateFor(accountKey).connection;
   if (!connection) return { success: false, message: `no active MetaApi connection (${accountKey})` };
   const symbol = brokerSymbol(pair);
@@ -1705,6 +1835,15 @@ export interface ModifyPositionInput {
  * failure and keep going rather than crash the whole cycle.
  */
 export async function modifyPosition(positionId: string, input: ModifyPositionInput, accountKey: AccountKey = "live"): Promise<ModifyPositionResult> {
+  if (usesMt5Bridge()) {
+    const result = await bridgeTradeCall(accountKey, () => bridgeClient.modifyPosition(accountKey, positionId, { stopLoss: input.stopLoss, takeProfit: input.takeProfit }));
+    // MT5 has no API-reachable trailing stop -- bridgeConnection.ts ratchets it instead
+    // (see applyTrailingStops). Only armed once the initial modify actually succeeded.
+    if (result.success && input.trailingStopLoss?.distance) {
+      setBridgeTrailingStop(accountKey, positionId, input.trailingStopLoss.distance.distance);
+    }
+    return result;
+  }
   const connection = stateFor(accountKey).connection;
   if (!connection) return { success: false, message: `no active MetaApi connection (${accountKey})` };
 
@@ -1727,6 +1866,7 @@ export async function modifyPosition(positionId: string, input: ModifyPositionIn
  * rejection posture as modifyPosition/placeMarketOrder above.
  */
 export async function closePosition(positionId: string, accountKey: AccountKey = "live"): Promise<ModifyPositionResult> {
+  if (usesMt5Bridge()) return bridgeTradeCall(accountKey, () => bridgeClient.closePosition(accountKey, positionId));
   const connection = stateFor(accountKey).connection;
   if (!connection) return { success: false, message: `no active MetaApi connection (${accountKey})` };
 
@@ -1752,6 +1892,7 @@ export async function closePosition(positionId: string, accountKey: AccountKey =
  * doc comment on that decision.
  */
 export async function closePositionPartially(positionId: string, volume: number, accountKey: AccountKey = "live"): Promise<ModifyPositionResult> {
+  if (usesMt5Bridge()) return bridgeTradeCall(accountKey, () => bridgeClient.closePositionPartially(accountKey, positionId, volume));
   const connection = stateFor(accountKey).connection;
   if (!connection) return { success: false, message: `no active MetaApi connection (${accountKey})` };
 
@@ -1826,6 +1967,12 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
  * connection has been unhealthy long enough that it's very unlikely to self-recover.
  */
 export async function forceReconnect(accountKey: AccountKey): Promise<void> {
+  if (usesMt5Bridge()) {
+    // Make sure the poll loops exist (a no-op if they already do), then have the bridge
+    // re-run its own terminal login -- the HTTP side has no connection object to rebuild.
+    await ensureMetaApiConnection(accountKey);
+    return reconnectBridge(accountKey);
+  }
   // Invalidate callbacks from the old SDK listener before waiting for close() to settle.
   connectGeneration.set(accountKey, (connectGeneration.get(accountKey) ?? 0) + 1);
   const state = stateFor(accountKey);

@@ -137,3 +137,4 @@ class ClosedDeal(BaseModel):
     time: int  # unix ms
     volume: float
     price: float
+    reason: str  # MetaApi-style DEAL_REASON_* name, e.g. "DEAL_REASON_SL"
