@@ -125,6 +125,6 @@ Once `/health` and the authenticated calls above all work correctly over HTTPS, 
 - The public URL (e.g. `https://mt5-bridge-demo.yourdomain.com`)
 - Confirmation the bearer secret is set and working
 
-I'll wire these into Railway as `MT5_BRIDGE_DEMO_URL` / `MT5_BRIDGE_DEMO_SECRET` (and
+I'll wire these into Railway as `MT5_DEMO_BRIDGE_URL` / `MT5_DEMO_BRIDGE_SECRET` (and
 later `MT5_BRIDGE_URL`/`MT5_BRIDGE_SECRET` for live) as part of the Next.js integration
 phase.
