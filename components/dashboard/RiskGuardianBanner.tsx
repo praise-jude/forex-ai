@@ -22,8 +22,9 @@ function formatRemaining(cooldownUntil: number, now: number): string {
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
-/** Renders nothing when nothing is active -- this is a guardian-tripped alert, not a
- * status-quo indicator (ConnectionStatus/EngineModeControl already cover normal state). */
+/** A guardian-tripped alert, not a status-quo indicator (ConnectionStatus/EngineModeControl
+ * already cover normal state) -- when nothing is active it renders only the small
+ * "I deposited/withdrew" re-anchor button. */
 export function RiskGuardianBanner() {
   // Shared with useVoiceAssistant.ts, which polls this exact same "risk-status" key --
   // usePolledResource dedupes them into a single interval/request instead of two.
@@ -73,7 +74,7 @@ export function RiskGuardianBanner() {
   async function reanchorEquity() {
     if (
       !window.confirm(
-        "Reset today's starting balance to your CURRENT equity? Only do this if the drop was from a deposit or withdrawal you made yourself, not a trading loss -- this also clears the lock."
+        "Reset today's starting balance to your CURRENT equity? Only do this if the change was from a deposit or withdrawal you made yourself, not a trading loss -- this also clears any daily-loss lock."
       )
     ) {
       return;
@@ -194,5 +195,21 @@ export function RiskGuardianBanner() {
     );
   }
 
-  return null;
+  // Nothing tripped -- still offer the re-anchor. A deposit never trips the halt (it reads
+  // as a gain), but it leaves today's baseline at the old, smaller balance, so the daily
+  // loss limit is effectively off until the next day re-anchors it. Operator request,
+  // 2026-10-27: the button used to exist only inside the halt banner above.
+  return (
+    <div className="flex justify-end">
+      <button
+        type="button"
+        onClick={reanchorEquity}
+        disabled={reanchoring}
+        title="Deposited or withdrew? Resets today's starting balance so the daily loss limit measures against your real balance"
+        className="rounded-md border border-white/10 bg-zinc-800/60 px-2.5 py-1 text-xs font-semibold text-zinc-400 transition hover:bg-zinc-700 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {reanchoring ? "Resetting…" : "I deposited/withdrew"}
+      </button>
+    </div>
+  );
 }
