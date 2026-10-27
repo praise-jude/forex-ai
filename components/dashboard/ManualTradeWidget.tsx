@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PAIRS, type MarketRegime, type Pair, type Signal } from "@/lib/market/types";
 import { executeSignalRequest, warnBeforeUnload, type ExecuteResponse } from "@/lib/market/executionClient";
 import { buildConfirmPhrase } from "@/lib/voice/grammar";
@@ -8,6 +8,7 @@ import { decimals } from "@/lib/market/symbols";
 import { formatPrice } from "@/lib/market/format";
 import { describeManualTradePlan, describeRangePerformance, type RangePerformanceTone } from "@/lib/market/manualTradeSuggestion";
 import { describeExecuteResponse } from "./TradeProposalCard";
+import { MANUAL_PREFILL_EVENT, type ManualPrefillDetail } from "./ManualIdeasPanel";
 import type { JournalEntry } from "@/lib/market/tradeJournal";
 
 interface ManualSignalResponse {
@@ -119,6 +120,23 @@ export function ManualTradeWidget() {
   const [rangePerformance, setRangePerformance] = useState<RegimePerformance | null>(null);
   const [manualPerformance, setManualPerformance] = useState<ManualPerformance | null>(null);
   const [defaultRiskPct, setDefaultRiskPct] = useState<number | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  // ManualIdeasPanel's "Load in Manual trade" -- fills pair/direction (which re-runs the SL/TP
+  // suggestion below) and brings this panel into view. Never places anything by itself.
+  useEffect(() => {
+    function onPrefill(event: Event) {
+      const { pair: nextPair, direction: nextDirection } = (event as CustomEvent<ManualPrefillDetail>).detail;
+      if (!PAIRS.includes(nextPair)) return;
+      setPair(nextPair);
+      setDirection(nextDirection);
+      setError(null);
+      setPlaceResult(null);
+      rootRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    window.addEventListener(MANUAL_PREFILL_EVENT, onPrefill);
+    return () => window.removeEventListener(MANUAL_PREFILL_EVENT, onPrefill);
+  }, []);
 
   // Same default source OnDemandSignalWidget/Dashboard.tsx already read -- a risk % typed
   // here matches whatever the account is actually configured to risk per trade.
@@ -259,7 +277,7 @@ export function ManualTradeWidget() {
   const riskExceedsCeiling = riskPct > riskCeiling;
 
   return (
-    <div className="rounded-xl border border-white/10 bg-zinc-900 p-3.5">
+    <div ref={rootRef} className="rounded-xl border border-white/10 bg-zinc-900 p-3.5">
       <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-zinc-400">Manual trade</h2>
       <p className="mb-2.5 text-xs text-zinc-500">
         Place a trade you decide on yourself, whether or not the AI currently sees a qualifying setup. Pick a pair and Buy/Sell --

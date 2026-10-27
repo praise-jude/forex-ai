@@ -348,7 +348,9 @@ export type NoTradeReason =
   | { code: "trend_disagreement"; impliedDirection: "long" | "short"; d1: string; h4: string; h1: string }
   | { code: "weak_trend_adx"; adx: number }
   | { code: "low_volatility"; atr: number; atrAverage: number }
-  | { code: "below_threshold"; direction: DimensionScore; entry: DimensionScore }
+  // impliedDirection added 2026-10-27 (optional -- older persisted rows lack it) so a
+  // near-miss can be offered as a manual idea with a real buy/sell side (NearSetupsPanel).
+  | { code: "below_threshold"; direction: DimensionScore; entry: DimensionScore; impliedDirection?: "long" | "short" }
   // A decisive hold, not a weighted score -- an SMC setup was found and would otherwise
   // have qualified, but a high-impact release for one of the pair's currencies is
   // imminent (see lib/market/newsFilter.ts). Distinct from below_threshold: this never

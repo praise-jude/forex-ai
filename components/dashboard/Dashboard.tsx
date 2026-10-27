@@ -25,6 +25,7 @@ import { OnDemandSignalWidget } from "./OnDemandSignalWidget";
 import { ManualTradeWidget } from "./ManualTradeWidget";
 import { ClosestToFiringPanel } from "./ClosestToFiringPanel";
 import { TrendDirectionBadge } from "./TrendDirectionBadge";
+import { ManualIdeasPanel } from "./ManualIdeasPanel";
 
 // A plain animated block instead of a blank box while the chart's own chunk (which
 // bundles lightweight-charts, deliberately kept out of the main bundle) downloads and
@@ -285,6 +286,7 @@ export function Dashboard() {
       <VoiceAssistantPanel {...voice} />
       <AutopilotStatus predictions={flatPredictions} signals={signals} marketsMonitored={PAIRS.length} />
       <ClosestToFiringPanel predictions={flatPredictions} />
+      <ManualIdeasPanel predictions={flatPredictions} />
       <OnDemandSignalWidget streamEvent={latestEvent} />
       <ManualTradeWidget />
 

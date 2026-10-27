@@ -487,7 +487,7 @@ export function evaluateDirectionalCandidate(ctx: SharedGateContext, sweep: Liqu
   });
 
   if (score.tier === "no_trade") {
-    return noTrade({ code: "below_threshold", direction: score.direction, entry: score.entry });
+    return noTrade({ code: "below_threshold", direction: score.direction, entry: score.entry, impliedDirection: direction });
   }
 
   // --- Signer B: independent confirmation, computed without reference to `direction`
