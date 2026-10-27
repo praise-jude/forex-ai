@@ -10,6 +10,7 @@ import { positionStore } from "./positionStore";
 import { isAutopilotLocked } from "./autopilotLock";
 import { sendNotification } from "./pushNotifier";
 import { recordAttempt, recordSignalSeen } from "./autoExecutionActivity";
+import { noteAutopilotOutcome } from "./autopilotStreakMonitor";
 import { recordBlockedOutcome, SKIPPED_SIZING_CODE } from "./blockedOutcomeStore";
 
 let started = false;
@@ -72,6 +73,8 @@ function notifyBlocked(signal: Signal, reason: string): void {
  * requires a manual database query to answer. */
 function recordOutcome(signal: Signal, accountKey: AccountKey | null, result: string): void {
   recordAttempt({ signalId: signal.id, pair: signal.pair, tier: signal.tier, source: signal.source, direction: signal.direction, account: accountKey, result });
+  const streakAlert = noteAutopilotOutcome(result, signal.pair);
+  if (streakAlert) void sendNotification(streakAlert);
 }
 
 /**

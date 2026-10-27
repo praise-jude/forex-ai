@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { getOptionalDb } from "../db/optionalClient";
+import { retryingInsert } from "../db/retryingInsert";
 import { evaluationLog as evaluationLogTable } from "../db/tradingSchema";
 import type { Pair, SignalEvaluation, Timeframe } from "./types";
 import { pipelineStages, type PipelineStage } from "./noTradeReason";
@@ -58,9 +59,9 @@ export async function logEvaluation(
   const stages = pipelineStages(evaluation, source);
   const signal = evaluation.status === "signal" ? evaluation.signal : null;
 
-  await db
-    .insert(evaluationLogTable)
-    .values({
+  // Retried on failure -- see retryingInsert.ts (a night of DB timeouts lost ~170 of these).
+  retryingInsert("evaluationLog", evaluationLogTable, [
+    {
       id: randomUUID(),
       pair,
       timeframe,
@@ -72,8 +73,8 @@ export async function logEvaluation(
       signalConfidence: signal?.confidence ?? null,
       pipelineStages: stages,
       createdAt: new Date(time),
-    })
-    .catch((error: unknown) => console.error(`[evaluationLog] failed to persist ${pair} ${timeframe} ${source} evaluation:`, error));
+    },
+  ]);
 }
 
 export interface EvaluationLogQuery {

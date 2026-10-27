@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { getOptionalDb } from "../db/optionalClient";
+import { retryingInsert } from "../db/retryingInsert";
 import { spreadBlockLog } from "../db/tradingSchema";
 import type { AccountKey, ConfidenceTier, Pair } from "./types";
 
@@ -10,9 +10,9 @@ import type { AccountKey, ConfidenceTier, Pair } from "./types";
  * never be backtested against real historical spread data. Every real block, going
  * forward, is what eventually turns that judgment call into an evidence-based one.
  *
- * Fire-and-forget, same posture as every other DB write in this codebase -- a failed
- * insert must never affect the real execution decision, which has already been made by
- * the time this is called. No-ops silently when DATABASE_URL isn't set.
+ * Fire-and-forget (with retries, see retryingInsert.ts) -- a failed insert must never
+ * affect the real execution decision, which has already been made by the time this is
+ * called. No-ops silently when DATABASE_URL isn't set.
  */
 export function recordSpreadBlock(input: {
   account: AccountKey;
@@ -24,11 +24,6 @@ export function recordSpreadBlock(input: {
   stopDistance: number;
   maxSpreadFractionOfStop: number;
 }): void {
-  const db = getOptionalDb();
-  if (!db) return;
-  db.insert(spreadBlockLog)
-    .values({ id: randomUUID(), createdAt: new Date(), ...input })
-    .catch((error: unknown) => {
-      console.error("[spreadBlockLog] failed to record a wide_spread block:", error);
-    });
+  // Retried on failure rather than dropped -- see retryingInsert.ts.
+  retryingInsert("spreadBlockLog", spreadBlockLog, [{ id: randomUUID(), createdAt: new Date(), ...input }]);
 }

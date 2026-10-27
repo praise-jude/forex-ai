@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { getOptionalDb } from "../db/optionalClient";
+import { retryingInsert } from "../db/retryingInsert";
 import { fillPriceCheckLog } from "../db/tradingSchema";
 import type { AccountKey, Pair } from "./types";
 
@@ -10,9 +10,9 @@ import type { AccountKey, Pair } from "./types";
  * was gone before anyone could read it -- a deploy in between tore down the container,
  * and Railway only keeps the current one's logs. This survives that.
  *
- * Fire-and-forget, same posture as every other DB write in this codebase -- a failed
- * insert must never affect order placement, which has already completed by the time
- * this is called. No-ops silently when DATABASE_URL isn't set.
+ * Fire-and-forget (with retries, see retryingInsert.ts) -- a failed insert must never
+ * affect order placement, which has already completed by the time this is called.
+ * No-ops silently when DATABASE_URL isn't set.
  */
 export function recordFillPriceCheck(input: {
   account: AccountKey;
@@ -25,12 +25,7 @@ export function recordFillPriceCheck(input: {
   openPrice: number | null;
   presentPositionIds: (string | number)[] | null;
 }): void {
-  const db = getOptionalDb();
-  if (!db) return;
   const { brokerPositionId, ...rest } = input;
-  db.insert(fillPriceCheckLog)
-    .values({ id: randomUUID(), createdAt: new Date(), brokerPositionId: brokerPositionId ?? null, ...rest })
-    .catch((error: unknown) => {
-      console.error("[fillPriceCheckLog] failed to record a fill-price check:", error);
-    });
+  // Retried on failure rather than dropped -- see retryingInsert.ts.
+  retryingInsert("fillPriceCheckLog", fillPriceCheckLog, [{ id: randomUUID(), createdAt: new Date(), brokerPositionId: brokerPositionId ?? null, ...rest }]);
 }

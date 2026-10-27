@@ -24,6 +24,7 @@ import { evaluateTrendContinuation } from "./trendContinuationEngine";
 import { confirmsDirection, M5_CONFIRMATION_BARS } from "./m5Confirmation";
 import { publishSignal } from "./signalPublisher";
 import { predictionStore } from "./predictionStore";
+import { primePredictionsFromHistory } from "./predictionPrimer";
 import { HISTORICALLY_SUBSCRIBED_PAIRS, brokerSymbol, pairForBrokerSymbol } from "./symbols";
 import { dataAccountKey } from "./livePause";
 import { seedHistoricalCandles } from "./seedHistory";
@@ -1001,8 +1002,17 @@ async function refreshDowngradedPairsOnce(account: HistoricalCandleSource): Prom
 // (not just ones flagged downgraded) that only ever does real work when a pair has
 // actually gone stale -- same staleness definition pairAnalysisJob.ts's own market_data
 // stage gate uses, so "Check a Pair" and this backstop agree on what "stale" means.
-const STALE_LIVE_REFRESH_INTERVAL_MS = 5 * 60_000;
+//
+// Checked every minute since 2026-10-27 (was every 5): the check itself is an in-memory
+// read, and a stale 15m series could sit unrepaired for up to 5 extra minutes -- long
+// enough to miss a candle-close evaluation. A pair/timeframe whose REST refresh leaves it
+// STILL stale (e.g. gold/silver/oil's daily trading break, where there's genuinely no new
+// bar to fetch) backs off for STALE_LIVE_RETRY_BACKOFF_MS, so a normal market pause can't
+// turn into a REST call every minute.
+const STALE_LIVE_REFRESH_INTERVAL_MS = 60_000;
+const STALE_LIVE_RETRY_BACKOFF_MS = 5 * 60_000;
 const STALE_LIVE_BAR_MULTIPLE = 2;
+const staleRefreshBackoffUntil = new Map<string, number>();
 
 // Real, confirmed gap (2026-09-09): this checked the raw LAST candle in the store, which
 // can be the still-forming current bar -- its `time` field is that bar's OPEN time, which
@@ -1042,9 +1052,15 @@ export async function repairStaleMarketData(pair: Pair, timeframe: Timeframe, ac
 async function refreshStaleLivePairsOnce(account: HistoricalCandleSource): Promise<void> {
   for (const pair of PAIRS) {
     for (const timeframe of SIGNAL_TIMEFRAMES) {
-      if (!isPairTimeframeStale(pair, timeframe)) continue;
+      const key = `${pair}|${timeframe}`;
+      if (!isPairTimeframeStale(pair, timeframe)) {
+        staleRefreshBackoffUntil.delete(key);
+        continue;
+      }
+      if ((staleRefreshBackoffUntil.get(key) ?? 0) > Date.now()) continue;
       console.error(`[market] ${pair} ${timeframe} went stale with no downgrade event -- REST-refreshing as a safety net`);
       await refreshPairTimeframeFromRest(account, pair, timeframe, "stale-live-pair");
+      if (isPairTimeframeStale(pair, timeframe)) staleRefreshBackoffUntil.set(key, Date.now() + STALE_LIVE_RETRY_BACKOFF_MS);
     }
   }
 }
@@ -1077,10 +1093,11 @@ const staleLiveRefreshState: { account: HistoricalCandleSource | null; intervalS
 
 /** Same idempotent, always-refresh-the-account-reference pattern as
  * startDowngradedCandleRefresh -- see refreshStaleLivePairsOnce's own doc comment for why
- * this exists as a SEPARATE, slower (5-minute) pass over every PAIR rather than folding
+ * this exists as a SEPARATE pass over every PAIR rather than folding
  * into that one: downgradedPairs is a targeted fast-response list for a known failure
- * mode (an explicit downgrade event), while this is a much cheaper, infrequent backstop
- * for the failure mode that has no event to key off of at all. */
+ * mode (an explicit downgrade event), while this is a cheap backstop for the failure mode
+ * that has no event to key off of at all (now every minute, with a per-series backoff --
+ * see STALE_LIVE_REFRESH_INTERVAL_MS). */
 function startStaleLiveCandleRefresh(account: HistoricalCandleSource): void {
   staleLiveRefreshState.account = account;
   if (staleLiveRefreshState.intervalStarted) return;
@@ -1262,6 +1279,13 @@ const connectGenerationGlobal = globalThis as GlobalWithConnectGeneration;
 const connectGeneration: Map<AccountKey, number> =
   connectGenerationGlobal[connectGenerationKey] ?? (connectGenerationGlobal[connectGenerationKey] = new Map());
 
+/** See predictionPrimer.ts -- display-only, so the dashboard's per-engine read is back
+ * seconds after a (re)connect instead of at the next candle close. */
+function primeAfterSeed(): void {
+  const primed = primePredictionsFromHistory(PAIRS, SIGNAL_TIMEFRAMES);
+  console.log(`[market] primed ${primed} engine reading(s) from seeded history (display only)`);
+}
+
 /** REST candle source for whichever backend is active -- null when this account has none yet. */
 function candleSourceFor(accountKey: AccountKey): HistoricalCandleSource | null {
   if (usesMt5Bridge()) return isBridgeConfigured(accountKey) ? bridgeCandleSource(accountKey) : null;
@@ -1271,9 +1295,11 @@ function candleSourceFor(accountKey: AccountKey): HistoricalCandleSource | null 
 /** The same data-account-only REST refreshers connect() starts for MetaApi, for the bridge. */
 function startCandleRefreshers(source: HistoricalCandleSource): void {
   downgradedPairs.clear();
-  void seedHistoricalCandles(source).catch((error: unknown) => {
-    console.error("[market] historical candle seeding failed entirely (live polling unaffected):", error);
-  });
+  void seedHistoricalCandles(source)
+    .then(primeAfterSeed)
+    .catch((error: unknown) => {
+      console.error("[market] historical candle seeding failed entirely (live polling unaffected):", error);
+    });
   startHigherTimeframeRefresh(source);
   startDowngradedCandleRefresh(source);
   startStaleLiveCandleRefresh(source);
@@ -1326,9 +1352,11 @@ async function connect(accountKey: AccountKey): Promise<void> {
     // would otherwise leave refreshDowngradedPairsOnce REST-polling pairs that may already
     // be fine again under the fresh connection.
     downgradedPairs.clear();
-    void seedHistoricalCandles(account).catch((error: unknown) => {
-      console.error("[market] historical candle seeding failed entirely (live streaming unaffected):", error);
-    });
+    void seedHistoricalCandles(account)
+      .then(primeAfterSeed)
+      .catch((error: unknown) => {
+        console.error("[market] historical candle seeding failed entirely (live streaming unaffected):", error);
+      });
     // Idempotent (state.started guard inside) -- safe to call on every connect(),
     // including a forced reconnect, without spawning a second interval.
     startHigherTimeframeRefresh(account);
