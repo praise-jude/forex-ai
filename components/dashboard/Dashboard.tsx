@@ -295,7 +295,7 @@ export function Dashboard() {
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-3">
               <h2 className="text-base font-semibold text-zinc-100">{selectedPair}</h2>
-              <TrendDirectionBadge trends={selectedPrediction?.trends} />
+              <TrendDirectionBadge pair={selectedPair} trends={selectedPrediction?.trends} />
             </div>
             <TimeframeSelector value={selectedTimeframe} onChange={setSelectedTimeframe} timeframes={ON_DEMAND_TIMEFRAMES} />
           </div>
