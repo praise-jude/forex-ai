@@ -26,6 +26,7 @@ import { ManualTradeWidget } from "./ManualTradeWidget";
 import { ClosestToFiringPanel } from "./ClosestToFiringPanel";
 import { TrendDirectionBadge } from "./TrendDirectionBadge";
 import { ManualIdeasPanel } from "./ManualIdeasPanel";
+import type { StreamSubscribe } from "./PriceChart";
 
 // A plain animated block instead of a blank box while the chart's own chunk (which
 // bundles lightweight-charts, deliberately kept out of the main bundle) downloads and
@@ -79,7 +80,17 @@ export function Dashboard() {
   // per pair now, so a single PredictionUpdate per pair is no longer enough (mirrors
   // predictionStore.ts's own nested-Map shape on the server).
   const [predictions, setPredictions] = useState<Partial<Record<Pair, Partial<Record<Timeframe, PredictionUpdate>>>>>({});
-  const [latestEvent, setLatestEvent] = useState<StreamEvent | null>(null);
+  // Fan-out for the charts: every SSE event goes to every subscriber synchronously, so a
+  // burst of events can't be collapsed to just its last one the way a "latest event"
+  // state was (see PriceChart's subscribeStream doc comment). Also means the whole
+  // dashboard no longer re-renders on every single price tick.
+  const streamListeners = useRef(new Set<(event: StreamEvent) => void>());
+  const subscribeStream = useCallback<StreamSubscribe>((listener) => {
+    streamListeners.current.add(listener);
+    return () => {
+      streamListeners.current.delete(listener);
+    };
+  }, []);
   const [toasts, setToasts] = useState<ToastEntry[]>([]);
 
   // Confirmed real user pain: a signal past its own proposalTtlSeconds still showed a
@@ -229,7 +240,7 @@ export function Dashboard() {
     const source = new EventSource("/api/signals/stream");
     source.onmessage = (message) => {
       const event: StreamEvent = JSON.parse(message.data);
-      setLatestEvent(event);
+      for (const listener of streamListeners.current) listener(event);
 
       if (event.type === "price") {
         setWatchlist((prev) =>
@@ -287,7 +298,7 @@ export function Dashboard() {
       <AutopilotStatus predictions={flatPredictions} signals={signals} marketsMonitored={PAIRS.length} />
       <ClosestToFiringPanel predictions={flatPredictions} />
       <ManualIdeasPanel predictions={flatPredictions} />
-      <OnDemandSignalWidget streamEvent={latestEvent} />
+      <OnDemandSignalWidget subscribeStream={subscribeStream} />
       <ManualTradeWidget />
 
       <div className="grid grid-cols-1 gap-4 *:min-w-0 lg:grid-cols-[220px_minmax(0,1fr)_260px]">
@@ -308,7 +319,7 @@ export function Dashboard() {
             <PriceChart
               pair={selectedPair}
               timeframe={selectedTimeframe}
-              streamEvent={latestEvent}
+              subscribeStream={subscribeStream}
               prediction={selectedPrediction}
             />
           </div>

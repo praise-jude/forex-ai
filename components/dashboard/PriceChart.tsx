@@ -32,10 +32,16 @@ interface MeasureSelection {
   points: Candle[];
 }
 
+export type StreamSubscribe = (listener: (event: StreamEvent) => void) => () => void;
+
 interface PriceChartProps {
   pair: Pair;
   timeframe: Timeframe;
-  streamEvent: StreamEvent | null;
+  /** Delivers EVERY live stream event. A single "latest event" prop lost most candle
+   * updates: React batches a burst of SSE messages (6 pairs' prices, several timeframes'
+   * candles, predictions) into one render, so only the burst's last event ever reached
+   * the chart -- the visible "candles not moving" symptom. */
+  subscribeStream: StreamSubscribe;
   /** The current pair/timeframe's real evaluation, for the entry/SL/TP/zone price-line
    * annotations and the AI forecast curve -- null while still loading, or when the
    * selected pair/timeframe don't match this update. */
@@ -195,7 +201,7 @@ function upsertCandle(candles: Candle[], candle: Candle): Candle[] {
   return candles;
 }
 
-export function PriceChart({ pair, timeframe, streamEvent, prediction }: PriceChartProps) {
+export function PriceChart({ pair, timeframe, subscribeStream, prediction }: PriceChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   // Loosely typed on purpose: this ref holds whichever ONE of Candlestick/Bar/Line/Area
@@ -657,28 +663,44 @@ export function PriceChart({ pair, timeframe, streamEvent, prediction }: PriceCh
     };
   }, [pair, timeframe, renderAll, redrawAnnotations]);
 
-  // Apply live candle updates for the currently selected pair/timeframe.
+  // Apply live updates for the currently selected pair/timeframe.
   useEffect(() => {
-    if (!streamEvent || streamEvent.type !== "candle") return;
-    if (streamEvent.pair !== pair || streamEvent.timeframe !== timeframe) return;
+    const applyCandle = (candle: Candle) => {
+      const prevLast = candlesRef.current[candlesRef.current.length - 1];
+      // True for the overwhelming majority of events: a new bar forming, or a correction
+      // to the bar still open on the chart. lightweight-charts' series.update() handles
+      // both in O(1) -- no need to re-serialize and re-set every candle on the chart for
+      // what's usually a single new/changed bar.
+      const isAppendOrCurrentBar = !prevLast || candle.time >= prevLast.time;
+      candlesRef.current = upsertCandle(candlesRef.current, candle);
 
-    const prevLast = candlesRef.current[candlesRef.current.length - 1];
-    // True for the overwhelming majority of events: a new bar forming, or a correction
-    // to the bar still open on the chart. lightweight-charts' series.update() handles
-    // both in O(1) -- no need to re-serialize and re-set every candle on the chart for
-    // what's usually a single new/changed bar.
-    const isAppendOrCurrentBar = !prevLast || streamEvent.candle.time >= prevLast.time;
-    candlesRef.current = upsertCandle(candlesRef.current, streamEvent.candle);
+      if (isAppendOrCurrentBar) {
+        seriesRef.current?.update(toSeriesPoint(candle, chartTypeRef.current));
+      } else {
+        // Rare: a late "final" correction to a bar that's already closed on the chart (see
+        // upsertCandle's own doc comment) -- series.update() only supports the most recent
+        // bar, so this one case still needs a full redraw to land correctly.
+        renderAll(candlesRef.current);
+      }
+    };
 
-    if (isAppendOrCurrentBar) {
-      seriesRef.current?.update(toSeriesPoint(streamEvent.candle, chartTypeRef.current));
-    } else {
-      // Rare: a late "final" correction to a bar that's already closed on the chart (see
-      // upsertCandle's own doc comment) -- series.update() only supports the most recent
-      // bar, so this one case still needs a full redraw to land correctly.
-      renderAll(candlesRef.current);
-    }
-  }, [streamEvent, pair, timeframe, renderAll]);
+    return subscribeStream((event) => {
+      if (event.type === "candle") {
+        if (event.pair === pair && event.timeframe === timeframe) applyCandle(event.candle);
+        return;
+      }
+      // MetaApi only pushes candle updates every few seconds, but quotes arrive on every
+      // tick -- so move the still-forming bar on each tick (bid, same side the broker's
+      // candles are built from), the way a trading terminal does. Only ever touches the
+      // bar already on the chart: a tick past its close waits for the real candle event
+      // to open the next bar, so this can't invent a bar at a misaligned time. The next
+      // candle event overwrites this bar with the broker's own OHLC either way.
+      if (event.type !== "price" || event.pair !== pair) return;
+      const last = candlesRef.current[candlesRef.current.length - 1];
+      if (!last || event.time < last.time || event.time >= last.time + TIMEFRAME_MS[timeframe]) return;
+      applyCandle({ ...last, close: event.bid, high: Math.max(last.high, event.bid), low: Math.min(last.low, event.bid) });
+    });
+  }, [subscribeStream, pair, timeframe, renderAll]);
 
   // Redraw annotations whenever the prediction, the open-position data, or the selected
   // pair/timeframe changes -- redrawAnnotations itself decides which of the two
