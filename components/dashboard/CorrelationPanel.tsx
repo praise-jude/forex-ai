@@ -71,7 +71,30 @@ export function CorrelationPanel() {
         70% size, {data.strongThreshold.toFixed(2)}–{data.extremeThreshold.toFixed(2)}: 60% size), and is only blocked outright
         at {data.extremeThreshold.toFixed(2)}+ — highlighted below.
       </p>
-      <div className="overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
+      {/* Phones: one stacked card per pair, so the four columns never squeeze or clip. */}
+      <ul className="flex flex-col divide-y divide-white/5 overflow-hidden rounded-xl border border-white/10 bg-zinc-900 sm:hidden">
+        {data.entries.map((entry) => {
+          const tier = tierLabel(Math.abs(entry.correlation), thresholds);
+          return (
+            <li key={`${entry.pairA}-${entry.pairB}`} className="flex flex-col gap-1 px-3 py-2 text-xs">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="min-w-0 break-words font-medium text-zinc-200">
+                  {entry.pairA} / {entry.pairB}
+                </span>
+                <span className={`shrink-0 tabular-nums ${tier ? "font-semibold " + tier.className : "text-zinc-300"}`}>
+                  {entry.correlation >= 0 ? "+" : ""}
+                  {entry.correlation.toFixed(2)}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                <span className={tier ? tier.className : "text-zinc-600"}>{tier ? tier.label : "normal size"}</span>
+                <span className="shrink-0 tabular-nums text-zinc-500">{entry.sampleSize}d</span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="hidden overflow-x-auto rounded-xl border border-white/10 bg-zinc-900 sm:block">
         <table className="w-full text-xs">
           <thead>
             <tr className="border-b border-white/10 text-left text-zinc-500">
