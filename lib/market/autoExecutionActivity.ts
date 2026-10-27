@@ -1,3 +1,4 @@
+import { persistAttempt } from "./autoExecutionAttemptLog";
 import type { AccountKey, ConfidenceTier, Pair, SignalSource } from "./types";
 
 /**
@@ -10,11 +11,11 @@ import type { AccountKey, ConfidenceTier, Pair, SignalSource } from "./types";
  * real execution attempt, surfaced on the Autopilot Maintenance panel (web + mobile) via
  * maintenanceCheck.ts's autoExecutionActivity field.
  *
- * Deliberately in-memory only (same "since last restart" posture as evaluationLog.ts's
- * getLastEvaluationAt and connectionWatcher.ts's own state) -- this is live-operations
- * visibility, not an audit ledger; positionStore/tradeJournal already persist the real
- * financial record. Resetting on restart is honest: "since boot" is exactly the window
- * this exists to answer for.
+ * The counters and ring buffer here are in-memory only (same "since last restart" posture
+ * as evaluationLog.ts's getLastEvaluationAt and connectionWatcher.ts's own state) -- that's
+ * live-operations visibility. Each attempt record is ALSO persisted (2026-10-27, see
+ * autoExecutionAttemptLog.ts), because "since boot" turned out to be too short a window
+ * to answer why a specific signal never traded once a deploy had replaced the container.
  */
 
 export interface AutoExecutionAttemptRecord {
@@ -95,6 +96,9 @@ export function recordAttempt(record: Omit<AutoExecutionAttemptRecord, "at">): v
   const key = normalizeResultKey(record.result);
   state.resultCounts[key] = (state.resultCounts[key] ?? 0) + 1;
   state.recentAttempts = [full, ...state.recentAttempts].slice(0, MAX_RECORDS);
+  // The in-memory trail above resets on restart; this durable copy is what answers "why
+  // didn't that signal trade?" after a deploy (see autoExecutionAttemptLog.ts).
+  persistAttempt(full);
 }
 
 export interface AutoExecutionActivitySnapshot {

@@ -288,3 +288,21 @@ export const fillPriceCheckLog = pgTable("fill_price_check_log", {
   presentPositionIds: jsonb("present_position_ids").$type<(string | number)[] | null>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
 });
+
+// Durable copy of autoExecutionActivity.ts's in-memory attempt trail -- built 2026-10-27
+// after a real gap: a USD/CAD buy signal (85%) fired at 07:15 UTC and never reached an
+// execution attempt, but WHICH gate stopped it was unanswerable, because that trail lives
+// only in memory and the next deploy replaced the container. One row per signal the
+// autopilot looked at and what happened to it ("filled", "blocked: analysis_mode",
+// "skipped_sizing", ...). See autoExecutionAttemptLog.ts for the write path.
+export const autoExecutionAttemptLog = pgTable("auto_execution_attempt_log", {
+  id: text("id").primaryKey(),
+  signalId: text("signal_id").notNull(),
+  pair: text("pair").notNull(),
+  tier: text("tier").notNull(),
+  source: text("source").notNull(),
+  direction: text("direction").notNull(),
+  account: text("account"),
+  result: text("result").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});
