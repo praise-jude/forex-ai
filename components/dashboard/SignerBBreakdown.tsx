@@ -61,10 +61,13 @@ export function SignerBBreakdown({ signal }: { signal: Signal }) {
         />
         <ConfirmationRow
           label="ADX"
-          value={Number.isNaN(signal.adx) ? "Unavailable" : `${signal.adx.toFixed(1)} — ${signal.adx >= 25 ? "Strong enough" : "Weak trend"}`}
-          tone={Number.isNaN(signal.adx) ? "neutral" : signal.adx >= 25 ? "positive" : "negative"}
+          // isFinite, not isNaN: a NaN adx/rsi (e.g. a manual signal) reaches the browser as
+          // null after JSON serialization, and Number.isNaN(null) is false -- null.toFixed
+          // then crashed the whole dashboard right after placing a manual trade.
+          value={!Number.isFinite(signal.adx) ? "Unavailable" : `${signal.adx.toFixed(1)} — ${signal.adx >= 25 ? "Strong enough" : "Weak trend"}`}
+          tone={!Number.isFinite(signal.adx) ? "neutral" : signal.adx >= 25 ? "positive" : "negative"}
         />
-        <ConfirmationRow label="RSI" value={Number.isNaN(signal.rsi) ? "Unavailable" : signal.rsi.toFixed(0)} tone="neutral" />
+        <ConfirmationRow label="RSI" value={!Number.isFinite(signal.rsi) ? "Unavailable" : signal.rsi.toFixed(0)} tone="neutral" />
         <ConfirmationRow
           label="Supertrend"
           value={signal.supertrendTrend === "unavailable" ? "Unavailable" : signal.supertrendTrend.toUpperCase()}
