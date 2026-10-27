@@ -57,9 +57,10 @@ describe("brokerSymbol / BROKER_SYMBOL_OVERRIDE", () => {
 });
 
 describe("EBC pair set (moved from Deriv 2026-09-25)", () => {
-  it("watches exactly the five pairs confirmed to exist on EBC, each with its real broker symbol", () => {
-    // BTC/USD removed from PAIRS 2026-10-27 (lost in both backtest windows); its symbol row stays.
-    expect([...PAIRS].sort()).toEqual(["GBP/USD", "USD/CAD", "USOIL", "XAG/USD", "XAU/USD"]);
+  it("watches exactly the six pairs confirmed to exist on EBC, each with its real broker symbol", () => {
+    // 2026-10-27: BTC/USD removed (lost in both backtest windows; its symbol row stays), EUR/USD added.
+    expect([...PAIRS].sort()).toEqual(["EUR/USD", "GBP/USD", "USD/CAD", "USOIL", "XAG/USD", "XAU/USD"]);
+    expect(brokerSymbol("EUR/USD")).toBe("EURUSD");
     expect(brokerSymbol("GBP/USD")).toBe("GBPUSD");
     expect(brokerSymbol("XAU/USD")).toBe("XAUUSD");
     expect(brokerSymbol("BTC/USD")).toBe("BTCUSD");

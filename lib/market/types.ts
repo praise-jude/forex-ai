@@ -107,7 +107,14 @@ export type Pair =
 // losses. The operator chose full removal over excluding it from LIVE auto-execution only, which also
 // drops one live market-data subscription (see the storm history above). Keeps its Pair type entry and
 // symbols.ts row so historical journal rows still format, same as ETH/USD and VOL75.
-export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "USOIL", "USD/CAD", "XAG/USD"];
+//
+// EUR/USD ADDED 2026-10-27 as BTC/USD's replacement (operator approved), picked from a two-window SMC
+// backtest of five candidates (15m, news replay on, no spread): 90 days = 39 trades, 72% win, +1.33R,
+// PF 5.70, max DD 3R; 180 days = 73 trades, 66% win, +1.06R, PF 4.09, max DD 4R -- the strongest and
+// largest-sample of EUR/USD, USD/CHF, NZD/USD, AUD/USD, USD/JPY (all five passed both windows). Shares
+// the "usd_quote" group with GBP/USD in pairCorrelation.ts, so the correlation cap applies between them.
+// Back to six symbols, the same count as before BTC/USD's removal.
+export const PAIRS: Pair[] = ["GBP/USD", "EUR/USD", "XAU/USD", "USOIL", "USD/CAD", "XAG/USD"];
 
 // Pairs excluded from LIVE auto-execution specifically (see autoExecutionListener.ts's
 // own gate using this, scoped to accountKey === "live" only) -- DEMO auto-execution on
