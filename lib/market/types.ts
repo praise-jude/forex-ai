@@ -100,7 +100,14 @@ export type Pair =
 // strongly trending stretch for silver -- expect live results well below this. Already grouped with gold
 // as "precious_metals" in pairCorrelation.ts, so the app will not open both at once. Six symbols total,
 // the same count that ran before the BCH/USD subscription storm.
-export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL", "USD/CAD", "XAG/USD"];
+//
+// BTC/USD REMOVED 2026-10-27 (operator request): the SMC engine lost on it in BOTH backtest windows
+// (15m, news replay on, no spread) -- 90 days 51 trades, avgR -0.02, PF 0.43; 180 days 113 trades,
+// avgR -0.05, PF 0.22 -- its ~96% "win rate" being almost all tiny break-even exits against full-size
+// losses. The operator chose full removal over excluding it from LIVE auto-execution only, which also
+// drops one live market-data subscription (see the storm history above). Keeps its Pair type entry and
+// symbols.ts row so historical journal rows still format, same as ETH/USD and VOL75.
+export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "USOIL", "USD/CAD", "XAG/USD"];
 
 // Pairs excluded from LIVE auto-execution specifically (see autoExecutionListener.ts's
 // own gate using this, scoped to accountKey === "live" only) -- DEMO auto-execution on
@@ -109,11 +116,9 @@ export const PAIRS: Pair[] = ["GBP/USD", "XAU/USD", "BTC/USD", "USOIL", "USD/CAD
 // freeze a pair here forever with no path off it. Manual trades (ManualTradeWidget),
 // on-demand analysis + place ("Check a pair"), and backtesting are all unaffected on
 // either account, since none of those go through autoExecutionListener.ts at all.
-// Currently inert -- BCH/USD (the only entry) was itself removed from PAIRS above
-// 2026-09-24 after a real subscription-downgrade storm, so no signal for it will ever
-// reach this gate at all right now. Left in place rather than deleted: if BCH/USD is
-// ever re-added to PAIRS, this same "no track record yet" reasoning still applies
-// immediately, with nothing to remember to re-add.
+// BCH/USD is currently inert -- it was removed from PAIRS above 2026-09-24 after a real
+// subscription-downgrade storm. Left in place: if it's ever re-added, the same "no track
+// record yet" reasoning still applies immediately.
 export const AUTO_EXECUTION_EXCLUDED_PAIRS: ReadonlySet<Pair> = new Set(["BCH/USD"]);
 
 export function isAutoExecutionEligible(pair: Pair): boolean {

@@ -47,7 +47,7 @@ function seedDaily(pair: Pair, closes: number[]): void {
   candleStore.seed(pair, "1d", candles);
 }
 
-const ALL_PAIRS: Pair[] = ["EUR/USD", "GBP/USD", "USD/CAD", "USD/JPY", "AUD/USD", "XAU/USD", "XAG/USD", "BTC/USD", "USOIL"];
+const ALL_PAIRS: Pair[] = ["EUR/USD", "GBP/USD", "USD/CAD", "USD/JPY", "AUD/USD", "XAU/USD", "XAG/USD", "USOIL", "USOIL"];
 
 function clearAllCandles(): void {
   for (const pair of ALL_PAIRS) candleStore.seed(pair, "1d", []);
@@ -133,38 +133,38 @@ describe("isCorrelated", () => {
   });
 
   it("never flags a pair the static model says is uncorrelated when real data is unavailable", () => {
-    expect(isCorrelated("BTC/USD", "long", "XAU/USD", "long")).toBe(false);
+    expect(isCorrelated("USOIL", "long", "XAU/USD", "long")).toBe(false);
   });
 
   it("catches a real correlation the static model has no concept of, same direction on positive correlation", () => {
     const returns = sampleReturns(20);
     seedDaily("XAU/USD", closesFromReturns(1, returns));
-    seedDaily("BTC/USD", closesFromReturns(1, returns)); // static model has no correlation partner for BTC/USD at all
+    seedDaily("USOIL", closesFromReturns(1, returns)); // static model never links oil with gold
     recomputeCorrelationMatrix();
 
-    expect(isCorrelated("XAU/USD", "long", "BTC/USD", "long")).toBe(true);
-    expect(isCorrelated("XAU/USD", "long", "BTC/USD", "short")).toBe(false); // opposite side is a hedge, not a stacked bet
+    expect(isCorrelated("XAU/USD", "long", "USOIL", "long")).toBe(true);
+    expect(isCorrelated("XAU/USD", "long", "USOIL", "short")).toBe(false); // opposite side is a hedge, not a stacked bet
   });
 
   it("catches a real negative correlation as correlated only on OPPOSITE directions", () => {
     const returns = sampleReturns(20);
     seedDaily("XAU/USD", closesFromReturns(1, returns));
-    seedDaily("BTC/USD", closesFromReturns(1, returns.map((r) => -r)));
+    seedDaily("USOIL", closesFromReturns(1, returns.map((r) => -r)));
     recomputeCorrelationMatrix();
 
-    expect(isCorrelated("XAU/USD", "long", "BTC/USD", "short")).toBe(true);
-    expect(isCorrelated("XAU/USD", "long", "BTC/USD", "long")).toBe(false);
+    expect(isCorrelated("XAU/USD", "long", "USOIL", "short")).toBe(true);
+    expect(isCorrelated("XAU/USD", "long", "USOIL", "long")).toBe(false);
   });
 
   it("does not flag two pairs whose real correlation is below the threshold", () => {
     const returns = sampleReturns(20);
     seedDaily("XAU/USD", closesFromReturns(1, returns));
-    seedDaily("BTC/USD", closesFromReturns(1, sampleReturns(20).reverse()));
+    seedDaily("USOIL", closesFromReturns(1, sampleReturns(20).reverse()));
     recomputeCorrelationMatrix();
 
-    const entry = getCorrelation("XAU/USD", "BTC/USD");
+    const entry = getCorrelation("XAU/USD", "USOIL");
     if (entry) expect(Math.abs(entry.correlation)).toBeLessThan(CORRELATION_THRESHOLD);
-    expect(isCorrelated("XAU/USD", "long", "BTC/USD", "long")).toBe(false);
+    expect(isCorrelated("XAU/USD", "long", "USOIL", "long")).toBe(false);
   });
 });
 
@@ -174,7 +174,7 @@ describe("correlationTier", () => {
     recomputeCorrelationMatrix();
   });
 
-  // XAU/USD and BTC/USD have no static-model correlation partner with each other at all
+  // XAU/USD and USOIL have no static-model correlation partner with each other at all
   // (see pairCorrelation.ts) -- a clean pair to exercise the real-correlation-only tiers
   // without the static grouping's own always-extreme floor interfering.
   const independent = (n: number) => Array.from({ length: n }, (_, i) => 0.01 * Math.sin(i * 2.9) + 0.003 * Math.cos(i * 0.4));
@@ -185,45 +185,45 @@ describe("correlationTier", () => {
   it("is 'none' below the base threshold, even on a compounding direction", () => {
     const returns = sampleReturns(60);
     seedDaily("XAU/USD", closesFromReturns(1, returns));
-    seedDaily("BTC/USD", closesFromReturns(1, blend(returns, independent(60), 0.3))); // ~0.38 real correlation
+    seedDaily("USOIL", closesFromReturns(1, blend(returns, independent(60), 0.3))); // ~0.38 real correlation
     recomputeCorrelationMatrix();
 
-    expect(correlationTier("XAU/USD", "long", "BTC/USD", "long")).toBe("none");
+    expect(correlationTier("XAU/USD", "long", "USOIL", "long")).toBe("none");
   });
 
   it("is 'moderate' in the 0.70-0.79 band", () => {
     const returns = sampleReturns(60);
     seedDaily("XAU/USD", closesFromReturns(1, returns));
-    seedDaily("BTC/USD", closesFromReturns(1, blend(returns, independent(60), 0.55))); // ~0.76 real correlation
+    seedDaily("USOIL", closesFromReturns(1, blend(returns, independent(60), 0.55))); // ~0.76 real correlation
     recomputeCorrelationMatrix();
 
-    const entry = getCorrelation("XAU/USD", "BTC/USD")!;
+    const entry = getCorrelation("XAU/USD", "USOIL")!;
     expect(entry.correlation).toBeGreaterThanOrEqual(0.7);
     expect(entry.correlation).toBeLessThan(0.8);
-    expect(correlationTier("XAU/USD", "long", "BTC/USD", "long")).toBe("moderate");
+    expect(correlationTier("XAU/USD", "long", "USOIL", "long")).toBe("moderate");
   });
 
   it("is 'strong' in the 0.80-0.89 band", () => {
     const returns = sampleReturns(60);
     seedDaily("XAU/USD", closesFromReturns(1, returns));
-    seedDaily("BTC/USD", closesFromReturns(1, blend(returns, independent(60), 0.65))); // ~0.85 real correlation (compounded through price levels)
+    seedDaily("USOIL", closesFromReturns(1, blend(returns, independent(60), 0.65))); // ~0.85 real correlation (compounded through price levels)
     recomputeCorrelationMatrix();
 
-    const entry = getCorrelation("XAU/USD", "BTC/USD")!;
+    const entry = getCorrelation("XAU/USD", "USOIL")!;
     expect(entry.correlation).toBeGreaterThanOrEqual(0.8);
     expect(entry.correlation).toBeLessThan(0.9);
-    expect(correlationTier("XAU/USD", "long", "BTC/USD", "long")).toBe("strong");
+    expect(correlationTier("XAU/USD", "long", "USOIL", "long")).toBe("strong");
   });
 
   it("is 'extreme' at 0.90+ real correlation, same as a static-model match", () => {
     const returns = sampleReturns(60);
     seedDaily("XAU/USD", closesFromReturns(1, returns));
-    seedDaily("BTC/USD", closesFromReturns(1, blend(returns, independent(60), 0.75))); // ~0.94 real correlation
+    seedDaily("USOIL", closesFromReturns(1, blend(returns, independent(60), 0.75))); // ~0.94 real correlation
     recomputeCorrelationMatrix();
 
-    const entry = getCorrelation("XAU/USD", "BTC/USD")!;
+    const entry = getCorrelation("XAU/USD", "USOIL")!;
     expect(entry.correlation).toBeGreaterThanOrEqual(0.9);
-    expect(correlationTier("XAU/USD", "long", "BTC/USD", "long")).toBe("extreme");
+    expect(correlationTier("XAU/USD", "long", "USOIL", "long")).toBe("extreme");
   });
 
   it("a static-model match is always 'extreme', even with zero real data", () => {
@@ -233,9 +233,9 @@ describe("correlationTier", () => {
   it("the opposite direction on a positive real correlation is a hedge, not a compounding bet -- 'none'", () => {
     const returns = sampleReturns(60);
     seedDaily("XAU/USD", closesFromReturns(1, returns));
-    seedDaily("BTC/USD", closesFromReturns(1, blend(returns, independent(60), 0.75))); // ~0.94 real correlation
+    seedDaily("USOIL", closesFromReturns(1, blend(returns, independent(60), 0.75))); // ~0.94 real correlation
     recomputeCorrelationMatrix();
 
-    expect(correlationTier("XAU/USD", "long", "BTC/USD", "short")).toBe("none");
+    expect(correlationTier("XAU/USD", "long", "USOIL", "short")).toBe("none");
   });
 });
