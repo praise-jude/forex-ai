@@ -14,6 +14,9 @@ import type { JournalEntry } from "@/lib/market/tradeJournal";
 interface ManualSignalResponse {
   signal?: Signal;
   error?: string;
+  /** Plain-language reason, when the route sends one alongside a machine `error` code
+   * (e.g. trend_disagreement) -- shown in preference to the code. */
+  message?: string;
 }
 
 interface SuggestResponse {
@@ -234,7 +237,7 @@ export function ManualTradeWidget() {
       });
       const body = (await buildRes.json()) as ManualSignalResponse;
       if (!buildRes.ok || !body.signal) {
-        setError(body.error ?? "Couldn't place that trade.");
+        setError(body.message ?? body.error ?? "Couldn't place that trade.");
         return;
       }
 
