@@ -199,7 +199,7 @@ const SignalCard = memo(function SignalCard({
           </div>
         </div>
       </div>
-      <dl className="mt-2 grid grid-cols-4 gap-2 text-xs tabular-nums">
+      <dl className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 text-xs tabular-nums">
         <div>
           <dt className="text-zinc-500">Entry</dt>
           <dd className="text-zinc-200">{formatPrice(signal.pair, signal.entry)}</dd>

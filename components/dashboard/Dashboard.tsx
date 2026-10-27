@@ -278,7 +278,7 @@ export function Dashboard() {
   }, []);
 
   return (
-    <div className="flex flex-col gap-4 p-5">
+    <div className="flex min-w-0 flex-col gap-4 p-3 sm:p-5">
       <RiskGuardianBanner />
       <EngineConflictBanner predictions={flatPredictions} />
       <MarketClosedBanner />
@@ -290,12 +290,12 @@ export function Dashboard() {
       <OnDemandSignalWidget streamEvent={latestEvent} />
       <ManualTradeWidget />
 
-      <div className="grid gap-4 lg:grid-cols-[220px_1fr_260px]">
+      <div className="grid grid-cols-1 gap-4 *:min-w-0 lg:grid-cols-[220px_minmax(0,1fr)_260px]">
         <Watchlist entries={watchlist} selectedPair={selectedPair} onSelect={selectPair} />
 
         <section className="rounded-xl border border-white/10 bg-zinc-900 p-3.5">
-          <div className="mb-2 flex items-center justify-between">
-            <div className="flex items-center gap-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-base font-semibold text-zinc-100">{selectedPair}</h2>
               <TrendDirectionBadge pair={selectedPair} trends={selectedPrediction?.trends} />
             </div>

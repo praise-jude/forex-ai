@@ -23,6 +23,10 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+  /* Phone safety net: long unbroken text wraps instead of widening its box, and the page
+     itself never scrolls sideways (wide tables scroll inside their own overflow-x-auto box). */
+  overflow-wrap: break-word;
+  overflow-x: clip;
 }
 
 @keyframes toast-in {

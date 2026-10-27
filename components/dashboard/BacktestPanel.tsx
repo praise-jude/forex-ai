@@ -309,7 +309,7 @@ function ResultsView({ job }: { job: BacktestJob }) {
         <StatTile label="Win / loss streaks" value={`${streaks.maxConsecutiveWins} / ${streaks.maxConsecutiveLosses}`} />
       </div>
 
-      <div className="rounded-xl border border-white/10 bg-zinc-900 p-3.5">
+      <div className="overflow-x-auto rounded-xl border border-white/10 bg-zinc-900 p-3.5">
         <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-400">Results by signal score</h3>
         <table className="w-full text-left text-xs">
           <thead className="text-zinc-500">
@@ -329,7 +329,7 @@ function ResultsView({ job }: { job: BacktestJob }) {
       </div>
 
       {perPair.length > 1 && (
-        <div className="rounded-xl border border-white/10 bg-zinc-900 p-3.5">
+        <div className="overflow-x-auto rounded-xl border border-white/10 bg-zinc-900 p-3.5">
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-400">Results by pair</h3>
           <table className="w-full text-left text-xs">
             <thead className="text-zinc-500">

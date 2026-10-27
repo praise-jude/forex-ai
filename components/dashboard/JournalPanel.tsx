@@ -188,7 +188,7 @@ function BreakdownTable({ title, breakdown, labelFor }: { title: string; breakdo
   return (
     <div>
       <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-zinc-400">{title}</h2>
-      <div className="overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
+      <div className="overflow-x-auto rounded-xl border border-white/10 bg-zinc-900">
         <table className="w-full text-xs">
           <thead>
             <tr className="border-b border-white/10 text-left text-zinc-500">
@@ -239,7 +239,7 @@ function EdgePanel({ title, edge, labelFor }: { title: string; edge: Record<stri
   return (
     <div>
       <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-zinc-400">{title}</h2>
-      <div className="overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
+      <div className="overflow-x-auto rounded-xl border border-white/10 bg-zinc-900">
         <table className="w-full text-xs">
           <thead>
             <tr className="border-b border-white/10 text-left text-zinc-500">
@@ -474,7 +474,7 @@ function ConfluenceBreakdownTable({ breakdown }: { breakdown: ConfluenceBreakdow
         an outcome. Buckets under {CONFLUENCE_MIN_SAMPLES} trades are shown but flagged, not hidden, since a handful of
         trades can look like edge by chance.
       </p>
-      <div className="overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
+      <div className="overflow-x-auto rounded-xl border border-white/10 bg-zinc-900">
         <table className="w-full text-xs">
           <thead>
             <tr className="border-b border-white/10 text-left text-zinc-500">
@@ -551,7 +551,7 @@ function SlippageBreakdownTable({ breakdown }: { breakdown: Record<string, Slipp
   return (
     <div>
       <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-zinc-400">Slippage by pair</h2>
-      <div className="overflow-hidden rounded-xl border border-white/10 bg-zinc-900">
+      <div className="overflow-x-auto rounded-xl border border-white/10 bg-zinc-900">
         <table className="w-full text-xs">
           <thead>
             <tr className="border-b border-white/10 text-left text-zinc-500">

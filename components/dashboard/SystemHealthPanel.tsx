@@ -72,28 +72,30 @@ function AccountHealthBlock({ health }: { health: AccountHealth }) {
         value={`${freshPairs}/${health.pairs.length} pairs ticking`}
       />
 
-      <table className="mt-2 w-full text-left text-[11px]">
-        <thead className="text-zinc-500">
-          <tr>
-            <th className="pb-1 font-medium">Pair</th>
-            <th className="pb-1 font-medium">Symbol</th>
-            <th className="pb-1 font-medium">Market</th>
-            <th className="pb-1 font-medium">Price</th>
-            <th className="pb-1 font-medium">SL/TP</th>
-          </tr>
-        </thead>
-        <tbody className="text-zinc-300">
-          {health.pairs.map((p) => (
-            <tr key={p.pair} className="border-t border-white/5">
-              <td className="py-1 font-medium text-zinc-100">{p.pair}</td>
-              <td className="py-1">{p.specAvailable ? "✓" : "✗"}</td>
-              <td className={`py-1 ${p.stale ? "text-amber-400" : "text-emerald-400"}`}>{p.stale ? "closed?" : "open"}</td>
-              <td className="py-1">{p.priceAvailable ? "✓" : "✗"}</td>
-              <td className="py-1">{p.stopsLevel !== null ? "✓" : "✗"}</td>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full text-left text-[11px]">
+          <thead className="text-zinc-500">
+            <tr>
+              <th className="pb-1 font-medium">Pair</th>
+              <th className="pb-1 font-medium">Symbol</th>
+              <th className="pb-1 font-medium">Market</th>
+              <th className="pb-1 font-medium">Price</th>
+              <th className="pb-1 font-medium">SL/TP</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="text-zinc-300">
+            {health.pairs.map((p) => (
+              <tr key={p.pair} className="border-t border-white/5">
+                <td className="py-1 font-medium text-zinc-100">{p.pair}</td>
+                <td className="py-1">{p.specAvailable ? "✓" : "✗"}</td>
+                <td className={`py-1 ${p.stale ? "text-amber-400" : "text-emerald-400"}`}>{p.stale ? "closed?" : "open"}</td>
+                <td className="py-1">{p.priceAvailable ? "✓" : "✗"}</td>
+                <td className="py-1">{p.stopsLevel !== null ? "✓" : "✗"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
