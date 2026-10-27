@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { AutoReloadOnDeploy } from "@/components/AutoReloadOnDeploy";
 import { PwaRegister } from "@/components/PwaRegister";
 import "./globals.css";
 
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         {children}
         <PwaRegister />
+        <AutoReloadOnDeploy />
       </body>
     </html>
   );
