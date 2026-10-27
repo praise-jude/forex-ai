@@ -4,7 +4,7 @@ import { positionStore } from "./positionStore";
 import { priceStore } from "./priceStore";
 import { riskState } from "./riskState";
 import { checkCorrelatedExposure, checkPriceDrift, checkRiskLimits, checkSpread, isKillSwitchActive, type RiskBlockCode } from "./riskManager";
-import { checkExecutionPolicy, getExecutionPolicy, type ExecutionPolicyBlockCode } from "./executionPolicy";
+import { checkExecutionPolicy, getExecutionPolicy, isWatchTierExecutable, type ExecutionPolicyBlockCode } from "./executionPolicy";
 import { loadExecutionConfig } from "./executionConfig";
 import { computeLotSize, confidenceAdjustedRiskPct, confluenceAdjustedMultiplier, roundToTick } from "./positionSizing";
 import { tradeJournal, getConfidenceCalibration, getConfluenceBreakdown, defaultCalibrationMinSamples } from "./tradeJournal";
@@ -55,9 +55,11 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
 
   // Watch-tier signals are shown on the dashboard for information only — they never
   // cleared the buy/strong_buy confidence bar, so there's deliberately no button for
-  // them client-side. This is the server-side backstop in case that's ever bypassed.
-  if (signal.tier === "watch") {
-    return { status: "blocked", code: "watch_tier", reason: "watch-tier signals are informational only and cannot be executed" };
+  // them client-side. This is the server-side backstop in case that's ever bypassed --
+  // except the top of the watch band the operator opted into via EXEC_MIN_CONFIDENCE
+  // (see executionPolicy.ts's watchMinConfidence for the backtest behind it).
+  if (signal.tier === "watch" && !isWatchTierExecutable(signal, getExecutionPolicy())) {
+    return { status: "blocked", code: "watch_tier", reason: `watch-tier signal (${signal.confidence}%) is below the ${getExecutionPolicy().watchMinConfidence}% execution floor` };
   }
 
   const config = loadExecutionConfig(accountKey);

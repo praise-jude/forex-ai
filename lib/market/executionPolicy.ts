@@ -18,6 +18,14 @@ export interface ExecutionPolicyState {
    * signals at that tier are held entirely until performance recovers, the same "policy
    * floor on top of an already-computed signal" shape minTier/minRiskReward already are. */
   calibratedGateEnabled: boolean;
+  /** Lowest confidence a watch-tier (70-79) signal may have and still be executed. 80 (the
+   * default) means no watch-tier signal ever executes -- exactly the behavior before this
+   * existed. Added 2026-10-27 (operator request, set to 75 via EXEC_MIN_CONFIDENCE): the
+   * two-window SMC backtest showed the 75-79 band performing in line with 80+ (90d: 56
+   * trades, 59% win, +0.65R, PF 2.59 vs 80+ +0.66R, PF 2.69; 180d: 126 trades, 62% win,
+   * PF 6.76 vs 2.98), while 70-74 was thin and weak (6-9 trades; 180d 44% win, PF 1.46).
+   * Only applies while minTier is "buy" -- a "strong_buy" floor still excludes watch. */
+  watchMinConfidence: number;
 }
 
 // Unlike engineMode.ts (which always boots to "analysis" -- reverting to the safe
@@ -37,6 +45,12 @@ function envRRDefault(): number {
   return Number.isFinite(raw) && raw >= 0 ? raw : 0;
 }
 
+/** Clamped to [70, 80]: below 70 isn't a signal at all, and 80+ is already buy tier. */
+function envWatchMinConfidenceDefault(): number {
+  const raw = Number(process.env.EXEC_MIN_CONFIDENCE);
+  return Number.isFinite(raw) && raw > 0 ? Math.min(80, Math.max(70, raw)) : 80;
+}
+
 function envCalibratedGateDefault(): boolean {
   return process.env.EXEC_CALIBRATED_GATE_ENABLED === "true";
 }
@@ -45,7 +59,15 @@ const globalKey = Symbol.for("forex-ai.executionPolicy");
 type GlobalWithState = typeof globalThis & { [globalKey]?: ExecutionPolicyState };
 const g = globalThis as GlobalWithState;
 const state: ExecutionPolicyState = g[globalKey] ??
-  (g[globalKey] = { minTier: envTierDefault(), minRiskReward: envRRDefault(), calibratedGateEnabled: envCalibratedGateDefault() });
+  (g[globalKey] = {
+    minTier: envTierDefault(),
+    minRiskReward: envRRDefault(),
+    calibratedGateEnabled: envCalibratedGateDefault(),
+    watchMinConfidence: envWatchMinConfidenceDefault(),
+  });
+// A process that started before watchMinConfidence existed (dev hot reload) keeps its old
+// global object -- fill the field in rather than leaving it undefined.
+if (state.watchMinConfidence === undefined) state.watchMinConfidence = envWatchMinConfidenceDefault();
 
 export function getExecutionPolicy(): ExecutionPolicyState {
   return state;
@@ -66,6 +88,13 @@ export function resetExecutionPolicyForTests(): void {
   state.minTier = envTierDefault();
   state.minRiskReward = envRRDefault();
   state.calibratedGateEnabled = envCalibratedGateDefault();
+  state.watchMinConfidence = envWatchMinConfidenceDefault();
+}
+
+/** True for a watch-tier signal the operator's EXEC_MIN_CONFIDENCE floor lets through --
+ * see ExecutionPolicyState.watchMinConfidence. */
+export function isWatchTierExecutable(signal: Pick<Signal, "tier" | "confidence">, policy: ExecutionPolicyState): boolean {
+  return signal.tier === "watch" && policy.minTier === "buy" && signal.confidence >= policy.watchMinConfidence;
 }
 
 const TIER_RANK: Record<ConfidenceTier, number> = { watch: 0, buy: 1, strong_buy: 2 };
@@ -97,13 +126,13 @@ export type ExecutionPolicyCheckResult = { allowed: true } | { allowed: false; c
  * positionSizing.ts already uses.
  */
 export function checkExecutionPolicy(
-  signal: Pick<Signal, "tier" | "riskReward" | "source">,
+  signal: Pick<Signal, "tier" | "riskReward" | "source" | "confidence">,
   policy: ExecutionPolicyState,
   calibration?: ConfidenceCalibrationBucket[]
 ): ExecutionPolicyCheckResult {
   if (signal.source === "tradingview" || signal.source === "manual") return { allowed: true };
 
-  if (TIER_RANK[signal.tier] < TIER_RANK[policy.minTier]) {
+  if (TIER_RANK[signal.tier] < TIER_RANK[policy.minTier] && !isWatchTierExecutable(signal, policy)) {
     return {
       allowed: false,
       code: "below_min_tier",

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   checkExecutionPolicy,
   getExecutionPolicy,
+  isWatchTierExecutable,
   resetExecutionPolicyForTests,
   setExecutionPolicy,
   type ExecutionPolicyState,
@@ -10,7 +11,7 @@ import { buildSignal } from "./fixtures";
 import type { ConfidenceCalibrationBucket } from "../tradeJournal";
 
 function policy(overrides: Partial<ExecutionPolicyState> = {}): ExecutionPolicyState {
-  return { minTier: "buy", minRiskReward: 0, calibratedGateEnabled: false, ...overrides };
+  return { minTier: "buy", minRiskReward: 0, calibratedGateEnabled: false, watchMinConfidence: 80, ...overrides };
 }
 
 function bucket(overrides: Partial<ConfidenceCalibrationBucket> = {}): ConfidenceCalibrationBucket {
@@ -22,8 +23,25 @@ describe("executionPolicy", () => {
     resetExecutionPolicyForTests();
   });
 
-  it("defaults to today's exact existing behavior: minTier buy, minRiskReward 0, calibrated gate off", () => {
-    expect(getExecutionPolicy()).toEqual({ minTier: "buy", minRiskReward: 0, calibratedGateEnabled: false });
+  it("defaults to today's exact existing behavior: minTier buy, minRiskReward 0, calibrated gate off, no watch tier", () => {
+    expect(getExecutionPolicy()).toEqual({ minTier: "buy", minRiskReward: 0, calibratedGateEnabled: false, watchMinConfidence: 80 });
+  });
+
+  describe("watchMinConfidence (EXEC_MIN_CONFIDENCE)", () => {
+    it("blocks every watch-tier signal at the default floor of 80", () => {
+      const result = checkExecutionPolicy(buildSignal({ tier: "watch", confidence: 79 }), policy());
+      expect(result).toMatchObject({ allowed: false, code: "below_min_tier" });
+    });
+
+    it("lets watch-tier signals at or above a lowered floor through, and keeps those below it blocked", () => {
+      expect(isWatchTierExecutable(buildSignal({ tier: "watch", confidence: 75 }), policy({ watchMinConfidence: 75 }))).toBe(true);
+      expect(checkExecutionPolicy(buildSignal({ tier: "watch", confidence: 75 }), policy({ watchMinConfidence: 75 }))).toEqual({ allowed: true });
+      expect(checkExecutionPolicy(buildSignal({ tier: "watch", confidence: 74 }), policy({ watchMinConfidence: 75 }))).toMatchObject({ allowed: false });
+    });
+
+    it("a strong_buy floor still excludes watch tier whatever the confidence floor", () => {
+      expect(checkExecutionPolicy(buildSignal({ tier: "watch", confidence: 79 }), policy({ minTier: "strong_buy", watchMinConfidence: 70 }))).toMatchObject({ allowed: false });
+    });
   });
 
   it("setExecutionPolicy updates minTier, minRiskReward, and calibratedGateEnabled independently", () => {

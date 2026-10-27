@@ -446,7 +446,7 @@ async function runAnalysisJob(job: AnalysisJob): Promise<void> {
       // Run without a calibration bucket -- this is an early, read-only preview before
       // "Place Trade" is ever tapped; the real execute call re-checks execution policy
       // (with full calibration) from scratch regardless, same as every other field here.
-      const policyCheck = checkExecutionPolicy({ tier: signal.tier, riskReward: signal.riskReward, source: signal.source }, getExecutionPolicy());
+      const policyCheck = checkExecutionPolicy({ tier: signal.tier, riskReward: signal.riskReward, source: signal.source, confidence: signal.confidence }, getExecutionPolicy());
 
       riskValidation = {
         spread: { allowed: spreadCheck.allowed, reason: spreadCheck.allowed ? undefined : spreadCheck.reason },
