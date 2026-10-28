@@ -87,9 +87,7 @@ export interface ExecutionConfig {
    * scoring 65-67 were taking full -1R losses while their winners closed for ~+0.1R.
    * Only applies to source === "smc" (the score is SMC-shaped -- range/trend engines
    * never get one, see scoreSetupQuality's doc comment). 0 disables the gate. Can only
-   * make execution MORE conservative, same posture as m5ConfirmationEnabled. Lowered
-   * 75 -> 70 the same day (operator request): 75 let almost nothing fire. 70 matches the
-   * app's existing "B setup" cutoff (setupQualityScore.ts RISK_LEVEL_SCORE_CUTOFF). */
+   * make execution MORE conservative, same posture as m5ConfirmationEnabled. */
   minSetupQuality: number;
   /** Master on/off switch for rangeEngine.ts's mean-reversion signals ever reaching
    * autoExecutionListener.ts/positionInvalidation.ts. Defaults OFF, same "off until
@@ -196,7 +194,7 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     riskMultiplierBuy: envPositiveMultiplier(`${prefix}RISK_MULTIPLIER_BUY`, 1.0),
     riskMultiplierStrongBuy: envPositiveMultiplier(`${prefix}RISK_MULTIPLIER_STRONG_BUY`, 1.5),
     confluenceSizingEnabled: envBoolean(`${prefix}CONFLUENCE_SIZING_ENABLED`, false),
-    minSetupQuality: envNumber(`${prefix}MIN_SETUP_QUALITY`, 70),
+    minSetupQuality: envNumber(`${prefix}MIN_SETUP_QUALITY`, 75),
     // A real dashboard toggle (see engineToggles.ts) can override the env var default at
     // runtime -- checked first, since an explicit operator choice always wins over a
     // deploy-time default. Falls back to the env var exactly as before this feature

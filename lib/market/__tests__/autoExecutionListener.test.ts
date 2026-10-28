@@ -125,13 +125,13 @@ describe("setupQualityGate", () => {
   });
   const weak = buildSignal({ direction: "long", directionScore: 50, entryScore: 50, confluences: ["liquidity_sweep", "bos"], newsStatus: "clear", session: "london" });
 
-  it("lets a high-quality setup through at the default floor of 70", () => {
-    expect(setupQualityGate(strong, "strong_uptrend", 70).blocked).toBe(false);
+  it("lets a high-quality setup through at the default floor of 75", () => {
+    expect(setupQualityGate(strong, "strong_uptrend", 75).blocked).toBe(false);
   });
 
   it("blocks a setup scoring under the floor", () => {
-    const result = setupQualityGate(weak, "strong_uptrend", 70);
-    expect(result.quality).toBeLessThan(70);
+    const result = setupQualityGate(weak, "strong_uptrend", 75);
+    expect(result.quality).toBeLessThan(75);
     expect(result.blocked).toBe(true);
   });
 
