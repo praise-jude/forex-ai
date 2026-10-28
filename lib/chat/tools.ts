@@ -12,6 +12,11 @@ import { getPerformanceBreakdown, getPerformanceStats, tradeJournal, type Perfor
 import { buildConfirmPhrase, buildResultAnnouncement, normalize } from "../voice/grammar";
 import type { ExecuteResponse } from "../market/executionClient";
 import { PAIRS, type MarketRegime, type Pair, type Session, type Timeframe } from "../market/types";
+import { candleStore } from "../market/candleStore";
+import { priceStore } from "../market/priceStore";
+import { formatPrice } from "../market/format";
+import { currentManualConfidence } from "../market/manualConfidenceCheck";
+import { explainTrade, type ExplainTrade } from "../market/tradeExplainer";
 
 function dayKeyFor(nowMs: number): string {
   return new Date(nowMs).toISOString().slice(0, 10);
@@ -383,7 +388,74 @@ export function buildTools(ctx: ToolContext): ToolDef[] {
     },
   };
 
+  const explain_trade: ToolDef = {
+    name: "explain_trade",
+    description:
+      "Beginner-friendly breakdown of ONE pair's trade or setup, from the same real data the dashboard's Explain Trade panel uses: A (entry), B (take profit), SL, risk:reward, the engine's confidence (and whether it's below the 70% low-confidence line), trend direction (D1/H4/H1 + the chart), support/resistance levels, bullish/bearish candle count, market structure, who's in control, the engine's own setup reasons, a next-candle lean, a numbered candle-by-candle read of the last 5 finished candles, and yesterday's daily candle. Which trade it explains, in priority order: an open position on the pair; else the user's own manual plan when direction + stopLoss + takeProfit are given (entry = current price, since manual trades are market orders; confidence = the engine's live agreement with that direction, null = no engine setup agrees); else the SMC engine's current signal; else trade is null (no trade -- noTradeReason says why). Call this whenever the user asks to explain a trade/setup/chart, asks 'should I buy/sell X', or describes a manual trade before placing it.",
+    parameters: {
+      type: "object",
+      properties: {
+        pair: { type: "string", description: "e.g. 'EUR/USD', 'USOIL', 'XAU/USD'." },
+        timeframe: { type: "string", description: "Chart timeframe to read candles from: 15m, 30m, 1h, 4h or 1d. Default 15m." },
+        direction: { type: "string", description: "Only for the user's own manual plan: 'long' (buy) or 'short' (sell)." },
+        stopLoss: { type: "number", description: "Only for the user's own manual plan." },
+        takeProfit: { type: "number", description: "Only for the user's own manual plan." },
+      },
+      required: ["pair"],
+    },
+    run: async (input) => {
+      if (typeof input.pair !== "string" || !PAIRS.includes(input.pair as Pair)) {
+        return JSON.stringify({ error: `pair must be one of ${PAIRS.join(", ")}` });
+      }
+      const pair = input.pair as Pair;
+      const timeframe: Timeframe =
+        typeof input.timeframe === "string" && ["15m", "30m", "1h", "4h", "1d"].includes(input.timeframe) ? (input.timeframe as Timeframe) : "15m";
+      const candles = candleStore.get(pair, timeframe);
+      if (candles.length < 3) return JSON.stringify({ error: `No ${timeframe} candles loaded for ${pair} yet.` });
+
+      const prediction = predictionStore.get(pair, timeframe, "smc");
+      const position = getOpenPositions(manualExecutionAccount(getEngineMode())).find((p) => p.pair === pair && p.takeProfit !== undefined);
+      const planDirection = input.direction === "long" || input.direction === "short" ? input.direction : null;
+      const price = priceStore.get(pair);
+
+      let trade: ExplainTrade | null = null;
+      if (position && position.takeProfit !== undefined) {
+        trade = { kind: "position", direction: position.direction, entry: position.openPrice, stopLoss: position.stopLoss ?? null, takeProfit: position.takeProfit, confidence: null, confluences: [] };
+      } else if (planDirection && typeof input.stopLoss === "number" && typeof input.takeProfit === "number" && price) {
+        trade = {
+          kind: "plan",
+          direction: planDirection,
+          // A buy fills at the ask, a sell at the bid.
+          entry: planDirection === "long" ? price.ask : price.bid,
+          stopLoss: input.stopLoss,
+          takeProfit: input.takeProfit,
+          confidence: currentManualConfidence(pair, planDirection),
+          confluences: [],
+        };
+      } else if (prediction?.evaluation.status === "signal") {
+        const sig = prediction.evaluation.signal;
+        trade = { kind: "signal", direction: sig.direction, entry: sig.entry, stopLoss: sig.stopLoss, takeProfit: sig.takeProfit, confidence: sig.confidence, confluences: sig.confluences };
+      }
+      const noTradeReason = prediction?.evaluation.status === "no_trade" ? describeNoTradeReason(prediction.evaluation.reason, prediction.regime) : null;
+
+      return JSON.stringify({
+        pair,
+        timeframe,
+        ...explainTrade({
+          candles,
+          trade,
+          trends: prediction?.trends ?? null,
+          noTradeReason,
+          dailyCandles: candleStore.get(pair, "1d"),
+          format: (p) => formatPrice(pair, p),
+        }),
+        noTradeReason,
+      });
+    },
+  };
+
   return [
+    explain_trade,
     get_predictions,
     get_signals,
     get_positions,

@@ -15,6 +15,7 @@ import {
   type ISeriesApi,
   type ISeriesMarkersPluginApi,
   type MouseEventParams,
+  type SeriesMarker,
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
@@ -25,6 +26,8 @@ import { usePolledResource } from "@/lib/hooks/usePolledResource";
 import { describeMeasurement, measureCandleRange } from "@/lib/market/chartMeasurement";
 import type { DurationStats } from "@/lib/market/tradeJournal";
 import { formatDurationRange } from "@/lib/market/format";
+import { analysedCandles } from "@/lib/market/tradeExplainer";
+import type { ManualPlan } from "./manualPlan";
 
 interface MeasureSelection {
   pair: Pair;
@@ -46,7 +49,17 @@ interface PriceChartProps {
    * annotations and the AI forecast curve -- null while still loading, or when the
    * selected pair/timeframe don't match this update. */
   prediction: PredictionUpdate | null;
+  /** Explain Trade mode (see ExplainTradePanel): labels entry/target as A/B, puts A/B
+   * markers on the path, and numbers the candles the explanation reads (1 = oldest) so
+   * the panel's candle-by-candle lessons point at real bars. Off by default. */
+  explain?: boolean;
+  /** The Manual trade widget's in-progress plan -- drawn as a solid A -> B path with SL
+   * when it's for this pair, so the trade can be judged on the chart before placing.
+   * An open position on the pair still wins (it's real). */
+  plan?: ManualPlan | null;
 }
+
+const ANALYSED_MARKER_COLOR = "#fbbf24";
 
 const UP_COLOR = "#34d399";
 const DOWN_COLOR = "#f87171";
@@ -201,7 +214,7 @@ function upsertCandle(candles: Candle[], candle: Candle): Candle[] {
   return candles;
 }
 
-export function PriceChart({ pair, timeframe, subscribeStream, prediction }: PriceChartProps) {
+export function PriceChart({ pair, timeframe, subscribeStream, prediction, explain = false, plan = null }: PriceChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   // Loosely typed on purpose: this ref holds whichever ONE of Candlestick/Bar/Line/Area
@@ -218,6 +231,7 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction }: Pri
   // real broker data, not a signal-specific concept.
   const positionPathSeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
   const positionLabelRef = useRef<HTMLDivElement>(null);
+  const planLabelRef = useRef<HTMLDivElement>(null);
   // The operator's own retrospective "what happened from here to here" range check --
   // see MEASURE_COLOR's own doc comment for why this gets a distinct color/series from
   // both the forecast curve and the live position path.
@@ -228,6 +242,10 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction }: Pri
   // main series every time it's (re)created, updated in place via .setMarkers() from
   // redrawAnnotations.
   const seriesMarkersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  // Marker primitives on the forecast/position-path line series -- where point B lives,
+  // since B is projected past the last real candle and so has no bar on the main series.
+  const forecastMarkersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const positionPathMarkersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const candlesRef = useRef<Candle[]>([]);
   const priceLinesRef = useRef<IPriceLine[]>([]);
   // True while redrawAnnotations is touching the forecast/position-path series -- see
@@ -307,6 +325,8 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction }: Pri
   const openPositionKey = openPosition
     ? `${openPosition.id}:${openPosition.direction}:${openPosition.openPrice}:${openPosition.takeProfit}:${openPosition.stopLoss}:${openPosition.openedAt}`
     : null;
+  // Same value-based-key reasoning as openPositionKey, for the manual plan prop.
+  const planKey = plan ? `${plan.pair}:${plan.direction}:${plan.entry}:${plan.stopLoss}:${plan.takeProfit}` : null;
 
   const { data: durationStats } = usePolledResource<DurationStats>(
     `duration:${pair}:${timeframe}`,
@@ -359,9 +379,11 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction }: Pri
     priceLinesRef.current = [];
     forecastSeries.setData([]);
     positionPathSeries.setData([]);
-    seriesMarkersRef.current?.setMarkers([]);
+    forecastMarkersRef.current?.setMarkers([]);
+    positionPathMarkersRef.current?.setMarkers([]);
     if (forecastLabelRef.current) forecastLabelRef.current.style.display = "none";
     if (positionLabelRef.current) positionLabelRef.current.style.display = "none";
+    if (planLabelRef.current) planLabelRef.current.style.display = "none";
     if (durationLabelRef.current) durationLabelRef.current.style.display = "none";
 
     const addLine = (price: number, color: string, title: string) => {
@@ -369,11 +391,28 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction }: Pri
         series.createPriceLine({ price, color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title })
       );
     };
+    const entryTitle = explain ? "A · Entry" : "Entry";
+    const targetTitle = explain ? "B · TP" : "TP";
+
+    // Numbered dots over the candles ExplainTradePanel's lessons describe -- set even
+    // when there's no trade, since the candle-by-candle read still applies then.
+    const numberedMarkers: SeriesMarker<Time>[] = explain
+      ? analysedCandles(candlesRef.current).map((c, i) => ({
+          time: toTime(c.time),
+          position: "aboveBar" as const,
+          color: ANALYSED_MARKER_COLOR,
+          shape: "circle" as const,
+          text: String(i + 1),
+        }))
+      : [];
+    const setMainMarkers = (extra: SeriesMarker<Time>[]) =>
+      seriesMarkersRef.current?.setMarkers([...numberedMarkers, ...extra].sort((a, b) => (a.time as number) - (b.time as number)));
+    setMainMarkers([]);
 
     if (openPosition && openPosition.openedAt !== undefined && openPosition.takeProfit !== undefined) {
-      addLine(openPosition.openPrice, "#a1a1aa", "Entry");
+      addLine(openPosition.openPrice, "#a1a1aa", entryTitle);
       if (openPosition.stopLoss !== undefined) addLine(openPosition.stopLoss, DOWN_COLOR, "SL");
-      addLine(openPosition.takeProfit, UP_COLOR, "TP");
+      addLine(openPosition.takeProfit, UP_COLOR, targetTitle);
 
       const lastCandle = candlesRef.current[candlesRef.current.length - 1];
       const barMs = TIMEFRAME_MS[timeframe];
@@ -393,11 +432,55 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction }: Pri
         { time: toTime(pointATime), value: openPosition.openPrice },
         { time: toTime(Math.max(pointBTime, pointATime + barMs)), value: openPosition.takeProfit },
       ]);
+      if (explain) {
+        const isLong = openPosition.direction === "long";
+        // Markers must sit on an existing bar: A goes on the candle the fill landed in.
+        const aBar = [...candlesRef.current].reverse().find((c) => c.time <= pointATime);
+        if (aBar) {
+          setMainMarkers([{ time: toTime(aBar.time), position: isLong ? "belowBar" : "aboveBar", color: "#a1a1aa", shape: "circle", text: "A" }]);
+        }
+        positionPathMarkersRef.current?.setMarkers([
+          {
+            time: toTime(Math.max(pointBTime, pointATime + barMs)),
+            position: isLong ? "aboveBar" : "belowBar",
+            color: isLong ? UP_COLOR : DOWN_COLOR,
+            shape: isLong ? "arrowUp" : "arrowDown",
+            text: "B",
+          },
+        ]);
+      }
       if (positionLabelRef.current) positionLabelRef.current.style.display = "block";
       if (durationLabelRef.current) {
         durationLabelRef.current.textContent = describeDurationStats(durationStats);
         durationLabelRef.current.style.display = "block";
       }
+      if (rangeBeforeAnnotations) chartRef.current?.timeScale().setVisibleRange(rangeBeforeAnnotations);
+      suppressRangePersistRef.current = false;
+      return;
+    }
+
+    const activePlan = plan && plan.pair === pair ? plan : null;
+    const planCandle = candlesRef.current[candlesRef.current.length - 1];
+    if (activePlan && planCandle) {
+      const isLong = activePlan.direction === "long";
+      const pathColor = isLong ? UP_COLOR : DOWN_COLOR;
+      const barMs = TIMEFRAME_MS[timeframe];
+      addLine(activePlan.entry, "#a1a1aa", "A · Entry");
+      addLine(activePlan.stopLoss, DOWN_COLOR, "SL");
+      addLine(activePlan.takeProfit, UP_COLOR, "B · TP");
+      // Same solid A -> B path as a live position, starting at the current candle (a
+      // market order fills now) and projected the usual illustrative distance ahead.
+      const bTime = planCandle.time + barMs * FORECAST_BAR_SPACING;
+      positionPathSeries.applyOptions({ color: pathColor });
+      positionPathSeries.setData([
+        { time: toTime(planCandle.time), value: activePlan.entry },
+        { time: toTime(bTime), value: activePlan.takeProfit },
+      ]);
+      setMainMarkers([{ time: toTime(planCandle.time), position: isLong ? "belowBar" : "aboveBar", color: "#a1a1aa", shape: "circle", text: "A" }]);
+      positionPathMarkersRef.current?.setMarkers([
+        { time: toTime(bTime), position: isLong ? "aboveBar" : "belowBar", color: pathColor, shape: isLong ? "arrowUp" : "arrowDown", text: "B" },
+      ]);
+      if (planLabelRef.current) planLabelRef.current.style.display = "block";
       if (rangeBeforeAnnotations) chartRef.current?.timeScale().setVisibleRange(rangeBeforeAnnotations);
       suppressRangePersistRef.current = false;
       return;
@@ -413,9 +496,9 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction }: Pri
     }
     const signal = prediction.evaluation.signal;
 
-    addLine(signal.entry, "#a1a1aa", "Entry");
+    addLine(signal.entry, "#a1a1aa", entryTitle);
     addLine(signal.stopLoss, DOWN_COLOR, "SL");
-    addLine(signal.takeProfit, UP_COLOR, "TP1");
+    addLine(signal.takeProfit, UP_COLOR, explain ? "B · TP1" : "TP1");
     addLine(signal.takeProfit2, UP_COLOR, "TP2");
     if (signal.zoneTop !== undefined) addLine(signal.zoneTop, "#60a5fa", "Zone");
     if (signal.zoneBottom !== undefined) addLine(signal.zoneBottom, "#60a5fa", "Zone");
@@ -429,12 +512,13 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction }: Pri
     // A single directional marker at the signal's own candle -- distinct from the
     // dotted forecast curve (which projects a path, not a fixed marker) and the price
     // lines (which show levels, not the specific candle the setup fired on).
-    seriesMarkersRef.current?.setMarkers([
+    setMainMarkers([
       {
         time: toTime(lastCandle.time),
         position: signal.direction === "long" ? "belowBar" : "aboveBar",
         color: signal.direction === "long" ? UP_COLOR : DOWN_COLOR,
         shape: signal.direction === "long" ? "arrowUp" : "arrowDown",
+        ...(explain ? { text: "A" } : {}),
       },
     ]);
 
@@ -445,6 +529,17 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction }: Pri
       { time: toTime(lastCandle.time + barMs * FORECAST_BAR_SPACING), value: signal.takeProfit },
       { time: toTime(lastCandle.time + barMs * FORECAST_BAR_SPACING * 2), value: signal.takeProfit2 },
     ]);
+    if (explain) {
+      forecastMarkersRef.current?.setMarkers([
+        {
+          time: toTime(lastCandle.time + barMs * FORECAST_BAR_SPACING),
+          position: signal.direction === "long" ? "aboveBar" : "belowBar",
+          color: signal.direction === "long" ? UP_COLOR : DOWN_COLOR,
+          shape: signal.direction === "long" ? "arrowUp" : "arrowDown",
+          text: "B",
+        },
+      ]);
+    }
     if (forecastLabelRef.current) forecastLabelRef.current.style.display = "block";
     if (durationLabelRef.current) {
       durationLabelRef.current.textContent = describeDurationStats(durationStats);
@@ -458,7 +553,17 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction }: Pri
     // the key is built from), so re-running with it produces an identical result. This
     // is the whole point -- see openPositionKey's own doc comment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prediction, pair, timeframe, openPositionKey, durationStats]);
+  }, [prediction, pair, timeframe, openPositionKey, durationStats, explain, planKey]);
+
+  // The live-update subscription below needs the CURRENT redrawAnnotations (to move the
+  // numbered explain markers onto the new set of candles when a bar closes) without
+  // resubscribing every time it changes.
+  const redrawAnnotationsRef = useRef(redrawAnnotations);
+  const explainRef = useRef(explain);
+  useEffect(() => {
+    redrawAnnotationsRef.current = redrawAnnotations;
+    explainRef.current = explain;
+  }, [redrawAnnotations, explain]);
 
   // Creates (or re-creates, on a chart-type switch) the main price series, bound to
   // whichever ONE of the four TradingView-style chart types is currently selected --
@@ -591,6 +696,8 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction }: Pri
     chartRef.current = chart;
     forecastSeriesRef.current = forecast;
     positionPathSeriesRef.current = positionPath;
+    forecastMarkersRef.current = createSeriesMarkers(forecast, []);
+    positionPathMarkersRef.current = createSeriesMarkers(positionPath, []);
     measureSeriesRef.current = measure;
     chart.subscribeClick(handleChartClick);
 
@@ -617,6 +724,8 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction }: Pri
       positionPathSeriesRef.current = null;
       measureSeriesRef.current = null;
       seriesMarkersRef.current = null;
+      forecastMarkersRef.current = null;
+      positionPathMarkersRef.current = null;
       priceLinesRef.current = [];
     };
     // createMainSeries and handleChartClick are both stable (their own useCallbacks have
@@ -676,6 +785,8 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction }: Pri
 
       if (isAppendOrCurrentBar) {
         seriesRef.current?.update(toSeriesPoint(candle, chartTypeRef.current));
+        // A new bar means the previous one just closed -- the explained candles shift.
+        if (explainRef.current && prevLast && candle.time > prevLast.time) redrawAnnotationsRef.current();
       } else {
         // Rare: a late "final" correction to a bar that's already closed on the chart (see
         // upsertCandle's own doc comment) -- series.update() only supports the most recent
@@ -822,6 +933,12 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction }: Pri
         className="pointer-events-none absolute right-2 top-2 hidden rounded bg-zinc-900/80 px-2 py-1 text-[10px] font-medium text-emerald-400"
       >
         LIVE POSITION &middot; ENTRY &rarr; TARGET
+      </div>
+      <div
+        ref={planLabelRef}
+        className="pointer-events-none absolute right-2 top-2 hidden rounded bg-zinc-900/80 px-2 py-1 text-[10px] font-medium text-sky-300"
+      >
+        MANUAL PLAN &middot; A &rarr; B &middot; NOT PLACED YET
       </div>
       {/* Stacks below whichever of the two labels above is showing -- real closed-trade
           duration history, not a claim about this specific signal/position's own timing.

@@ -27,6 +27,8 @@ import { ClosestToFiringPanel } from "./ClosestToFiringPanel";
 import { TrendDirectionBadge } from "./TrendDirectionBadge";
 import { ManualIdeasPanel } from "./ManualIdeasPanel";
 import type { StreamSubscribe } from "./PriceChart";
+import { ExplainTradePanel, useExplainModes } from "./ExplainTradePanel";
+import { MANUAL_PLAN_EVENT, SHOW_PLAN_ON_CHART_EVENT, type ManualPlan } from "./manualPlan";
 
 // A plain animated block instead of a blank box while the chart's own chunk (which
 // bundles lightweight-charts, deliberately kept out of the main bundle) downloads and
@@ -85,6 +87,7 @@ export function Dashboard() {
   // state was (see PriceChart's subscribeStream doc comment). Also means the whole
   // dashboard no longer re-renders on every single price tick.
   const streamListeners = useRef(new Set<(event: StreamEvent) => void>());
+  const [explainModes, setExplainModes] = useExplainModes();
   const subscribeStream = useCallback<StreamSubscribe>((listener) => {
     streamListeners.current.add(listener);
     return () => {
@@ -202,6 +205,24 @@ export function Dashboard() {
 
   const selectedPrediction = predictions[selectedPair]?.[selectedTimeframe] ?? null;
 
+  // The Manual trade widget's in-progress plan, drawn on the chart and explained before
+  // it's placed (see manualPlan.ts). "Explain on chart" also jumps the chart to its pair.
+  const [manualPlan, setManualPlan] = useState<ManualPlan | null>(null);
+  const chartSectionRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const onPlan = (event: Event) => setManualPlan((event as CustomEvent<ManualPlan | null>).detail);
+    const onShow = (event: Event) => {
+      selectPair((event as CustomEvent<{ pair: Pair }>).detail.pair);
+      chartSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    window.addEventListener(MANUAL_PLAN_EVENT, onPlan);
+    window.addEventListener(SHOW_PLAN_ON_CHART_EVENT, onShow);
+    return () => {
+      window.removeEventListener(MANUAL_PLAN_EVENT, onPlan);
+      window.removeEventListener(SHOW_PLAN_ON_CHART_EVENT, onShow);
+    };
+  }, [selectPair]);
+
   // Flattened once here (rather than in each consumer) since both AutopilotStatus and
   // RecentAnalysis need every pair/timeframe's update, not the single selected one
   // PredictionCard/PriceChart use.
@@ -304,7 +325,7 @@ export function Dashboard() {
       <div className="grid grid-cols-1 gap-4 *:min-w-0 lg:grid-cols-[220px_minmax(0,1fr)_260px]">
         <Watchlist entries={watchlist} selectedPair={selectedPair} onSelect={selectPair} />
 
-        <section className="rounded-xl border border-white/10 bg-zinc-900 p-3.5">
+        <section ref={chartSectionRef} className="scroll-mt-3 rounded-xl border border-white/10 bg-zinc-900 p-3.5">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-base font-semibold text-zinc-100">{selectedPair}</h2>
@@ -321,6 +342,18 @@ export function Dashboard() {
               timeframe={selectedTimeframe}
               subscribeStream={subscribeStream}
               prediction={selectedPrediction}
+              explain={explainModes.explain}
+              plan={manualPlan}
+            />
+          </div>
+          <div className="mt-3">
+            <ExplainTradePanel
+              pair={selectedPair}
+              timeframe={selectedTimeframe}
+              prediction={selectedPrediction}
+              plan={manualPlan}
+              modes={explainModes}
+              onModesChange={setExplainModes}
             />
           </div>
         </section>

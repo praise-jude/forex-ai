@@ -9,6 +9,7 @@ import { formatPrice } from "@/lib/market/format";
 import { describeManualTradePlan, describeRangePerformance, type RangePerformanceTone } from "@/lib/market/manualTradeSuggestion";
 import { describeExecuteResponse } from "./TradeProposalCard";
 import { MANUAL_PREFILL_EVENT, type ManualPrefillDetail } from "./ManualIdeasPanel";
+import { MANUAL_PLAN_EVENT, SHOW_PLAN_ON_CHART_EVENT, type ManualPlan } from "./manualPlan";
 import type { JournalEntry } from "@/lib/market/tradeJournal";
 
 interface ManualSignalResponse {
@@ -264,6 +265,20 @@ export function ManualTradeWidget() {
     }
   };
 
+  // Publishes the plan for the dashboard chart (A -> B with SL) and ExplainTradePanel,
+  // so it's drawn and explained before anything is placed -- see manualPlan.ts. Cleared
+  // (null) whenever the fields don't make a complete plan, and on unmount.
+  const stopLossNum = Number(stopLoss);
+  const takeProfitNum = Number(takeProfit);
+  const planComplete = entry !== null && stopLoss !== "" && takeProfit !== "" && Number.isFinite(stopLossNum) && Number.isFinite(takeProfitNum);
+  useEffect(() => {
+    const plan: ManualPlan | null = planComplete
+      ? { pair, direction, entry: entry as number, stopLoss: stopLossNum, takeProfit: takeProfitNum, confidence }
+      : null;
+    window.dispatchEvent(new CustomEvent<ManualPlan | null>(MANUAL_PLAN_EVENT, { detail: plan }));
+  }, [planComplete, pair, direction, entry, stopLossNum, takeProfitNum, confidence]);
+  useEffect(() => () => void window.dispatchEvent(new CustomEvent<ManualPlan | null>(MANUAL_PLAN_EVENT, { detail: null })), []);
+
   // Real, live confidence for this exact pair/direction (see manualConfidenceCheck.ts) --
   // null means no engine currently has a qualifying signal this direction at all.
   // Informational only -- never disables the button, see MIN_CONFIDENCE_TO_PLACE_MANUAL's
@@ -387,9 +402,18 @@ export function ManualTradeWidget() {
           or the operator's own edit), so it never describes a plan that's out of sync
           with what Place Buy/Sell would actually submit. */}
       {entry !== null && Number.isFinite(Number(stopLoss)) && Number.isFinite(Number(takeProfit)) ? (
-        <p className="mt-2.5 rounded-lg border border-sky-800/60 bg-sky-950/30 px-3 py-2 text-sm text-sky-200">
-          {describeManualTradePlan(pair, direction, entry, Number(stopLoss), Number(takeProfit))}
-        </p>
+        <div className="mt-2.5 flex flex-col gap-2">
+          <p className="rounded-lg border border-sky-800/60 bg-sky-950/30 px-3 py-2 text-sm text-sky-200">
+            {describeManualTradePlan(pair, direction, entry, Number(stopLoss), Number(takeProfit))}
+          </p>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent<{ pair: Pair }>(SHOW_PLAN_ON_CHART_EVENT, { detail: { pair } }))}
+            className="self-start rounded-md border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/20"
+          >
+            Explain on chart (A → B)
+          </button>
+        </div>
       ) : (
         <p className="mt-1 text-[11px] text-zinc-500">
           Stop-loss and take-profit below are AI-suggested from this pair’s recent volatility -- review or edit before placing.
