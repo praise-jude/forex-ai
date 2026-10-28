@@ -38,6 +38,11 @@ export interface ExplainInput {
   /** Daily candles, oldest first, last one still forming -- only for Yesterday Analysis. */
   dailyCandles: ExplainCandle[] | null;
   format: (price: number) => string;
+  /** Milliseconds per candle of `candles`' timeframe -- turns a candle count into time. */
+  barMs: number;
+  /** Real journal timing for similar past trades reaching TP (25th-75th percentile), or
+   * null when there aren't enough closed trades -- preferred over the estimate below. */
+  pastTargetDuration: { loMs: number; hiMs: number; sampleSize: number } | null;
 }
 
 export interface CandleLesson {
@@ -67,12 +72,83 @@ export interface TradeExplanation {
   nextCandle: { lean: "up" | "down" | "unclear"; text: string };
   lessons: CandleLesson[];
   yesterday: string | null;
+  /** How long A -> B might take; null without a trade or enough candles. */
+  timing: { bars: number; text: string } | null;
+  /** What may happen once B is reached, from where B sits against support/resistance. */
+  afterTarget: string | null;
 }
 
 export const ANALYSED_CANDLE_COUNT = 5;
 export const LOW_CONFIDENCE_THRESHOLD = 70;
 const SR_LOOKBACK = 30;
 const STRUCTURE_LOOKBACK = 20;
+const PACE_LOOKBACK = 20;
+// Fraction of an average candle's high-low range a steadily trending market typically
+// nets per candle -- the assumption behind estimateBarsToTarget, stated in its text.
+const TREND_PACE_FRACTION = 0.5;
+
+/** Rough candle count for price to travel entry -> target at a steady trend pace (half
+ * the recent average candle range per candle). Null without enough closed candles.
+ * Exported so the chart places B at the same estimated time the panel describes. */
+export function estimateBarsToTarget(candles: ExplainCandle[], entry: number, target: number): number | null {
+  const recent = candles.slice(0, -1).slice(-PACE_LOOKBACK);
+  if (recent.length < 5) return null;
+  const avgRange = recent.reduce((sum, c) => sum + (c.high - c.low), 0) / recent.length;
+  if (avgRange <= 0) return null;
+  return Math.max(1, Math.round(Math.abs(target - entry) / (avgRange * TREND_PACE_FRACTION)));
+}
+
+function formatSpan(ms: number): string {
+  const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return unit(minutes, "minute");
+  const hours = ms / 3_600_000;
+  if (hours < 24) return unit(hours < 10 ? Math.round(hours * 2) / 2 : Math.round(hours), "hour");
+  return unit(Math.round((hours / 24) * 2) / 2, "day");
+}
+
+function describeTiming(input: ExplainInput): { bars: number; text: string } | null {
+  const t = input.trade;
+  if (!t) return null;
+  const bars = estimateBarsToTarget(input.candles, t.entry, t.takeProfit);
+  if (bars === null) return null;
+  const move = t.direction === "long" ? "rise" : "fall";
+  let text =
+    `From A, price would need to ${move} for about ${bars} candle${bars === 1 ? "" : "s"} (~${formatSpan(bars * input.barMs)}) to reach B, ` +
+    "if it keeps a steady trend pace for this pair (a rough estimate from the average candle size — real moves pause and pull back, so it can take longer, or never get there).";
+  const past = input.pastTargetDuration;
+  if (past) {
+    text += ` Your past trades like this that hit their target took ${formatSpan(past.loMs)}–${formatSpan(past.hiMs)} (${past.sampleSize} trades).`;
+  }
+  return { bars, text };
+}
+
+function describeAfterTarget(input: ExplainInput, closed: ExplainCandle[]): string | null {
+  const t = input.trade;
+  const window = closed.slice(-SR_LOOKBACK);
+  if (!t || window.length < 5) return null;
+  const resistance = Math.max(...window.map((c) => c.high));
+  const support = Math.min(...window.map((c) => c.low));
+  const near = (resistance - support) * 0.1;
+  const r = input.format(resistance);
+  const s2 = input.format(support);
+  if (t.direction === "long") {
+    if (Math.abs(t.takeProfit - resistance) <= near) {
+      return `B is right at the recent ceiling (resistance ~${r}), where sellers pushed price down before. Once B is reached, the rise may stall there and a pullback or a SELL setup may start.`;
+    }
+    if (t.takeProfit > resistance) {
+      return `B is above the recent ceiling (resistance ~${r}), so price first has to break through it — expect a pause or a dip around ${r} on the way. If it breaks through cleanly, buyers are strong.`;
+    }
+    return `B is below the recent ceiling (resistance ~${r}), so there's room left above it. After B, price could keep rising toward ${r}, or pull back — watch how the candles behave at B.`;
+  }
+  if (Math.abs(t.takeProfit - support) <= near) {
+    return `B is right at the recent floor (support ~${s2}), where buyers pushed price up before. Once B is reached, the fall may stall there and a bounce or a BUY setup may start.`;
+  }
+  if (t.takeProfit < support) {
+    return `B is below the recent floor (support ~${s2}), so price first has to break through it — expect a pause or a bounce around ${s2} on the way. If it breaks through cleanly, sellers are strong.`;
+  }
+  return `B is above the recent floor (support ~${s2}), so there's room left below it. After B, price could keep falling toward ${s2}, or bounce — watch how the candles behave at B.`;
+}
 
 /** The completed candles the explanation reads (the forming candle is excluded) --
  * exported so the chart can number/highlight exactly the same ones. */
@@ -283,5 +359,7 @@ export function explainTrade(input: ExplainInput): TradeExplanation {
     nextCandle: describeNextCandle(recent),
     lessons: recent.map((c, i) => lessonFor(c, i + 1, input.format)),
     yesterday: describeYesterday(input),
+    timing: describeTiming(input),
+    afterTarget: describeAfterTarget(input, closed),
   };
 }

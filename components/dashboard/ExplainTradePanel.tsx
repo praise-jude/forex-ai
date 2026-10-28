@@ -6,6 +6,8 @@ import { formatPrice } from "@/lib/market/format";
 import { beginnerNoTradeReason } from "@/lib/market/noTradeReason";
 import { explainTrade, type ExplainCandle, type ExplainTrade, type TradeExplanation } from "@/lib/market/tradeExplainer";
 import type { OpenPosition, Pair, PredictionUpdate, Timeframe } from "@/lib/market/types";
+import { TIMEFRAME_MS } from "@/lib/market/timeframes";
+import type { DurationStats } from "@/lib/market/tradeJournal";
 import type { ManualPlan } from "./manualPlan";
 
 export interface ExplainModes {
@@ -99,6 +101,11 @@ export function ExplainTradePanel({ pair, timeframe, prediction, plan, modes, on
   const { data: candleData } = usePolledResource<CandlesResponse>(`explain:${candleUrl}`, fetchJson<CandlesResponse>(candleUrl), CANDLES_POLL_MS);
   const { data: dailyData } = usePolledResource<CandlesResponse>(`explain:${dailyUrl}`, fetchJson<CandlesResponse>(dailyUrl), DAILY_POLL_MS);
   const { data: positionsData } = usePolledResource<PositionsResponse>("positions", fetchJson<PositionsResponse>("/api/positions"), POSITIONS_POLL_MS);
+  const durationUrl = `/api/trade-journal/duration?pair=${encodeURIComponent(pair)}&timeframe=${encodeURIComponent(timeframe)}`;
+  const { data: durationStats } = usePolledResource<DurationStats>(`explain:${durationUrl}`, fetchJson<DurationStats>(durationUrl), DAILY_POLL_MS);
+  const tp = durationStats?.takeProfit;
+  const pastTargetDuration =
+    tp?.status === "calibrated" && tp.p25Ms !== null && tp.p75Ms !== null ? { loMs: tp.p25Ms, hiMs: tp.p75Ms, sampleSize: tp.sampleSize } : null;
 
   const matchingPrediction = prediction && prediction.pair === pair && prediction.timeframe === timeframe ? prediction : null;
   const position = positionsData?.positions.find((p) => p.pair === pair && p.takeProfit !== undefined);
@@ -139,9 +146,13 @@ export function ExplainTradePanel({ pair, timeframe, prediction, plan, modes, on
             noTradeReason,
             dailyCandles: modes.yesterday ? (dailyData?.candles ?? null) : null,
             format: (p) => formatPrice(pair, p),
+            barMs: TIMEFRAME_MS[timeframe],
+            pastTargetDuration,
           })
         : null,
-    [candleData, trade, matchingPrediction, noTradeReason, dailyData, modes.yesterday, pair]
+    // pastTargetDuration is rebuilt each render from durationStats, so key on that instead.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [candleData, trade, matchingPrediction, noTradeReason, dailyData, modes.yesterday, pair, timeframe, durationStats]
   );
 
   return (
@@ -164,6 +175,12 @@ export function ExplainTradePanel({ pair, timeframe, prediction, plan, modes, on
           {modes.explain && (
             <>
               {explanation.trade && trade && <TradeDiagram trade={trade} format={(p) => formatPrice(pair, p)} />}
+              {(explanation.timing || explanation.afterTarget) && (
+                <dl className="grid gap-2.5 text-sm sm:grid-cols-2">
+                  {explanation.timing && <Section title="Path from A to B (estimate)" text={explanation.timing.text} />}
+                  {explanation.afterTarget && <Section title="After B" text={explanation.afterTarget} />}
+                </dl>
+              )}
               <dl className="grid gap-2.5 text-sm sm:grid-cols-2">
                 <Section title="Trend direction" text={explanation.trend} />
                 <Section title="Support & resistance" text={explanation.supportResistance} />

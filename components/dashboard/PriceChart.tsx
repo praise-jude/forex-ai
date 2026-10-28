@@ -26,7 +26,7 @@ import { usePolledResource } from "@/lib/hooks/usePolledResource";
 import { describeMeasurement, measureCandleRange } from "@/lib/market/chartMeasurement";
 import type { DurationStats } from "@/lib/market/tradeJournal";
 import { formatDurationRange } from "@/lib/market/format";
-import { analysedCandles } from "@/lib/market/tradeExplainer";
+import { analysedCandles, estimateBarsToTarget } from "@/lib/market/tradeExplainer";
 import type { ManualPlan } from "./manualPlan";
 
 interface MeasureSelection {
@@ -393,6 +393,9 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction, expla
     };
     const entryTitle = explain ? "A · Entry" : "Entry";
     const targetTitle = explain ? "B · TP" : "TP";
+    // With Explain on, B is drawn at the estimated time to reach it (same estimate the
+    // panel's "Path from A to B" states) instead of the fixed illustrative spacing.
+    const barsTo = (from: number, to: number) => (explain ? (estimateBarsToTarget(candlesRef.current, from, to) ?? FORECAST_BAR_SPACING) : FORECAST_BAR_SPACING);
 
     // Numbered dots over the candles ExplainTradePanel's lessons describe -- set even
     // when there's no trade, since the candle-by-candle read still applies then.
@@ -426,7 +429,8 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction, expla
       // latest candle the AI forecast curve uses below -- same visual language, just
       // solid (real trade) instead of dotted (not yet real).
       const pointATime = lastCandle ? Math.min(openPosition.openedAt, lastCandle.time) : openPosition.openedAt;
-      const pointBTime = lastCandle ? lastCandle.time + barMs * FORECAST_BAR_SPACING : openPosition.openedAt + barMs * FORECAST_BAR_SPACING;
+      const bBars = barsTo(lastCandle?.close ?? openPosition.openPrice, openPosition.takeProfit);
+      const pointBTime = lastCandle ? lastCandle.time + barMs * bBars : openPosition.openedAt + barMs * bBars;
       positionPathSeries.applyOptions({ color: openPosition.direction === "long" ? UP_COLOR : DOWN_COLOR });
       positionPathSeries.setData([
         { time: toTime(pointATime), value: openPosition.openPrice },
@@ -470,7 +474,7 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction, expla
       addLine(activePlan.takeProfit, UP_COLOR, "B · TP");
       // Same solid A -> B path as a live position, starting at the current candle (a
       // market order fills now) and projected the usual illustrative distance ahead.
-      const bTime = planCandle.time + barMs * FORECAST_BAR_SPACING;
+      const bTime = planCandle.time + barMs * barsTo(activePlan.entry, activePlan.takeProfit);
       positionPathSeries.applyOptions({ color: pathColor });
       positionPathSeries.setData([
         { time: toTime(planCandle.time), value: activePlan.entry },
@@ -524,15 +528,17 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction, expla
 
     const barMs = TIMEFRAME_MS[timeframe];
     forecastSeries.applyOptions({ color: signal.direction === "long" ? UP_COLOR : DOWN_COLOR });
+    const tp1Bars = barsTo(lastCandle.close, signal.takeProfit);
+    const tp2Bars = Math.max(tp1Bars + 1, explain ? barsTo(lastCandle.close, signal.takeProfit2) : FORECAST_BAR_SPACING * 2);
     forecastSeries.setData([
       { time: toTime(lastCandle.time), value: lastCandle.close },
-      { time: toTime(lastCandle.time + barMs * FORECAST_BAR_SPACING), value: signal.takeProfit },
-      { time: toTime(lastCandle.time + barMs * FORECAST_BAR_SPACING * 2), value: signal.takeProfit2 },
+      { time: toTime(lastCandle.time + barMs * tp1Bars), value: signal.takeProfit },
+      { time: toTime(lastCandle.time + barMs * tp2Bars), value: signal.takeProfit2 },
     ]);
     if (explain) {
       forecastMarkersRef.current?.setMarkers([
         {
-          time: toTime(lastCandle.time + barMs * FORECAST_BAR_SPACING),
+          time: toTime(lastCandle.time + barMs * tp1Bars),
           position: signal.direction === "long" ? "aboveBar" : "belowBar",
           color: signal.direction === "long" ? UP_COLOR : DOWN_COLOR,
           shape: signal.direction === "long" ? "arrowUp" : "arrowDown",

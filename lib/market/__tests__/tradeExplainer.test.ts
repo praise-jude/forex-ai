@@ -16,7 +16,17 @@ function series(n: number, start: number, step: number): ExplainCandle[] {
 }
 
 function input(overrides: Partial<ExplainInput>): ExplainInput {
-  return { candles: [], trade: null, trends: null, noTradeReason: null, dailyCandles: null, format: (p) => p.toFixed(5), ...overrides };
+  return {
+    candles: [],
+    trade: null,
+    trends: null,
+    noTradeReason: null,
+    dailyCandles: null,
+    format: (p) => p.toFixed(5),
+    barMs: 15 * MIN,
+    pastTargetDuration: null,
+    ...overrides,
+  };
 }
 
 describe("analysedCandles", () => {
@@ -74,6 +84,33 @@ describe("explainTrade", () => {
     const withDaily = explainTrade(input({ candles, dailyCandles: daily }));
     expect(withDaily.yesterday).toMatch(/closed DOWN/);
     expect(withDaily.yesterday).toMatch(/sellers ended the day in charge/);
+  });
+
+  it("estimates A -> B timing from candle size and reads B against resistance", () => {
+    // Every closed candle here has a range of 0.0009 (0.0005 body + 2x 0.0002 wick), so the
+    // steady pace is 0.00045/candle and a 0.0018 move needs 4 candles = 1 hour on 15m.
+    const candles = series(25, 1.1, 0.0005);
+    const lastClose = candles[candles.length - 2].close;
+    const resistance = Math.max(...candles.slice(0, -1).slice(-30).map((c) => c.high));
+    const e = explainTrade(
+      input({
+        candles,
+        trade: { kind: "signal", direction: "long", entry: lastClose, stopLoss: lastClose - 0.001, takeProfit: lastClose + 0.0018, confidence: 80, confluences: [] },
+        pastTargetDuration: { loMs: 2 * 3_600_000, hiMs: 3 * 3_600_000, sampleSize: 12 },
+      })
+    );
+    expect(e.timing?.bars).toBe(4);
+    expect(e.timing?.text).toMatch(/rise for about 4 candles \(~1 hour\)/);
+    expect(e.timing?.text).toMatch(/took 2 hours–3 hours \(12 trades\)/);
+    // TP is above the 30-candle high -> must break resistance first.
+    expect(lastClose + 0.0018).toBeGreaterThan(resistance);
+    expect(e.afterTarget).toMatch(/above the recent ceiling/);
+  });
+
+  it("has no timing or after-target read without a trade", () => {
+    const e = explainTrade(input({ candles: series(25, 1.1, 0.0005) }));
+    expect(e.timing).toBeNull();
+    expect(e.afterTarget).toBeNull();
   });
 
   it("says there's no clear lean when recent candles are mixed", () => {

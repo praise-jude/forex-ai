@@ -8,7 +8,8 @@ import { riskState } from "../market/riskState";
 import { beginnerNoTradeReason, describeNoTradeReason } from "../market/noTradeReason";
 import { predictionHeadline, predictionSubline } from "../market/predictionLabel";
 import { scoreSetupQuality } from "../market/setupQualityScore";
-import { getPerformanceBreakdown, getPerformanceStats, tradeJournal, type PerformanceFilter } from "../market/tradeJournal";
+import { computeDurationStats, getPerformanceBreakdown, getPerformanceStats, tradeJournal, type PerformanceFilter } from "../market/tradeJournal";
+import { TIMEFRAME_MS } from "../market/timeframes";
 import { buildConfirmPhrase, buildResultAnnouncement, normalize } from "../voice/grammar";
 import type { ExecuteResponse } from "../market/executionClient";
 import { PAIRS, type MarketRegime, type Pair, type Session, type Timeframe } from "../market/types";
@@ -391,7 +392,7 @@ export function buildTools(ctx: ToolContext): ToolDef[] {
   const explain_trade: ToolDef = {
     name: "explain_trade",
     description:
-      "Beginner-friendly breakdown of ONE pair's trade or setup, from the same real data the dashboard's Explain Trade panel uses: A (entry), B (take profit), SL, risk:reward, the engine's confidence (and whether it's below the 70% low-confidence line), trend direction (D1/H4/H1 + the chart), support/resistance levels, bullish/bearish candle count, market structure, who's in control, the engine's own setup reasons, a next-candle lean, a numbered candle-by-candle read of the last 5 finished candles, and yesterday's daily candle. Which trade it explains, in priority order: an open position on the pair; else the user's own manual plan when direction + stopLoss + takeProfit are given (entry = current price, since manual trades are market orders; confidence = the engine's live agreement with that direction, null = no engine setup agrees); else the SMC engine's current signal; else trade is null (no trade -- noTradeReason says why). Call this whenever the user asks to explain a trade/setup/chart, asks 'should I buy/sell X', or describes a manual trade before placing it.",
+      "Beginner-friendly breakdown of ONE pair's trade or setup, from the same real data the dashboard's Explain Trade panel uses: A (entry), B (take profit), SL, risk:reward, the engine's confidence (and whether it's below the 70% low-confidence line), trend direction (D1/H4/H1 + the chart), support/resistance levels, bullish/bearish candle count, market structure, who's in control, the engine's own setup reasons, a next-candle lean, a numbered candle-by-candle read of the last 5 finished candles, yesterday's daily candle, `timing` (roughly how many candles/hours A -> B may take, plus real past-trade timing when there is enough history) and `afterTarget` (what may happen once B is reached -- e.g. B sits at resistance, so a pullback or SELL may start there). Which trade it explains, in priority order: an open position on the pair; else the user's own manual plan when direction + stopLoss + takeProfit are given (entry = current price, since manual trades are market orders; confidence = the engine's live agreement with that direction, null = no engine setup agrees); else the SMC engine's current signal; else trade is null (no trade -- noTradeReason says why). Call this whenever the user asks to explain a trade/setup/chart, asks 'should I buy/sell X', or describes a manual trade before placing it.",
     parameters: {
       type: "object",
       properties: {
@@ -437,6 +438,9 @@ export function buildTools(ctx: ToolContext): ToolDef[] {
         trade = { kind: "signal", direction: sig.direction, entry: sig.entry, stopLoss: sig.stopLoss, takeProfit: sig.takeProfit, confidence: sig.confidence, confluences: sig.confluences };
       }
       const noTradeReason = prediction?.evaluation.status === "no_trade" ? beginnerNoTradeReason(prediction.evaluation.reason) : null;
+      const tp = computeDurationStats(tradeJournal.all(), { pair, timeframe }).takeProfit;
+      const pastTargetDuration =
+        tp.status === "calibrated" && tp.p25Ms !== null && tp.p75Ms !== null ? { loMs: tp.p25Ms, hiMs: tp.p75Ms, sampleSize: tp.sampleSize } : null;
 
       return JSON.stringify({
         pair,
@@ -448,6 +452,8 @@ export function buildTools(ctx: ToolContext): ToolDef[] {
           noTradeReason,
           dailyCandles: candleStore.get(pair, "1d"),
           format: (p) => formatPrice(pair, p),
+          barMs: TIMEFRAME_MS[timeframe],
+          pastTargetDuration,
         }),
         noTradeReason,
       });
