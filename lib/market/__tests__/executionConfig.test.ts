@@ -76,7 +76,7 @@ describe("loadExecutionConfig", () => {
       maxConsecutiveLosses: 3,
       cooldownMinutes: 30,
         maxSpreadFractionOfStop: 0.2,
-        breakEvenTriggerR: 1.5,
+        breakEvenTriggerR: 1.0,
         trailingArmTriggerR: 1.5,
         trailingDistanceFractionOfStop: 1.0,
       positionManagementEnabled: true,
@@ -109,7 +109,7 @@ describe("loadExecutionConfig", () => {
       maxConsecutiveLosses: 3,
       cooldownMinutes: 30,
       maxSpreadFractionOfStop: 0.2,
-      breakEvenTriggerR: 1.5,
+      breakEvenTriggerR: 1.0,
       trailingArmTriggerR: 1.5,
       trailingDistanceFractionOfStop: 1.0,
       positionManagementEnabled: true,
@@ -145,7 +145,7 @@ describe("loadExecutionConfig", () => {
     process.env.BREAK_EVEN_TRIGGER_R = "0.5";
     process.env.DEMO_TRAILING_ARM_TRIGGER_R = "2.5";
     expect(loadExecutionConfig("live").breakEvenTriggerR).toBe(0.5);
-    expect(loadExecutionConfig("demo").breakEvenTriggerR).toBe(1.5); // falls back to the shared default
+    expect(loadExecutionConfig("demo").breakEvenTriggerR).toBe(1.0); // falls back to the shared default
     expect(loadExecutionConfig("live").trailingArmTriggerR).toBe(1.5); // falls back to the shared default
     expect(loadExecutionConfig("demo").trailingArmTriggerR).toBe(2.5);
   });
