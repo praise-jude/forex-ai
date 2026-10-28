@@ -87,7 +87,7 @@ describe("loadExecutionConfig", () => {
       riskMultiplierBuy: 1.0,
       riskMultiplierStrongBuy: 1.5,
       confluenceSizingEnabled: false,
-      minSetupQuality: 75,
+      minSetupQuality: 70,
       rangeEngineEnabled: false,
       trendContinuationEnabled: false,
       deEscalationEnabled: true,
@@ -121,7 +121,7 @@ describe("loadExecutionConfig", () => {
       riskMultiplierBuy: 1.0,
       riskMultiplierStrongBuy: 1.5,
       confluenceSizingEnabled: false,
-      minSetupQuality: 75,
+      minSetupQuality: 70,
       rangeEngineEnabled: false,
       trendContinuationEnabled: false,
       deEscalationEnabled: true,
@@ -201,10 +201,10 @@ describe("loadExecutionConfig", () => {
     expect(loadExecutionConfig("demo").riskMultiplierStrongBuy).toBe(2);
   });
 
-  it("reads the minimum setup quality per account, defaulting to 75", () => {
+  it("reads the minimum setup quality per account, defaulting to 70", () => {
     process.env.MIN_SETUP_QUALITY = "80";
     expect(loadExecutionConfig("live").minSetupQuality).toBe(80);
-    expect(loadExecutionConfig("demo").minSetupQuality).toBe(75); // falls back to the shared default
+    expect(loadExecutionConfig("demo").minSetupQuality).toBe(70); // falls back to the shared default
     delete process.env.MIN_SETUP_QUALITY;
   });
 
