@@ -180,7 +180,10 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     // 15% of stop distance is deliberately generous -- catches a genuinely blown-out
     // spread (news spike, market open, weekend-gap-adjacent quote), not normal noise.
     maxSpreadFractionOfStop: envNumber(`${prefix}MAX_SPREAD_FRACTION_OF_STOP`, 0.2),
-    breakEvenTriggerR: envNumber(`${prefix}BREAK_EVEN_TRIGGER_R`, 1.0),
+    // Raised from 1.0 (2026-10-28): with tight stops, +1R is only a few pips, so normal
+    // noise kept pulling trades back to the moved stop -- live winners were closing at
+    // roughly 0R while losers ran to the full -1R.
+    breakEvenTriggerR: envNumber(`${prefix}BREAK_EVEN_TRIGGER_R`, 1.5),
     trailingArmTriggerR: envNumber(`${prefix}TRAILING_ARM_TRIGGER_R`, 1.5),
     trailingDistanceFractionOfStop: envNumber(`${prefix}TRAILING_DISTANCE_FRACTION_OF_STOP`, 1.0),
     positionManagementEnabled: envBoolean(`${prefix}POSITION_MANAGEMENT_ENABLED`, true),
