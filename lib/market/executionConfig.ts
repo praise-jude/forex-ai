@@ -82,6 +82,15 @@ export interface ExecutionConfig {
    * result rather than replacing it. Defaults OFF, same posture as confidenceSizingEnabled
    * and partialCloseEnabled: this changes actual position size, so it ships opt-in. */
   confluenceSizingEnabled: boolean;
+  /** Minimum setupQualityScore.ts total (0-100) an SMC signal needs before the autopilot
+   * will auto-execute it. Added 2026-10-28 after live journal review: recent SMC trades
+   * scoring 65-67 were taking full -1R losses while their winners closed for ~+0.1R.
+   * Only applies to source === "smc" (the score is SMC-shaped -- range/trend engines
+   * never get one, see scoreSetupQuality's doc comment). 0 disables the gate. Can only
+   * make execution MORE conservative, same posture as m5ConfirmationEnabled. Lowered
+   * 75 -> 70 the same day (operator request): 75 let almost nothing fire. 70 matches the
+   * app's existing "B setup" cutoff (setupQualityScore.ts RISK_LEVEL_SCORE_CUTOFF). */
+  minSetupQuality: number;
   /** Master on/off switch for rangeEngine.ts's mean-reversion signals ever reaching
    * autoExecutionListener.ts/positionInvalidation.ts. Defaults OFF, same "off until
    * explicitly configured" posture as partialCloseEnabled -- this engine has zero
@@ -173,7 +182,10 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     // 15% of stop distance is deliberately generous -- catches a genuinely blown-out
     // spread (news spike, market open, weekend-gap-adjacent quote), not normal noise.
     maxSpreadFractionOfStop: envNumber(`${prefix}MAX_SPREAD_FRACTION_OF_STOP`, 0.2),
-    breakEvenTriggerR: envNumber(`${prefix}BREAK_EVEN_TRIGGER_R`, 1.0),
+    // Raised from 1.0 (2026-10-28): with tight stops, +1R is only a few pips, so normal
+    // noise kept pulling trades back to the moved stop -- live winners were closing at
+    // roughly 0R while losers ran to the full -1R.
+    breakEvenTriggerR: envNumber(`${prefix}BREAK_EVEN_TRIGGER_R`, 1.5),
     trailingArmTriggerR: envNumber(`${prefix}TRAILING_ARM_TRIGGER_R`, 1.5),
     trailingDistanceFractionOfStop: envNumber(`${prefix}TRAILING_DISTANCE_FRACTION_OF_STOP`, 1.0),
     positionManagementEnabled: envBoolean(`${prefix}POSITION_MANAGEMENT_ENABLED`, true),
@@ -184,6 +196,7 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     riskMultiplierBuy: envPositiveMultiplier(`${prefix}RISK_MULTIPLIER_BUY`, 1.0),
     riskMultiplierStrongBuy: envPositiveMultiplier(`${prefix}RISK_MULTIPLIER_STRONG_BUY`, 1.5),
     confluenceSizingEnabled: envBoolean(`${prefix}CONFLUENCE_SIZING_ENABLED`, false),
+    minSetupQuality: envNumber(`${prefix}MIN_SETUP_QUALITY`, 70),
     // A real dashboard toggle (see engineToggles.ts) can override the env var default at
     // runtime -- checked first, since an explicit operator choice always wins over a
     // deploy-time default. Falls back to the env var exactly as before this feature

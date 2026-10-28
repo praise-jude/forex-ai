@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { hasAdverseOpenPosition, isTransientConnectionError } from "../autoExecutionListener";
+import { hasAdverseOpenPosition, isTransientConnectionError, setupQualityGate } from "../autoExecutionListener";
+import { buildSignal } from "./fixtures";
 import type { ExecutedTrade, OpenPosition } from "../types";
 
 function buildTrade(overrides: Partial<ExecutedTrade> = {}): ExecutedTrade {
@@ -110,5 +111,35 @@ describe("isTransientConnectionError", () => {
     expect(isTransientConnectionError(new Error("Invalid symbol"))).toBe(false);
     expect(isTransientConnectionError(new Error("Unauthorized"))).toBe(false);
     expect(isTransientConnectionError(new Error("Insufficient margin"))).toBe(false);
+  });
+});
+
+describe("setupQualityGate", () => {
+  const strong = buildSignal({
+    direction: "long",
+    directionScore: 100,
+    entryScore: 100,
+    confluences: ["liquidity_sweep", "bos", "rsi_momentum", "macd_crossover", "rsi_divergence"],
+    newsStatus: "clear",
+    session: "london",
+  });
+  const weak = buildSignal({ direction: "long", directionScore: 50, entryScore: 50, confluences: ["liquidity_sweep", "bos"], newsStatus: "clear", session: "london" });
+
+  it("lets a high-quality setup through at the default floor of 70", () => {
+    expect(setupQualityGate(strong, "strong_uptrend", 70).blocked).toBe(false);
+  });
+
+  it("blocks a setup scoring under the floor", () => {
+    const result = setupQualityGate(weak, "strong_uptrend", 70);
+    expect(result.quality).toBeLessThan(70);
+    expect(result.blocked).toBe(true);
+  });
+
+  it("is disabled when the floor is 0", () => {
+    expect(setupQualityGate(weak, "strong_uptrend", 0).blocked).toBe(false);
+  });
+
+  it("scores a missing regime conservatively (as a non-agreeing range), never higher than an agreeing one", () => {
+    expect(setupQualityGate(strong, undefined, 0).quality).toBeLessThan(setupQualityGate(strong, "strong_uptrend", 0).quality);
   });
 });

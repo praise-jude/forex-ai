@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluatePositionForManagement, type PositionManagementConfig, type PositionManagementState } from "../positionManager";
+import { breakEvenPrice, evaluatePositionForManagement, type PositionManagementConfig, type PositionManagementState } from "../positionManager";
 import type { ExecutedTrade } from "../types";
 
 function buildTrade(overrides: Partial<ExecutedTrade> = {}): ExecutedTrade {
@@ -171,5 +171,27 @@ describe("evaluatePositionForManagement", () => {
       const trade = buildTrade({ requestedEntry: 1.1, stopLoss: 1.1 });
       expect(evaluatePositionForManagement(trade, 1.5, CONFIG, FRESH_STATE)).toEqual({ type: "none" });
     });
+  });
+});
+
+describe("breakEvenPrice", () => {
+  it("uses the actual fill, not the requested entry", () => {
+    const trade = buildTrade({ direction: "long", requestedEntry: 101.075, filledEntry: 101.051, stopLoss: 100.75 });
+    expect(breakEvenPrice(trade, 101.6)).toBe(101.051);
+  });
+
+  it("uses the actual fill for a short too", () => {
+    const trade = buildTrade({ direction: "short", requestedEntry: 1.403, filledEntry: 1.4031, stopLoss: 1.4037 });
+    expect(breakEvenPrice(trade, 1.4019)).toBe(1.4031);
+  });
+
+  it("falls back to the requested entry when the fill is unknown", () => {
+    const trade = buildTrade({ direction: "long", requestedEntry: 1.1, filledEntry: undefined, stopLoss: 1.09 });
+    expect(breakEvenPrice(trade, 1.12)).toBe(1.1);
+  });
+
+  it("falls back to the requested entry when the fill sits on the wrong side of the current price", () => {
+    const trade = buildTrade({ direction: "long", requestedEntry: 1.1, filledEntry: 1.13, stopLoss: 1.09 });
+    expect(breakEvenPrice(trade, 1.12)).toBe(1.1);
   });
 });
