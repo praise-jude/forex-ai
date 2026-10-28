@@ -1,0 +1,113 @@
+import { config } from "dotenv";
+config({ path: "./.env.local" });
+
+// Real-data comparison, same convention as _backtest-trailing-arm-comparison.ts:
+// answers "does moving BREAK_EVEN_TRIGGER_R off 0.5 stop winners closing near 0R
+// without giving it all back as extra -1R losses?" (2026-10-28: PR #4 raised the code
+// default to 1.5, but Railway's BREAK_EVEN_TRIGGER_R=0.5 overrides it). Management
+// values are pinned to what Railway actually runs (trailing arms at 1.0R, 1.0x stop
+// distance, partial close ON at 50%, 1% risk) rather than read from .env.local, which
+// needn't match production. Note trailing is checked BEFORE break-even, so with
+// trailing at 1.0R any break-even trigger >= 1.0 never fires -- 1.5 below therefore
+// means "no break-even before trailing arms". History is loaded once (180 days) and the
+// 90-day window is run on the same series, halving MetaApi history calls.
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const LEAD_IN_DAYS = { d1: 220, h4: 40, h1: 10, primary: 3 };
+const LIVE = { trailingArmTriggerR: 1.0, trailingDistanceFractionOfStop: 1.0, partialCloseEnabled: true, partialCloseFraction: 0.5, riskPct: 1 };
+
+async function main() {
+  const { getBacktestAccount, loadHistoricalRange, loadSymbolSpecs } = await import("./lib/market/backtest/historyLoader");
+  const { runBacktest } = await import("./lib/market/backtest/backtestEngine");
+  const { applyEarlyInvalidation } = await import("./lib/market/backtest/backtestInvalidation");
+  const { toJournalEntries, DEFAULT_HYPOTHETICAL_EQUITY } = await import("./lib/market/backtest/backtestStats");
+  const { getPerformanceStats } = await import("./lib/market/tradeJournal");
+  const { DEFAULT_REALISTIC_SPREAD_FRACTION } = await import("./lib/market/backtest/constants");
+  const { PAIRS } = await import("./lib/market/types");
+  type Pair = (typeof PAIRS)[number];
+
+  const timeframe = "15m" as const;
+  const pairs = PAIRS;
+
+  const variants: { name: string; breakEvenTriggerR: number; trailingArmTriggerR: number }[] = [
+    { name: "BE 0.5R, trail 1.0R (LIVE now)", breakEvenTriggerR: 0.5, trailingArmTriggerR: LIVE.trailingArmTriggerR },
+    { name: "BE 0.75R, trail 1.0R", breakEvenTriggerR: 0.75, trailingArmTriggerR: LIVE.trailingArmTriggerR },
+    { name: "BE 1.5R, trail 1.0R (Railway var -> 1.5)", breakEvenTriggerR: 1.5, trailingArmTriggerR: LIVE.trailingArmTriggerR },
+    { name: "BE 1.5R, trail 1.5R (PR #4 code defaults)", breakEvenTriggerR: 1.5, trailingArmTriggerR: 1.5 },
+  ];
+
+  const account = await getBacktestAccount();
+  console.error("fetching real symbol specs...");
+  const specs = await loadSymbolSpecs(account, pairs);
+
+  const windowEnd = Date.now();
+  const longest = 180;
+  const loadStart = windowEnd - longest * DAY_MS;
+  const seriesByPair = new Map<Pair, { primary: unknown[]; h1: unknown[]; h4: unknown[]; d1: unknown[] }>();
+  for (const pair of pairs) {
+    console.error(`loading ${pair}...`);
+    const primary = await loadHistoricalRange(account, pair, timeframe, new Date(loadStart - LEAD_IN_DAYS.primary * DAY_MS), new Date(windowEnd));
+    const h1 = await loadHistoricalRange(account, pair, "1h", new Date(loadStart - LEAD_IN_DAYS.h1 * DAY_MS), new Date(windowEnd));
+    const h4 = await loadHistoricalRange(account, pair, "4h", new Date(loadStart - LEAD_IN_DAYS.h4 * DAY_MS), new Date(windowEnd));
+    const d1 = await loadHistoricalRange(account, pair, "1d", new Date(loadStart - LEAD_IN_DAYS.d1 * DAY_MS), new Date(windowEnd));
+    seriesByPair.set(pair, { primary, h1, h4, d1 });
+  }
+
+  for (const lookbackDays of [90, 180]) {
+    const windowStart = windowEnd - lookbackDays * DAY_MS;
+    console.log(`\n=== ${lookbackDays}-day window ===`);
+    console.log("variant".padEnd(44) + "trades".padStart(8) + "winRate".padStart(10) + "avgR".padStart(8) + "profitFactor".padStart(14) + "maxDDR".padStart(9));
+    console.log("-".repeat(44 + 8 + 10 + 8 + 14 + 9));
+
+    for (const variant of variants) {
+      const realisticSim = {
+        positionManagement: {
+          breakEvenTriggerR: variant.breakEvenTriggerR,
+          trailingArmTriggerR: variant.trailingArmTriggerR,
+          trailingDistanceFractionOfStop: LIVE.trailingDistanceFractionOfStop,
+          partialCloseEnabled: LIVE.partialCloseEnabled,
+        },
+        partialCloseFraction: LIVE.partialCloseFraction,
+        spreadFractionOfStop: DEFAULT_REALISTIC_SPREAD_FRACTION,
+        specs,
+      };
+      const realisticSizing = { specs, equity: DEFAULT_HYPOTHETICAL_EQUITY, riskPct: LIVE.riskPct };
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const allResults: any[] = [];
+      for (const pair of pairs) {
+        const s = seriesByPair.get(pair)!;
+        const raw = runBacktest({
+          pair,
+          timeframe,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          primary: s.primary as any,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          h1: s.h1 as any,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          h4: s.h4 as any,
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          d1: s.d1 as any,
+          windowStart,
+          windowEnd,
+          realistic: realisticSim,
+        });
+        allResults.push(...applyEarlyInvalidation(raw));
+      }
+
+      const converted = toJournalEntries(allResults, undefined, realisticSizing);
+      const stats = getPerformanceStats(converted.entries);
+      const pf = stats.profitFactor === null ? "n/a" : stats.profitFactor.toFixed(2);
+      const avgR = stats.averageR === null ? "n/a" : stats.averageR.toFixed(3);
+      const maxDD = stats.maxDrawdownR === null ? "n/a" : stats.maxDrawdownR.toFixed(2);
+      console.log(variant.name.padEnd(44) + String(stats.count).padStart(8) + `${stats.winRate.toFixed(1)}%`.padStart(10) + avgR.padStart(8) + pf.padStart(14) + maxDD.padStart(9));
+    }
+  }
+
+  console.log("\ndone.");
+}
+
+main().catch((err) => {
+  console.error("FATAL:", err);
+  process.exit(1);
+});
