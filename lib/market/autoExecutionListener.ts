@@ -1,4 +1,4 @@
-import type { AccountKey, ExecutedTrade, MarketRegime, OpenPosition, Pair, Signal, Timeframe } from "./types";
+import type { AccountKey, ExecutedTrade, OpenPosition, Pair, Signal, Timeframe } from "./types";
 import { isAutoExecutionEligible } from "./types";
 import { eventBus } from "./eventBus";
 import { attemptExecution } from "./executionEngine";
@@ -12,8 +12,6 @@ import { sendNotification } from "./pushNotifier";
 import { recordAttempt, recordSignalSeen } from "./autoExecutionActivity";
 import { noteAutopilotOutcome } from "./autopilotStreakMonitor";
 import { recordBlockedOutcome, SKIPPED_SIZING_CODE } from "./blockedOutcomeStore";
-import { predictionStore } from "./predictionStore";
-import { scoreSetupQuality } from "./setupQualityScore";
 
 let started = false;
 
@@ -33,14 +31,6 @@ let started = false;
 // through -- never a blind resend of a now-stale order.
 const MAX_EXECUTION_RETRIES = 2;
 const EXECUTION_RETRY_DELAY_MS = 4000;
-
-/** Setup-quality floor check (see executionConfig.ts's minSetupQuality). A missing
- * regime scores as "range", which applies the trend-mismatch penalty -- the
- * conservative direction, never inflating the score. minQuality <= 0 disables it. */
-export function setupQualityGate(signal: Signal, regime: MarketRegime | undefined, minQuality: number): { blocked: boolean; quality: number } {
-  const quality = scoreSetupQuality(signal, regime ?? "range").total;
-  return { blocked: minQuality > 0 && quality < minQuality, quality };
-}
 
 export function isTransientConnectionError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
@@ -189,25 +179,6 @@ export function startAutoExecutionListener(): void {
     if (event.signal.source === "trend_continuation" && !loadExecutionConfig(accountKey).trendContinuationEnabled) {
       recordOutcome(event.signal, accountKey, "blocked: trend_continuation_disabled");
       return;
-    }
-
-    // Setup-quality floor (see executionConfig.ts's minSetupQuality). SMC only -- the
-    // score is meaningless for the other engines. The regime comes from the same SMC
-    // prediction metaApiConnection.ts stores just BEFORE publishing this signal; if it's
-    // somehow missing, "range" is used, which applies the trend-mismatch penalty (the
-    // conservative direction -- never inflates the score). Silent, like the
-    // config-disabled checks above: a standing filter, not a surprise.
-    if (event.signal.source === "smc") {
-      const minQuality = loadExecutionConfig(accountKey).minSetupQuality;
-      if (minQuality > 0) {
-        const regime = predictionStore.get(event.signal.pair, event.signal.timeframe, "smc")?.regime;
-        const { blocked, quality } = setupQualityGate(event.signal, regime, minQuality);
-        if (blocked) {
-          console.log(`[auto-execution] skip ${event.signal.pair} ${event.signal.id} (${accountKey}): setup quality ${quality} < min ${minQuality}`);
-          recordOutcome(event.signal, accountKey, "blocked: setup_quality_below_min");
-          return;
-        }
-      }
     }
 
     // See AUTO_EXECUTION_EXCLUDED_PAIRS's own doc comment (types.ts) -- LIVE only,
