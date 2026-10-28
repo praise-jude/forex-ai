@@ -63,7 +63,7 @@ export function evaluatePositionForManagement(
     return { type: "arm_trailing", distance };
   }
   if (!state.breakEvenApplied && r >= config.breakEvenTriggerR) {
-    return { type: "break_even", newStopLoss: trade.requestedEntry };
+    return { type: "break_even", newStopLoss: breakEvenPrice(trade, currentPrice) };
   }
   return { type: "none" };
 }
@@ -72,6 +72,23 @@ export function evaluatePositionForManagement(
 // modified no more often than once every 15 seconds) -- this is only how often the ARM
 // decision is re-checked, not how often the stop itself moves once trailing is armed
 // (that part runs server-side, on MetaApi's own infrastructure, independent of this poll).
+/**
+ * The stop level that makes this trade a true break-even: the price it ACTUALLY filled
+ * at, not the price it asked for. Using requestedEntry (the old behavior) turned slippage
+ * into a locked-in result -- a worse fill was "protected" at a small loss, a better one
+ * at a small gain (live journal, 2026-10-28: USOIL closed at -0.06R and +0.08R, USD/CAD at
+ * +0.13R, each exactly at its requested entry). Falls back to requestedEntry when the
+ * fill is unknown or would sit on the wrong side of the current price (a broker would
+ * reject that stop) -- requestedEntry is always on the protective side here, since R is
+ * measured from it and this only runs once R is already positive.
+ */
+export function breakEvenPrice(trade: ExecutedTrade, currentPrice: number): number {
+  const filled = trade.filledEntry;
+  if (filled === undefined) return trade.requestedEntry;
+  const protective = trade.direction === "long" ? filled < currentPrice : filled > currentPrice;
+  return protective ? filled : trade.requestedEntry;
+}
+
 const POLL_INTERVAL_MS = 30_000;
 
 const globalKey = Symbol.for("forex-ai.positionManager");
@@ -155,7 +172,7 @@ async function runAccountCycle(accountKey: AccountKey): Promise<void> {
       // Same break-even move the break_even action below performs -- applied here too
       // (and breakEvenApplied set alongside partialCloseApplied) so that branch never
       // redundantly re-fires next cycle.
-      const beResult = await modifyPosition(brokerPositionId, { stopLoss: trade.requestedEntry, takeProfit: live.takeProfit }, accountKey);
+      const beResult = await modifyPosition(brokerPositionId, { stopLoss: breakEvenPrice(trade, live.currentPrice), takeProfit: live.takeProfit }, accountKey);
       globalState.positionStates.set(stateKey, { ...positionState, partialCloseApplied: true, breakEvenApplied: true });
       console.log(
         `[position-manager] partial-closed ${volume} lots of ${trade.pair} (${brokerPositionId}, ${accountKey}) at TP1${beResult.success ? ", moved remainder to break-even" : ` (break-even move failed: ${beResult.message})`}`
