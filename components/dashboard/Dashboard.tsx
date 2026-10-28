@@ -319,7 +319,7 @@ export function Dashboard() {
       <AutopilotStatus predictions={flatPredictions} signals={signals} marketsMonitored={PAIRS.length} />
       <ClosestToFiringPanel predictions={flatPredictions} />
       <ManualIdeasPanel predictions={flatPredictions} />
-      <OnDemandSignalWidget subscribeStream={subscribeStream} />
+      <OnDemandSignalWidget subscribeStream={subscribeStream} plan={manualPlan} />
       <ManualTradeWidget />
 
       <div className="grid grid-cols-1 gap-4 *:min-w-0 lg:grid-cols-[220px_minmax(0,1fr)_260px]">

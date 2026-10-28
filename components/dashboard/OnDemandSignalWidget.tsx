@@ -10,6 +10,8 @@ import { PriceChart, type StreamSubscribe } from "./PriceChart";
 import { AnalysisProgressScreen } from "./AnalysisProgressScreen";
 import { AnalysisResultCard, qualifyingSignal } from "./AnalysisResultCard";
 import { SignalWeakeningMonitor } from "./SignalWeakeningMonitor";
+import { useExplainModes } from "./ExplainTradePanel";
+import type { ManualPlan } from "./manualPlan";
 
 /**
  * Pick any tracked pair, press Analyze Trade, and watch a real, multi-stage analysis
@@ -29,6 +31,9 @@ interface OnDemandSignalWidgetProps {
    * (e.g. in a future page without the main dashboard's stream) without a caller ever
    * having to supply it. */
   subscribeStream?: StreamSubscribe;
+  /** The Manual trade widget's in-progress plan, so this chart also shows it as A -> B
+   * with SL before it's placed (when it's for the pair checked here). */
+  plan?: ManualPlan | null;
 }
 
 // Mirrors app/api/signals/evaluate/publish/route.ts's own MIN_CONFIDENCE_TO_PLACE -- kept
@@ -39,7 +44,9 @@ const MIN_CONFIDENCE_TO_PLACE = 70;
 
 const NO_STREAM: StreamSubscribe = () => () => {};
 
-export function OnDemandSignalWidget({ subscribeStream = NO_STREAM }: OnDemandSignalWidgetProps) {
+export function OnDemandSignalWidget({ subscribeStream = NO_STREAM, plan = null }: OnDemandSignalWidgetProps) {
+  // Same shared Explain switch as the main chart, so A/B labels match everywhere.
+  const [explainModes] = useExplainModes();
   const [pair, setPair] = useState<Pair>(PAIRS[0]);
   const [timeframe, setTimeframe] = useState<Timeframe>("15m");
   const [analyzing, setAnalyzing] = useState(false);
@@ -211,7 +218,14 @@ export function OnDemandSignalWidget({ subscribeStream = NO_STREAM }: OnDemandSi
               Nothing chart-specific is computed here; it's fed a real projection of
               this widget's own on-demand result (see chartPrediction above). */}
           <div className="mt-2.5 h-80 overflow-hidden rounded-lg border border-white/10">
-            <PriceChart pair={pair} timeframe={timeframe} subscribeStream={subscribeStream} prediction={chartPrediction} />
+            <PriceChart
+              pair={pair}
+              timeframe={timeframe}
+              subscribeStream={subscribeStream}
+              prediction={chartPrediction}
+              explain={explainModes.explain}
+              plan={plan}
+            />
           </div>
         </div>
       )}
