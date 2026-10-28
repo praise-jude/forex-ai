@@ -191,3 +191,53 @@ export function pipelineStages(evaluation: SignalEvaluation, source: "smc" | "me
     status: failIndex === -1 ? "not_reached" : i < failIndex ? "pass" : i === failIndex ? "fail" : "not_reached",
   }));
 }
+
+/**
+ * The same reasons as describeNoTradeReason, in plain words for a beginner -- used by
+ * the Explain Trade panel and JUDE's explain_trade tool, which promise simple language.
+ * describeNoTradeReason stays the precise, engine-level wording for the detail cards.
+ */
+export function beginnerNoTradeReason(reason: NoTradeReason): string {
+  const side = (d: "long" | "short") => (d === "long" ? "buy" : "sell");
+  switch (reason.code) {
+    case "outside_killzone":
+      return "The main robot only trades during the busy London morning and New York afternoon hours, and it's outside those hours now — so it isn't looking for trades. Check again in the next session.";
+    case "no_setup":
+      return "Price hasn't made the pattern the robot waits for (a fake-out past a recent high or low, then a clear turn back). Nothing to trade yet — patience.";
+    case "trend_disagreement":
+      return `There was a possible ${side(reason.impliedDirection)}, but the bigger charts point the other way. Trading against the big trend is risky, so it was skipped.`;
+    case "weak_trend_adx":
+      return "The market is drifting without a real trend, so moves are unreliable. No trade.";
+    case "low_volatility":
+      return "The market is too quiet right now — price isn't moving enough to reach a target. No trade.";
+    case "below_threshold":
+      return `A possible ${reason.impliedDirection ? side(reason.impliedDirection) : "trade"} was found, but it wasn't strong enough to pass the robot's quality checks.`;
+    case "news_blackout":
+      return `A possible ${side(reason.impliedDirection)} was found, but big ${reason.currency} news ("${reason.event}") is due in about ${Math.round(reason.minutesUntil)} minutes. News can swing price wildly, so the robot waits.`;
+    case "weekend_close_blackout":
+      return `A possible ${side(reason.impliedDirection)} was found, but the market closes for the weekend soon. Holding a trade over the weekend is risky, so it was skipped.`;
+    case "signer_b_neutral":
+      return `A possible ${side(reason.impliedDirection)} was found, but the second, independent check couldn't confirm it. Both must agree, so no trade.`;
+    case "signer_conflict":
+      return "The two independent checks disagree on the direction, so the robot stays out.";
+    case "m5_not_confirmed":
+      return `A possible ${side(reason.impliedDirection)} was found, but the latest 5-minute candle didn't move in that direction to confirm it.`;
+    case "not_ranging":
+    case "no_range_detected":
+      return "The range robot only trades when price is bouncing between a clear floor and ceiling, and it isn't right now.";
+    case "no_boundary_touch":
+      return "Price is in a range but hasn't reached the floor or ceiling yet, so there's no good entry.";
+    case "range_below_threshold":
+      return `A possible range ${side(reason.impliedDirection)} was found, but it wasn't strong enough.`;
+    case "not_trending":
+      return "The trend robot only trades in a clear trend, and there isn't one right now.";
+    case "no_higher_timeframe_confluence":
+      return `A possible ${side(reason.impliedDirection)} was found, but the bigger charts don't agree with it.`;
+    case "no_pullback_reset":
+      return `The trend points ${reason.impliedDirection === "long" ? "up" : "down"}, but price hasn't pulled back yet for a better-priced entry.`;
+    default: {
+      const unhandled: never = reason;
+      return describeNoTradeReason(unhandled);
+    }
+  }
+}

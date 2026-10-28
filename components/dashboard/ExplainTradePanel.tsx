@@ -3,7 +3,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
 import { formatPrice } from "@/lib/market/format";
-import { describeNoTradeReason } from "@/lib/market/noTradeReason";
+import { beginnerNoTradeReason } from "@/lib/market/noTradeReason";
 import { explainTrade, type ExplainCandle, type ExplainTrade, type TradeExplanation } from "@/lib/market/tradeExplainer";
 import type { OpenPosition, Pair, PredictionUpdate, Timeframe } from "@/lib/market/types";
 import type { ManualPlan } from "./manualPlan";
@@ -127,7 +127,7 @@ export function ExplainTradePanel({ pair, timeframe, prediction, plan, modes, on
   }, [position, plan, pair, matchingPrediction]);
 
   const noTradeReason =
-    matchingPrediction?.evaluation.status === "no_trade" ? describeNoTradeReason(matchingPrediction.evaluation.reason, matchingPrediction.regime) : null;
+    matchingPrediction?.evaluation.status === "no_trade" ? beginnerNoTradeReason(matchingPrediction.evaluation.reason) : null;
 
   const explanation = useMemo(
     () =>

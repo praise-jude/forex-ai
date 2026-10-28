@@ -10,7 +10,7 @@ import { PriceChart, type StreamSubscribe } from "./PriceChart";
 import { AnalysisProgressScreen } from "./AnalysisProgressScreen";
 import { AnalysisResultCard, qualifyingSignal } from "./AnalysisResultCard";
 import { SignalWeakeningMonitor } from "./SignalWeakeningMonitor";
-import { useExplainModes } from "./ExplainTradePanel";
+import { ExplainTradePanel, useExplainModes } from "./ExplainTradePanel";
 import type { ManualPlan } from "./manualPlan";
 
 /**
@@ -46,7 +46,7 @@ const NO_STREAM: StreamSubscribe = () => () => {};
 
 export function OnDemandSignalWidget({ subscribeStream = NO_STREAM, plan = null }: OnDemandSignalWidgetProps) {
   // Same shared Explain switch as the main chart, so A/B labels match everywhere.
-  const [explainModes] = useExplainModes();
+  const [explainModes, setExplainModes] = useExplainModes();
   const [pair, setPair] = useState<Pair>(PAIRS[0]);
   const [timeframe, setTimeframe] = useState<Timeframe>("15m");
   const [analyzing, setAnalyzing] = useState(false);
@@ -225,6 +225,18 @@ export function OnDemandSignalWidget({ subscribeStream = NO_STREAM, plan = null 
               prediction={chartPrediction}
               explain={explainModes.explain}
               plan={plan}
+            />
+          </div>
+          {/* The same beginner A/B/SL read as under the main chart, for the pair checked
+              here -- the consensus card above is engine detail, this is the plain version. */}
+          <div className="mt-2.5">
+            <ExplainTradePanel
+              pair={pair}
+              timeframe={timeframe}
+              prediction={chartPrediction}
+              plan={plan}
+              modes={explainModes}
+              onModesChange={setExplainModes}
             />
           </div>
         </div>

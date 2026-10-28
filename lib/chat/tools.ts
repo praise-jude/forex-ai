@@ -5,7 +5,7 @@ import { loadExecutionConfig } from "../market/executionConfig";
 import { getAccountInformation, getOpenPositions, isAccountConfigured } from "../market/metaApiConnection";
 import { positionStore } from "../market/positionStore";
 import { riskState } from "../market/riskState";
-import { describeNoTradeReason } from "../market/noTradeReason";
+import { beginnerNoTradeReason, describeNoTradeReason } from "../market/noTradeReason";
 import { predictionHeadline, predictionSubline } from "../market/predictionLabel";
 import { scoreSetupQuality } from "../market/setupQualityScore";
 import { getPerformanceBreakdown, getPerformanceStats, tradeJournal, type PerformanceFilter } from "../market/tradeJournal";
@@ -436,7 +436,7 @@ export function buildTools(ctx: ToolContext): ToolDef[] {
         const sig = prediction.evaluation.signal;
         trade = { kind: "signal", direction: sig.direction, entry: sig.entry, stopLoss: sig.stopLoss, takeProfit: sig.takeProfit, confidence: sig.confidence, confluences: sig.confluences };
       }
-      const noTradeReason = prediction?.evaluation.status === "no_trade" ? describeNoTradeReason(prediction.evaluation.reason, prediction.regime) : null;
+      const noTradeReason = prediction?.evaluation.status === "no_trade" ? beginnerNoTradeReason(prediction.evaluation.reason) : null;
 
       return JSON.stringify({
         pair,
