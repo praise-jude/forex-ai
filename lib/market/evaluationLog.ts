@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { getOptionalDb } from "../db/optionalClient";
 import { retryingInsert } from "../db/retryingInsert";
 import { evaluationLog as evaluationLogTable } from "../db/tradingSchema";
@@ -166,14 +166,55 @@ export async function getEvaluationSummary(sinceMs: number): Promise<EvaluationS
 }
 
 const globalKey = Symbol.for("forex-ai.evaluationLog.pruneState");
-type GlobalWithPruneState = typeof globalThis & { [globalKey]?: { intervalStarted: boolean } };
+type GlobalWithPruneState = typeof globalThis & { [globalKey]?: { intervalStarted: boolean; running?: boolean } };
 const g = globalThis as GlobalWithPruneState;
-const pruneState = g[globalKey] ?? (g[globalKey] = { intervalStarted: false });
+const pruneState = g[globalKey] ?? (g[globalKey] = { intervalStarted: false, running: false });
 
-async function pruneOnce(): Promise<void> {
+// Real, confirmed incident (2026-10-29): production still held rows from 2026-09-01,
+// ~58 days past RETENTION_MS, ~6.4M rows total. The old version only ever pruned from
+// inside setInterval, so the first prune waited a full PRUNE_INTERVAL_MS (6h) after
+// boot -- and with Railway redeploying on every push (often several times a day), the
+// process rarely lived that long, so pruning effectively never ran. Now: one prune a few
+// minutes after boot (after startup traffic settles), then every PRUNE_INTERVAL_MS.
+//
+// Deletes run in bounded batches rather than one unbounded DELETE: the first catch-up
+// pass has millions of rows to remove, and a single statement that size holds locks and
+// bloats WAL long enough to slow live evaluation inserts (or hit a statement timeout and
+// remove nothing at all). A short pause between batches keeps it a background trickle.
+const PRUNE_FIRST_RUN_DELAY_MS = 3 * 60 * 1000;
+const PRUNE_BATCH_SIZE = 5000;
+const PRUNE_BATCH_PAUSE_MS = 250;
+// Safety cap per run (~2.5M rows) so one run can never spin forever; the next scheduled
+// run picks up wherever this one stopped.
+const PRUNE_MAX_BATCHES_PER_RUN = 500;
+
+export async function pruneOnce(): Promise<number> {
   const db = getOptionalDb();
-  if (!db) return;
-  await db.delete(evaluationLogTable).where(lt(evaluationLogTable.createdAt, new Date(Date.now() - RETENTION_MS)));
+  if (!db) return 0;
+  if (pruneState.running) return 0;
+  pruneState.running = true;
+  let totalDeleted = 0;
+  try {
+    const cutoff = new Date(Date.now() - RETENTION_MS);
+    for (let batch = 0; batch < PRUNE_MAX_BATCHES_PER_RUN; batch++) {
+      const deleted = await db
+        .delete(evaluationLogTable)
+        .where(
+          inArray(
+            evaluationLogTable.id,
+            db.select({ id: evaluationLogTable.id }).from(evaluationLogTable).where(lt(evaluationLogTable.createdAt, cutoff)).limit(PRUNE_BATCH_SIZE)
+          )
+        )
+        .returning({ id: evaluationLogTable.id });
+      totalDeleted += deleted.length;
+      if (deleted.length < PRUNE_BATCH_SIZE) break;
+      await new Promise((resolve) => setTimeout(resolve, PRUNE_BATCH_PAUSE_MS));
+    }
+  } finally {
+    pruneState.running = false;
+  }
+  if (totalDeleted > 0) console.log(`[evaluationLog] pruned ${totalDeleted} rows older than ${RETENTION_MS / 86_400_000} days`);
+  return totalDeleted;
 }
 
 /** Called once from bootstrap.ts. Idempotent (intervalStarted guard) -- safe to call on
@@ -182,9 +223,11 @@ async function pruneOnce(): Promise<void> {
 export function startEvaluationLogPruning(): void {
   if (pruneState.intervalStarted) return;
   pruneState.intervalStarted = true;
-  setInterval(() => {
+  const run = () => {
     void pruneOnce().catch((error: unknown) => console.error("[evaluationLog] pruning failed:", error));
-  }, PRUNE_INTERVAL_MS);
+  };
+  setTimeout(run, PRUNE_FIRST_RUN_DELAY_MS);
+  setInterval(run, PRUNE_INTERVAL_MS);
 }
 
 // --- Health monitor: catches the analysis pipeline going silent even when the MT5
