@@ -3,6 +3,7 @@ import { signalStore } from "./signalStore";
 import { eventBus } from "./eventBus";
 import { sendNotification } from "./pushNotifier";
 import { formatPrice } from "./format";
+import { isFromDisabledEngine } from "./signalVisibility";
 
 /**
  * The single funnel every newly-created signal passes through, regardless of origin (the
@@ -19,6 +20,8 @@ export function publishSignal(signal: Signal): void {
   // dashboard, and not worth interrupting a phone for either (matches the web
   // dashboard's own toast/voice-announce behavior in Dashboard.tsx).
   if (signal.tier === "watch") return;
+  // An engine the operator switched off never pings the phone/Telegram -- see signalVisibility.ts.
+  if (isFromDisabledEngine(signal)) return;
 
   const directionLabel = signal.direction === "long" ? "BUY" : "SELL";
   void sendNotification({

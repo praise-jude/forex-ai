@@ -1,5 +1,6 @@
 import { eventBus } from "@/lib/market/eventBus";
 import type { StreamEvent } from "@/lib/market/types";
+import { isFromDisabledEngine } from "@/lib/market/signalVisibility";
 
 export const runtime = "nodejs";
 
@@ -14,6 +15,8 @@ export async function GET(request: Request) {
 
       const send = (event: StreamEvent) => {
         if (closed) return;
+        // No cards, toasts or voice for an engine the operator switched off (signalVisibility.ts).
+        if (event.type === "signal" && isFromDisabledEngine(event.signal)) return;
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
       };
 

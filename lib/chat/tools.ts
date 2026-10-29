@@ -18,6 +18,7 @@ import { priceStore } from "../market/priceStore";
 import { formatPrice } from "../market/format";
 import { currentManualConfidence } from "../market/manualConfidenceCheck";
 import { explainTrade, type ExplainTrade } from "../market/tradeExplainer";
+import { isFromDisabledEngine } from "../market/signalVisibility";
 
 function dayKeyFor(nowMs: number): string {
   return new Date(nowMs).toISOString().slice(0, 10);
@@ -145,7 +146,7 @@ export function buildTools(ctx: ToolContext): ToolDef[] {
       return JSON.stringify(
         signalStore
           .all()
-          .filter((signal) => signal.tier !== "watch")
+          .filter((signal) => signal.tier !== "watch" && !isFromDisabledEngine(signal))
           .map((signal) => {
             // TradingView-sourced signals carry hardcoded placeholder direction/entry
             // scores (see tradingViewWebhook.ts), never real SMC-derived ones -- a
