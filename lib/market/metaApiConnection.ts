@@ -148,9 +148,14 @@ const LIVE_MARKET_DATA_SUBSCRIPTIONS: MarketDataSubscription[] = [
 // which defeated the point of tracking it), and USD/CHF left the active set entirely the
 // same day. The machinery stays: this account's server-side credit budget has forced
 // symbols into these tiers before (see the PAIRS history comment in types.ts) and may
-// again.
+// again -- and it did: on 2026-10-29 the account logged 2,185 "downgraded due to rate
+// limits" events in six hours and no signal reached the autopilot all day. USD/CAD (951)
+// and XAG/USD (590) took most of them, so both drop to quotes + 1h here, freeing 4 of the
+// 24 live streams. Their 15m/30m candles still arrive via refreshStaleLivePairsOnce's
+// REST safety net (which covers every PAIR x SIGNAL_TIMEFRAME), so both engines keep
+// working on them -- just from polled rather than streamed candles.
 const QUOTE_ONLY_PAIRS = new Set<Pair>([]);
-const REDUCED_CANDLE_PAIRS = new Set<Pair>([]);
+const REDUCED_CANDLE_PAIRS = new Set<Pair>(["USD/CAD", "XAG/USD"]);
 
 function liveSubscriptionsForPair(pair: Pair): MarketDataSubscription[] {
   if (QUOTE_ONLY_PAIRS.has(pair)) return [{ type: "quotes" }];
@@ -985,8 +990,13 @@ async function refreshPairTimeframeFromRest(account: HistoricalCandleSource, pai
 }
 
 async function refreshDowngradedPairsOnce(account: HistoricalCandleSource): Promise<void> {
-  for (const pair of downgradedPairs) {
+  // REDUCED_CANDLE_PAIRS never stream 15m/30m at all, so they get the same per-minute REST
+  // poll a downgraded pair does -- otherwise only the much slower stale-pair safety net
+  // (2+ bars old) would ever feed them, and their signals would fire a bar or two late.
+  // Their 1h still streams, so it's skipped unless the pair is genuinely downgraded too.
+  for (const pair of new Set<Pair>([...downgradedPairs, ...REDUCED_CANDLE_PAIRS])) {
     for (const timeframe of SIGNAL_TIMEFRAMES) {
+      if (!downgradedPairs.has(pair) && timeframe === "1h") continue;
       await refreshPairTimeframeFromRest(account, pair, timeframe, "downgraded-pair");
     }
   }
@@ -1081,7 +1091,9 @@ function startDowngradedCandleRefresh(account: HistoricalCandleSource): void {
   if (downgradedRefreshState.intervalStarted) return;
   downgradedRefreshState.intervalStarted = true;
   setInterval(() => {
-    if (downgradedRefreshState.account && downgradedPairs.size > 0) void refreshDowngradedPairsOnce(downgradedRefreshState.account);
+    if (downgradedRefreshState.account && (downgradedPairs.size > 0 || REDUCED_CANDLE_PAIRS.size > 0)) {
+      void refreshDowngradedPairsOnce(downgradedRefreshState.account);
+    }
   }, DOWNGRADED_REFRESH_INTERVAL_MS);
 }
 
