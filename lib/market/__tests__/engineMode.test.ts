@@ -110,10 +110,9 @@ describe("checkEngineModeAfterRestart", () => {
     expect(sendNotification).not.toHaveBeenCalled();
   });
 
-  it("resolves without throwing even if the DB read rejects", async () => {
-    // Read fails, but persistMode's own write (called unconditionally afterward) still
-    // needs a working insert chain -- this isn't testing persistMode, just confirming a
-    // broken read alone can't take the whole restart check down.
+  it("resolves without throwing if the DB read keeps rejecting, and alerts that the autopilot is OFF", async () => {
+    // A broken read alone can't take the whole restart check down -- but it must no
+    // longer be silent (2026-10-29: LIVE sat off through the London open unnoticed).
     getOptionalDb.mockReturnValue({
       ...fakeDb([]),
       select: () => ({
@@ -124,8 +123,31 @@ describe("checkEngineModeAfterRestart", () => {
         }),
       }),
     });
-    await expect(checkEngineModeAfterRestart()).resolves.toBeUndefined();
+    const noSleep = vi.fn(() => Promise.resolve());
+    await expect(checkEngineModeAfterRestart(noSleep)).resolves.toBeUndefined();
     expect(getEngineMode()).toBe("analysis");
+    expect(noSleep).toHaveBeenCalled();
+    expect(sendNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ category: "engine_mode_reset", title: expect.stringContaining("Autopilot is OFF") })
+    );
+  });
+
+  it("retries a failing DB read and still hands back a pre-restart LIVE once the DB answers", async () => {
+    let calls = 0;
+    getOptionalDb.mockReturnValue({
+      ...fakeDb([]),
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            limit: () => (++calls <= 2 ? Promise.reject(new Error("ETIMEDOUT")) : Promise.resolve([{ mode: "live" }])),
+          }),
+        }),
+      }),
+    });
+    const previousMode = await checkEngineModeAfterRestart(() => Promise.resolve());
+    expect(calls).toBe(3);
+    expect(previousMode).toBe("live");
+    expect(sendNotification).not.toHaveBeenCalled();
   });
 });
 

@@ -16,6 +16,11 @@ const SINGLETON_ID = "singleton";
 // can tell "what was this set to right before the process that just booted" apart from
 // "the app has never run before" (and, for DEMO specifically, checkEngineModeAfterRestart
 // itself is what actually re-arms it -- this function just records the outcome either way).
+// How long checkEngineModeAfterRestart keeps retrying its DB read (~4 minutes in all) --
+// long enough to ride out a Postgres restart, short enough that the "Autopilot is OFF"
+// alert still lands well before the 30-minute Analysis reminder would.
+const READ_RETRY_DELAYS_MS = [1_000, 3_000, 10_000, 30_000, 60_000, 120_000];
+
 async function persistMode(mode: EngineMode): Promise<void> {
   const db = getOptionalDb();
   if (!db) return;
@@ -154,8 +159,8 @@ export function startEngineModeReminder(): void {
     if (state.mode !== "analysis") return;
     void sendNotification({
       category: "engine_mode_reset",
-      title: "JUDE AI — Autopilot is still Analysis-only",
-      body: "No auto-trading is happening -- Engine Mode has been sitting on Analysis. Enable Demo or Live in Settings if this isn't intentional.",
+      title: "JUDE AI — Autopilot is OFF (Analysis)",
+      body: "NO trades will fire -- Engine Mode is still on Analysis. Open the dashboard and switch Engine Mode to LIVE if you want the autopilot trading.",
     });
   }, ANALYSIS_REMINDER_INTERVAL_MS);
 }
@@ -207,12 +212,39 @@ export function autoExecutionAccount(mode: EngineMode): AccountKey | null {
  * hand it to liveModeRecovery.ts. No-ops silently (returns undefined) when DATABASE_URL
  * isn't set, same as every other DB touch in this file.
  */
-export async function checkEngineModeAfterRestart(): Promise<EngineMode | undefined> {
+export async function checkEngineModeAfterRestart(
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+): Promise<EngineMode | undefined> {
   const db = getOptionalDb();
   if (!db) return undefined;
 
+  // Real incident (2026-10-29 04:11Z): Railway restarted Postgres at the same moment this
+  // app booted, the single read below failed, and the function returned undefined -- so
+  // liveModeRecovery never even tried to re-arm LIVE and nothing told the operator. The
+  // autopilot sat on ANALYSIS through the London open. Retry for a few minutes, and if the
+  // DB still can't say what the mode was, alert loudly instead of staying silent.
+  let rows: { mode: string }[] | null = null;
+  for (let attempt = 0; attempt <= READ_RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      rows = await db.select().from(engineModeState).where(eq(engineModeState.id, SINGLETON_ID)).limit(1);
+      break;
+    } catch (error) {
+      console.error(`[engineMode] reading the pre-restart mode failed (attempt ${attempt + 1}):`, error);
+      if (attempt < READ_RETRY_DELAYS_MS.length) await sleep(READ_RETRY_DELAYS_MS[attempt]);
+    }
+  }
+  if (rows === null) {
+    void sendNotification({
+      category: "engine_mode_reset",
+      title: "JUDE AI — Autopilot is OFF after restart",
+      body:
+        "The app restarted but couldn't reach its database to check whether LIVE was on, so it's staying on Analysis -- NO trades will fire. " +
+        "Open the dashboard and switch Engine Mode to LIVE.",
+    });
+    return undefined;
+  }
+
   try {
-    const rows = await db.select().from(engineModeState).where(eq(engineModeState.id, SINGLETON_ID)).limit(1);
     const previousMode = rows[0]?.mode as EngineMode | undefined;
 
     if (previousMode === "demo") {
