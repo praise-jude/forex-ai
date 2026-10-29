@@ -821,6 +821,10 @@ export interface NotificationPrefs {
    * this is the one alert that catches "autopilot looks fine but has quietly stopped
    * thinking", which nothing else on the dashboard would otherwise surface. */
   engineHealthAlerts: boolean;
+  /** Rings the phone (its own channel + tune) when a new manual trade idea appears -- a
+   * setup between the Manual-ideas floor and the autopilot's floor, which the autopilot
+   * won't take (see manualIdeaAlerts.ts). Defaults ON (operator request 2026-10-29). */
+  manualIdeas: boolean;
   minConfidence: number;
 }
 
@@ -842,6 +846,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   sessionAlerts: true,
   calibrationUpdates: true,
   engineHealthAlerts: true,
+  manualIdeas: true,
   minConfidence: 80,
 };
 
@@ -859,7 +864,8 @@ export type NotificationCategory =
   | "signal_blocked"
   | "session_alert"
   | "calibration_update"
-  | "engine_health";
+  | "engine_health"
+  | "manual_idea";
 
 export type DevicePlatform = "ios" | "android" | "web";
 

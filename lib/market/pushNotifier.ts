@@ -21,6 +21,7 @@ const PREF_KEY_FOR_CATEGORY: Record<NotificationCategory, keyof PushDevice["noti
   session_alert: "sessionAlerts",
   calibration_update: "calibrationUpdates",
   engine_health: "engineHealthAlerts",
+  manual_idea: "manualIdeas",
 };
 
 let cachedClient: Expo | null = null;
@@ -42,6 +43,11 @@ export interface NotificationPayload {
   data?: Record<string, unknown>;
   /** Only buy_signal/sell_signal are gated by a device's minConfidence; omit for others. */
   confidence?: number;
+  /** A sound bundled into the mobile app (e.g. "manual_idea.wav"); defaults to "default". */
+  sound?: string;
+  /** Android notification channel the mobile app created for this sound; Android plays the
+   * CHANNEL's sound, so a custom sound needs its own channel. Omit for the default one. */
+  channelId?: string;
 }
 
 function eligibleDevices(payload: NotificationPayload): PushDevice[] {
@@ -91,7 +97,8 @@ export async function sendNotification(payload: NotificationPayload): Promise<vo
     title: payload.title,
     body: payload.body,
     data: { category: payload.category, ...payload.data },
-    sound: "default",
+    sound: payload.sound ?? "default",
+    ...(payload.channelId ? { channelId: payload.channelId } : {}),
     priority: "high",
   }));
 

@@ -6,6 +6,7 @@ import { startEvaluationLogPruning, startEvaluationHealthMonitor } from "./evalu
 import { hydrateAutopilotLock } from "./autopilotLock";
 import { hydrateEngineToggles } from "./engineToggles";
 import { startAutoExecutionListener } from "./autoExecutionListener";
+import { startManualIdeaAlerts } from "./manualIdeaAlerts";
 import { startConnectionWatcher } from "./connectionWatcher";
 import { startConnectionWatchdog } from "./connectionWatchdog";
 import { startNewsFilter } from "./newsFilter";
@@ -171,4 +172,5 @@ export function startMarketEngine(): void {
   startDailyDigest();
   startHourlyActivitySummary();
   startSessionAlerts();
+  startManualIdeaAlerts();
 }

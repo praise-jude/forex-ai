@@ -17,6 +17,7 @@ const PREF_KEYS: (keyof NotificationPrefs)[] = [
   "sessionAlerts",
   "calibrationUpdates",
   "engineHealthAlerts",
+  "manualIdeas",
   "minConfidence",
 ];
 
