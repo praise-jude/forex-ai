@@ -76,7 +76,25 @@ export interface TradeExplanation {
   timing: { bars: number; text: string } | null;
   /** What may happen once B is reached, from where B sits against support/resistance. */
   afterTarget: string | null;
+  /** The candles' own "possible next move" -- only when there's no engine trade/plan/
+   * position to explain. A candle read, never an engine signal; null without enough data. */
+  nextMove: (NextMove & { text: string }) | null;
 }
+
+export type NextMove =
+  | { lean: "unclear" }
+  | {
+      lean: "up" | "down";
+      /** Current price -- where a market order would fill now (A). */
+      entry: number;
+      /** B: the nearest resistance (up) / support (down), or a 3-average-candle projection
+       * when price is already beyond it. */
+      target: number;
+      targetKind: "resistance" | "support" | "projection";
+      /** SL: just beyond the last ANALYSED_CANDLE_COUNT finished candles' extreme. */
+      stop: number;
+      bars: number;
+    };
 
 export const ANALYSED_CANDLE_COUNT = 5;
 export const LOW_CONFIDENCE_THRESHOLD = 70;
@@ -299,6 +317,91 @@ function describeNextCandle(recent: ExplainCandle[]): { lean: "up" | "down" | "u
   return { lean: "unclear", text: "No clear lean for the next candle — the recent candles are mixed, so neither side has the upper hand right now." };
 }
 
+/**
+ * "Where may price go next, and how would I trade that?" from the candles alone (operator
+ * request 2026-10-29 -- the A/B drawing only ever appeared once an engine had a trade).
+ * Direction is the same next-candle lean the panel already states; the target is the
+ * nearest support/resistance in that direction; the stop sits just beyond the recent
+ * candles. Exported so the chart draws exactly the path the panel describes.
+ */
+export function estimateNextMove(candles: ExplainCandle[]): NextMove | null {
+  const closed = candles.slice(0, -1);
+  const recent = closed.slice(-ANALYSED_CANDLE_COUNT);
+  const window = closed.slice(-SR_LOOKBACK);
+  if (recent.length < 3 || window.length < 5) return null;
+  const lean = describeNextCandle(recent).lean;
+  if (lean === "unclear") return { lean };
+
+  const entry = candles[candles.length - 1].close;
+  const avgRange = window.reduce((sum, c) => sum + (c.high - c.low), 0) / window.length;
+  if (avgRange <= 0) return null;
+  const resistance = Math.max(...window.map((c) => c.high));
+  const support = Math.min(...window.map((c) => c.low));
+  const buffer = avgRange * 0.2;
+
+  let target: number;
+  let targetKind: "resistance" | "support" | "projection";
+  let stop: number;
+  if (lean === "up") {
+    const roomToResistance = resistance - entry;
+    if (roomToResistance > avgRange) {
+      target = resistance;
+      targetKind = "resistance";
+    } else {
+      target = entry + avgRange * 3;
+      targetKind = "projection";
+    }
+    stop = Math.min(...recent.map((c) => c.low)) - buffer;
+    if (stop >= entry) stop = entry - avgRange;
+  } else {
+    const roomToSupport = entry - support;
+    if (roomToSupport > avgRange) {
+      target = support;
+      targetKind = "support";
+    } else {
+      target = entry - avgRange * 3;
+      targetKind = "projection";
+    }
+    stop = Math.max(...recent.map((c) => c.high)) + buffer;
+    if (stop <= entry) stop = entry + avgRange;
+  }
+  return { lean, entry, target, targetKind, stop, bars: estimateBarsToTarget(candles, entry, target) ?? 3 };
+}
+
+function describeNextMove(input: ExplainInput): (NextMove & { text: string }) | null {
+  if (input.trade) return null;
+  const move = estimateNextMove(input.candles);
+  if (!move) return null;
+  if (move.lean === "unclear") {
+    return { ...move, text: "No clear next move — the recent candles are mixed. The safest choice is to wait for a clearer picture." };
+  }
+  const up = move.lean === "up";
+  const where =
+    move.targetKind === "projection"
+      ? `about ${input.format(move.target)} (price is already near the recent ${up ? "ceiling" : "floor"}, so this is a projection)`
+      : `${input.format(move.target)}, the recent ${up ? "ceiling (resistance)" : "floor (support)"}`;
+  const risk = Math.abs(move.entry - move.stop);
+  const reward = Math.abs(move.target - move.entry);
+  const rr = risk > 0 ? `1:${(reward / risk).toFixed(1)}` : "—";
+  const text =
+    `Possible next move: ${up ? "UP" : "DOWN"} toward ${where}, in about ${move.bars} candle${move.bars === 1 ? "" : "s"} (~${formatSpan(move.bars * input.barMs)}). ` +
+    `If you trade it yourself: ${up ? "BUY" : "SELL"} — A (entry) now ~${input.format(move.entry)}, B (take profit) ${input.format(move.target)}, ` +
+    `SL ${input.format(move.stop)} (just ${up ? "below" : "above"} the last ${ANALYSED_CANDLE_COUNT} candles). Risk/Reward ${rr}. ` +
+    "This comes from reading the candles, not an engine signal — treat it as LOW CONFIDENCE and use the stop.";
+  // Cross-check with the engine's own D1/H4 read -- the same higher-timeframe trend the
+  // autopilot's trend-agreement gate uses -- so a counter-trend read is flagged plainly.
+  const want = up ? "bullish" : "bearish";
+  const t = input.trends;
+  const agreement = !t
+    ? ""
+    : t.d1 === want && t.h4 === want
+      ? " ✅ The engine's bigger trend (daily and 4-hour) agrees with this direction."
+      : t.d1 !== want && t.h4 !== want && t.d1 !== "neutral" && t.h4 !== "neutral"
+        ? " ⚠ The engine's bigger trend (daily and 4-hour) points the OTHER way — this would be a counter-trend trade, extra risky."
+        : " ⚠ The engine's bigger trend is mixed on this direction — extra caution.";
+  return { ...move, text: text + agreement };
+}
+
 function describeYesterday(input: ExplainInput): string | null {
   const daily = input.dailyCandles;
   if (!daily || daily.length < 2) return null;
@@ -361,5 +464,6 @@ export function explainTrade(input: ExplainInput): TradeExplanation {
     yesterday: describeYesterday(input),
     timing: describeTiming(input),
     afterTarget: describeAfterTarget(input, closed),
+    nextMove: describeNextMove(input),
   };
 }

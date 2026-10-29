@@ -9,6 +9,7 @@ import type { OpenPosition, Pair, PredictionUpdate, Timeframe } from "@/lib/mark
 import { TIMEFRAME_MS } from "@/lib/market/timeframes";
 import type { DurationStats } from "@/lib/market/tradeJournal";
 import type { ManualPlan } from "./manualPlan";
+import { MANUAL_PREFILL_EVENT, type ManualPrefillDetail } from "./ManualIdeasPanel";
 
 export interface ExplainModes {
   explain: boolean;
@@ -172,6 +173,8 @@ export function ExplainTradePanel({ pair, timeframe, prediction, plan, modes, on
         <>
           <TradeSummary explanation={explanation} noTradeReason={noTradeReason} />
 
+          {modes.explain && explanation.nextMove && <NextMoveSection pair={pair} move={explanation.nextMove} />}
+
           {modes.explain && (
             <>
               {explanation.trade && trade && <TradeDiagram trade={trade} format={(p) => formatPrice(pair, p)} />}
@@ -239,6 +242,38 @@ export function ExplainTradePanel({ pair, timeframe, prediction, plan, modes, on
         </>
       )}
     </section>
+  );
+}
+
+/** The candles' possible next move when there's no engine trade (tradeExplainer's
+ * nextMove): text, an A/B/SL sketch, and a one-tap hand-off to the Manual trade widget
+ * (which fills its own suggested SL/TP and still needs the operator's click to place). */
+function NextMoveSection({ pair, move }: { pair: Pair; move: NonNullable<TradeExplanation["nextMove"]> }) {
+  if (move.lean === "unclear") {
+    return (
+      <div className="rounded-lg border border-white/10 bg-zinc-950/50 p-3 text-sm">
+        <p className="font-semibold text-zinc-200">Possible next move</p>
+        <p className="mt-0.5 text-zinc-400">{move.text}</p>
+      </div>
+    );
+  }
+  const direction = move.lean === "up" ? "long" : "short";
+  const sketch: ExplainTrade = { kind: "plan", direction, entry: move.entry, stopLoss: move.stop, takeProfit: move.target, confidence: null, confluences: [] };
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
+      <p className="font-semibold text-amber-300">
+        Possible next move: {move.lean === "up" ? "UP ▲" : "DOWN ▼"} <span className="font-normal text-zinc-400">(candle read, not a signal)</span>
+      </p>
+      <TradeDiagram trade={sketch} format={(p) => formatPrice(pair, p)} />
+      <p className="text-zinc-300">{move.text}</p>
+      <button
+        type="button"
+        onClick={() => window.dispatchEvent(new CustomEvent<ManualPrefillDetail>(MANUAL_PREFILL_EVENT, { detail: { pair, direction } }))}
+        className="self-start rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20"
+      >
+        Try this in Manual trade ({move.lean === "up" ? "BUY" : "SELL"} {pair})
+      </button>
+    </div>
   );
 }
 

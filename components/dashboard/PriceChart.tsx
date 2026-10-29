@@ -26,7 +26,7 @@ import { usePolledResource } from "@/lib/hooks/usePolledResource";
 import { describeMeasurement, measureCandleRange } from "@/lib/market/chartMeasurement";
 import type { DurationStats } from "@/lib/market/tradeJournal";
 import { formatDurationRange } from "@/lib/market/format";
-import { analysedCandles, estimateBarsToTarget } from "@/lib/market/tradeExplainer";
+import { analysedCandles, estimateBarsToTarget, estimateNextMove } from "@/lib/market/tradeExplainer";
 import type { ManualPlan } from "./manualPlan";
 
 interface MeasureSelection {
@@ -232,6 +232,7 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction, expla
   const positionPathSeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
   const positionLabelRef = useRef<HTMLDivElement>(null);
   const planLabelRef = useRef<HTMLDivElement>(null);
+  const nextMoveLabelRef = useRef<HTMLDivElement>(null);
   // The operator's own retrospective "what happened from here to here" range check --
   // see MEASURE_COLOR's own doc comment for why this gets a distinct color/series from
   // both the forecast curve and the live position path.
@@ -384,6 +385,7 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction, expla
     if (forecastLabelRef.current) forecastLabelRef.current.style.display = "none";
     if (positionLabelRef.current) positionLabelRef.current.style.display = "none";
     if (planLabelRef.current) planLabelRef.current.style.display = "none";
+    if (nextMoveLabelRef.current) nextMoveLabelRef.current.style.display = "none";
     if (durationLabelRef.current) durationLabelRef.current.style.display = "none";
 
     const addLine = (price: number, color: string, title: string) => {
@@ -485,6 +487,31 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction, expla
         { time: toTime(bTime), position: isLong ? "aboveBar" : "belowBar", color: pathColor, shape: isLong ? "arrowUp" : "arrowDown", text: "B" },
       ]);
       if (planLabelRef.current) planLabelRef.current.style.display = "block";
+      if (rangeBeforeAnnotations) chartRef.current?.timeScale().setVisibleRange(rangeBeforeAnnotations);
+      suppressRangePersistRef.current = false;
+      return;
+    }
+
+    // No trade, plan or signal to draw: with Explain on, show the candles' own possible
+    // next move (tradeExplainer's estimateNextMove -- the same one the panel describes),
+    // dotted and labelled as a candle read so it's never mistaken for an engine signal.
+    const hasSignal = prediction?.pair === pair && prediction.timeframe === timeframe && prediction.evaluation.status === "signal";
+    const moveCandle = candlesRef.current[candlesRef.current.length - 1];
+    const move = explain && !hasSignal ? estimateNextMove(candlesRef.current) : null;
+    if (move && move.lean !== "unclear" && moveCandle) {
+      const up = move.lean === "up";
+      const color = up ? UP_COLOR : DOWN_COLOR;
+      const bTime = moveCandle.time + TIMEFRAME_MS[timeframe] * Math.min(move.bars, 40);
+      addLine(move.target, UP_COLOR, "B? · next move");
+      addLine(move.stop, DOWN_COLOR, "SL?");
+      forecastSeries.applyOptions({ color });
+      forecastSeries.setData([
+        { time: toTime(moveCandle.time), value: move.entry },
+        { time: toTime(bTime), value: move.target },
+      ]);
+      setMainMarkers([{ time: toTime(moveCandle.time), position: up ? "belowBar" : "aboveBar", color: "#a1a1aa", shape: "circle", text: "A?" }]);
+      forecastMarkersRef.current?.setMarkers([{ time: toTime(bTime), position: up ? "aboveBar" : "belowBar", color, shape: up ? "arrowUp" : "arrowDown", text: "B?" }]);
+      if (nextMoveLabelRef.current) nextMoveLabelRef.current.style.display = "block";
       if (rangeBeforeAnnotations) chartRef.current?.timeScale().setVisibleRange(rangeBeforeAnnotations);
       suppressRangePersistRef.current = false;
       return;
@@ -945,6 +972,12 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction, expla
         className="pointer-events-none absolute right-2 top-2 hidden rounded bg-zinc-900/80 px-2 py-1 text-[10px] font-medium text-sky-300"
       >
         MANUAL PLAN &middot; A &rarr; B &middot; NOT PLACED YET
+      </div>
+      <div
+        ref={nextMoveLabelRef}
+        className="pointer-events-none absolute right-2 top-2 hidden rounded bg-zinc-900/80 px-2 py-1 text-[10px] font-medium text-amber-300"
+      >
+        POSSIBLE NEXT MOVE &middot; CANDLE READ, NOT A SIGNAL
       </div>
       {/* Stacks below whichever of the two labels above is showing -- real closed-trade
           duration history, not a claim about this specific signal/position's own timing.

@@ -107,6 +107,42 @@ describe("explainTrade", () => {
     expect(e.afterTarget).toMatch(/above the recent ceiling/);
   });
 
+  it("offers a possible next move with A/B/SL when there's no trade, and none when there is", () => {
+    // A steady climb into a fresh high: lean up, but price IS the 30-candle high, so the
+    // target is a projection rather than resistance.
+    const rising = explainTrade(input({ candles: series(25, 1.1, 0.0005) }));
+    expect(rising.nextMove).toMatchObject({ lean: "up", targetKind: "projection" });
+    expect(rising.nextMove?.text).toMatch(/^Possible next move: UP/);
+    expect(rising.nextMove?.text).toMatch(/LOW CONFIDENCE/);
+    if (rising.nextMove && rising.nextMove.lean !== "unclear") {
+      expect(rising.nextMove.target).toBeGreaterThan(rising.nextMove.entry);
+      expect(rising.nextMove.stop).toBeLessThan(rising.nextMove.entry);
+    }
+
+    const withTrade = explainTrade(
+      input({ candles: series(25, 1.1, 0.0005), trade: { kind: "signal", direction: "long", entry: 1.1, stopLoss: 1.09, takeProfit: 1.12, confidence: 80, confluences: [] } })
+    );
+    expect(withTrade.nextMove).toBeNull();
+  });
+
+  it("says whether the engine's bigger trend agrees with the next move", () => {
+    const candles = series(25, 1.1, 0.0005);
+    const agree = explainTrade(input({ candles, trends: { d1: "bullish", h4: "bullish", h1: "bullish" } })).nextMove?.text;
+    expect(agree).toMatch(/bigger trend \(daily and 4-hour\) agrees/);
+    const against = explainTrade(input({ candles, trends: { d1: "bearish", h4: "bearish", h1: "bullish" } })).nextMove?.text;
+    expect(against).toMatch(/points the OTHER way — this would be a counter-trend trade/);
+  });
+
+  it("targets the nearest resistance when there's room below it", () => {
+    // Fall from 1.13 to 1.1 (30 candles), then three rising closes: lean up with plenty of
+    // room under the old high, so B is that resistance.
+    const down = series(30, 1.13, -0.001).slice(0, -1);
+    const last = down[down.length - 1].close;
+    const candles = [...down, candle(30, last, last + 0.0004), candle(31, last + 0.0004, last + 0.0008), candle(32, last + 0.0008, last + 0.0012), candle(33, last + 0.0012, last + 0.0012)];
+    const move = explainTrade(input({ candles })).nextMove;
+    expect(move).toMatchObject({ lean: "up", targetKind: "resistance" });
+  });
+
   it("has no timing or after-target read without a trade", () => {
     const e = explainTrade(input({ candles: series(25, 1.1, 0.0005) }));
     expect(e.timing).toBeNull();
