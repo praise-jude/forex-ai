@@ -20,14 +20,21 @@ function nearMiss(pair: Pair, score: number, impliedDirection?: "long" | "short"
 }
 
 describe("selectManualIdeas", () => {
-  it("keeps signals and near-misses between 65 and the autopilot floor, strongest first", () => {
+  it("keeps signals and near-misses between 60 and the autopilot floor, strongest first", () => {
     const ideas = selectManualIdeas(
-      [signalUpdate("GBP/USD", 72, "short"), nearMiss("EUR/USD", 67, "long"), signalUpdate("XAU/USD", 78, "short"), nearMiss("USOIL", 60, "long")],
+      [
+        signalUpdate("GBP/USD", 72, "short"),
+        nearMiss("EUR/USD", 67, "long"),
+        signalUpdate("XAU/USD", 78, "short"),
+        nearMiss("USOIL", 60, "long"),
+        nearMiss("USD/CAD", 59, "short"),
+      ],
       75
     );
     expect(ideas.map((i) => [i.pair, i.direction, i.confidence, i.kind])).toEqual([
       ["GBP/USD", "short", 72, "signal"],
       ["EUR/USD", "long", 67, "near_miss"],
+      ["USOIL", "long", 60, "near_miss"],
     ]);
   });
 

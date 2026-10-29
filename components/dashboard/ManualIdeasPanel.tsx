@@ -16,7 +16,7 @@ export interface ManualPrefillDetail {
 const POLICY_POLL_MS = 30_000;
 
 /**
- * "Manual ideas" box -- SMC setups from 65% up to the autopilot's own floor, which the
+ * "Manual ideas" box -- SMC setups from 60% up to the autopilot's own floor, which the
  * autopilot will not trade (see selectManualIdeas). Operator request, 2026-10-27: quick
  * short trades they want to take by hand without hunting pair by pair. Built only from
  * predictions the dashboard already has; the one extra read is the autopilot floor, so the

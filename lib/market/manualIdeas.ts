@@ -10,7 +10,8 @@ export interface ManualIdea {
   kind: "signal" | "near_miss";
 }
 
-export const DEFAULT_MANUAL_IDEA_MIN_CONFIDENCE = 65;
+// Lowered 65 -> 60 on 2026-10-29 (operator request: "below 70 should be manual ... lower it from 60").
+export const DEFAULT_MANUAL_IDEA_MIN_CONFIDENCE = 60;
 
 /**
  * SMC setups worth a manual look that the autopilot will NOT take -- operator request,
