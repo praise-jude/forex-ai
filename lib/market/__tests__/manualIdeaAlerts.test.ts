@@ -24,7 +24,7 @@ describe("ideasToAlert", () => {
 describe("manualIdeaMessage", () => {
   it("names the side, pair and score and says it's below the autopilot floor", () => {
     const m = manualIdeaMessage(idea("USOIL", "short", 66), 70);
-    expect(m.title).toBe("✋ Manual trade idea: SELL USOIL · 66%");
+    expect(m.title).toBe("✋ Jude, place a trade: SELL USOIL · 66%");
     expect(m.body).toMatch(/Below the autopilot's 70% floor/);
     expect(m.body).toMatch(/always keep the stop loss/);
   });

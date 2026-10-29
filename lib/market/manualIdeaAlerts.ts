@@ -34,7 +34,8 @@ export function ideasToAlert(ideas: ManualIdea[], lastSentAt: ReadonlyMap<string
 export function manualIdeaMessage(idea: ManualIdea, autopilotFloor: number): { title: string; body: string } {
   const side = idea.direction === "long" ? "BUY" : "SELL";
   return {
-    title: `✋ Manual trade idea: ${side} ${idea.pair} · ${idea.confidence}%`,
+    // Addressed to the operator by name, matching the app's spoken "Jude, place a trade!" tone.
+    title: `✋ Jude, place a trade: ${side} ${idea.pair} · ${idea.confidence}%`,
     body:
       `Below the autopilot's ${autopilotFloor}% floor, so it's yours to decide (${idea.timeframe}). ` +
       "Open the app → Manual ideas → Load in Manual trade → Explain on chart. Low confidence — always keep the stop loss.",
