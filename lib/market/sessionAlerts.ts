@@ -1,5 +1,6 @@
 import { isKillzone } from "./sessions";
 import { sendNotification } from "./pushNotifier";
+import { computeTradingReadiness, readinessChecklistText } from "./tradingReadiness";
 
 // How often the killzone boundary is re-checked. Session windows only ever change on a
 // clock-hour boundary (see sessions.ts's LONDON/NEW_YORK configs), so this only needs to
@@ -41,10 +42,13 @@ function checkSessionTransition(): void {
   if (wasKillzone === undefined || wasKillzone === nowKillzone) return;
 
   if (nowKillzone) {
+    // Ready-to-trade checklist at every session open (2026-10-29: the autopilot sat on
+    // ANALYSIS through a whole London session and nobody knew). Leads with what's wrong.
+    const readiness = computeTradingReadiness();
     void sendNotification({
       category: "session_alert",
-      title: "JUDE AI — Killzone opened",
-      body: "The London/New York killzone window just opened -- SMC is now actively watching for new setups on your FX and gold pairs.",
+      title: readiness.ready ? "JUDE AI — Session open: ready to trade ✅" : "JUDE AI — Session open: NOT ready to trade ❌",
+      body: `London/New York hours just opened -- SMC is watching your FX and gold pairs.\n${readinessChecklistText(readiness)}`,
     });
   } else {
     void sendNotification({

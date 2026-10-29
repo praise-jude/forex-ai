@@ -6,6 +6,7 @@ import { AutopilotLockControl } from "@/components/dashboard/AutopilotLockContro
 import { ConnectionStatus } from "@/components/dashboard/ConnectionStatus";
 import { DegradedModeBanner } from "@/components/dashboard/DegradedModeBanner";
 import { SystemAlertBell } from "@/components/dashboard/SystemAlertBell";
+import { WhyNoTradeButton } from "@/components/dashboard/WhyNoTradeButton";
 import { EngineModeControl } from "@/components/dashboard/EngineModeControl";
 import { ExecutionPolicyControl } from "@/components/dashboard/ExecutionPolicyControl";
 import { EngineTogglesControl } from "@/components/dashboard/EngineTogglesControl";
@@ -42,6 +43,7 @@ export default function DashboardPage() {
             <Link href="/download" className="rounded-md border border-white/10 bg-zinc-800 px-3 py-1.5 text-sm text-zinc-300 hover:bg-zinc-700">
               Android app
             </Link>
+            <WhyNoTradeButton />
             <SystemAlertBell />
             <ConnectionStatus />
             <KillSwitchControl />

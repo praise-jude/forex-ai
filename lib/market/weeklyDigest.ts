@@ -1,5 +1,6 @@
 import fs from "node:fs";
-import { getPerformanceStats, tradeJournal } from "./tradeJournal";
+import { tradeJournal } from "./tradeJournal";
+import { buildWeeklyReportCard } from "./weeklyReportCard";
 import { sendNotification } from "./pushNotifier";
 
 // Runtime state, not source -- survives a restart so a redeploy right at the weekly
@@ -55,18 +56,9 @@ const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 function buildDigestMessage(now: number): { title: string; body: string } {
   const cutoff = now - SEVEN_DAYS_MS;
-  const recentEntries = tradeJournal.all().filter((e) => e.closedAt >= cutoff);
-  const stats = getPerformanceStats(recentEntries);
-
-  if (stats.count === 0) {
-    return { title: "Weekly Auto Pilot digest", body: "No closed trades this week." };
-  }
-
-  const rPart = stats.averageR === null ? "" : ` ${stats.averageR >= 0 ? "+" : ""}${stats.averageR.toFixed(1)}R avg`;
-  return {
-    title: "Weekly Auto Pilot digest",
-    body: `${stats.count} trade${stats.count === 1 ? "" : "s"} this week: ${stats.winRate.toFixed(0)}% win rate.${rPart}`,
-  };
+  // Plain-English report card (see weeklyReportCard.ts) -- by pair, engine, session and
+  // score, with "what to do" advice once a group has enough trades to mean something.
+  return buildWeeklyReportCard(tradeJournal.all().filter((e) => e.closedAt >= cutoff));
 }
 
 async function tick(): Promise<void> {

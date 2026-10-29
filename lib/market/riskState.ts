@@ -99,6 +99,15 @@ class RiskStateStore {
     }
   }
 
+  /** Read-only: today's state for the account if one exists, else null. Never creates,
+   * resets or persists anything -- unlike current(), safe to call from status/readiness
+   * reads that can run before hydrate() has finished after a restart (see bootstrap.ts's
+   * 2026-09-12 note on why an early current() call can wipe a real halt). */
+  peek(nowMs: number, account: AccountKey = "live"): DailyRiskState | null {
+    const existing = this.states.get(account);
+    return existing && existing.dayKey === dayKeyFor(nowMs) ? existing : null;
+  }
+
   /** Returns today's state for the account, resetting it (fresh trade count, new equity anchor) if the UTC day rolled over. */
   current(nowMs: number, currentEquity: number, account: AccountKey = "live"): DailyRiskState {
     const dayKey = dayKeyFor(nowMs);
