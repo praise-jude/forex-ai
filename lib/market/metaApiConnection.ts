@@ -439,6 +439,10 @@ class MarketSyncListener extends SynchronizationListener {
       const pair = pairForBrokerSymbol(raw.symbol);
       if (!pair) continue;
 
+      // A quote with an empty/zero side (seen 2026-10-30 on XAU/USD during a rate-limit
+      // storm) is never a real price -- drop it rather than let a 0 reach priceStore (manual
+      // trade entry, the drift check) or the dashboard chart's live candle.
+      if (!(raw.bid > 0 && raw.ask > 0)) continue;
       const time = raw.time.getTime();
       priceStore.set({ pair, bid: raw.bid, ask: raw.ask, time });
       eventBus.publish({ type: "price", pair, bid: raw.bid, ask: raw.ask, time });

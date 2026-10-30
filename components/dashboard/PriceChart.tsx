@@ -179,6 +179,14 @@ function isOhlcType(type: ChartType): boolean {
   return type === "candlestick" || type === "bar";
 }
 
+// No real 15m-1d tick moves a price more than this fraction from the forming bar's close
+// in one step; anything beyond it (or zero/NaN) is a bad tick, never a market move.
+const MAX_TICK_JUMP = 0.05;
+
+export function isPlausibleTick(price: number, reference: number): boolean {
+  return Number.isFinite(price) && price > 0 && reference > 0 && Math.abs(price - reference) / reference <= MAX_TICK_JUMP;
+}
+
 function toBar(candle: Candle) {
   return { time: toTime(candle.time), open: candle.open, high: candle.high, low: candle.low, close: candle.close };
 }
@@ -842,6 +850,11 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction, expla
       if (event.type !== "price" || event.pair !== pair) return;
       const last = candlesRef.current[candlesRef.current.length - 1];
       if (!last || event.time < last.time || event.time >= last.time + TIMEFRAME_MS[timeframe]) return;
+      // Real incident (2026-10-30, XAU/USD): during MetaApi's rate-limit trouble a tick
+      // arrived with an empty/zero bid, which dragged the forming bar's low to 0 and blew
+      // the price scale out to -1000..6000, squashing every real candle flat. A tick is
+      // only trusted if it's a real positive price within MAX_TICK_JUMP of the bar's close.
+      if (!isPlausibleTick(event.bid, last.close)) return;
       applyCandle({ ...last, close: event.bid, high: Math.max(last.high, event.bid), low: Math.min(last.low, event.bid) });
     });
   }, [subscribeStream, pair, timeframe, renderAll]);
