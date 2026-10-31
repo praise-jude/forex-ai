@@ -8,6 +8,7 @@ import { hydrateEngineToggles } from "./engineToggles";
 import { hydrateRiskSetting } from "./riskSetting";
 import { startAutoExecutionListener } from "./autoExecutionListener";
 import { startManualIdeaAlerts } from "./manualIdeaAlerts";
+import { startProfitGuard } from "./profitGuard";
 import { startConnectionWatcher } from "./connectionWatcher";
 import { startConnectionWatchdog } from "./connectionWatchdog";
 import { startNewsFilter } from "./newsFilter";
@@ -178,4 +179,5 @@ export function startMarketEngine(): void {
   startHourlyActivitySummary();
   startSessionAlerts();
   startManualIdeaAlerts();
+  startProfitGuard();
 }

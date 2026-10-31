@@ -865,7 +865,8 @@ export type NotificationCategory =
   | "session_alert"
   | "calibration_update"
   | "engine_health"
-  | "manual_idea";
+  | "manual_idea"
+  | "profit_alert";
 
 export type DevicePlatform = "ios" | "android" | "web";
 

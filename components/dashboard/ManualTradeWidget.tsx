@@ -448,6 +448,22 @@ export function ManualTradeWidget() {
             className="w-28 rounded border border-white/10 bg-zinc-800 px-1.5 py-1 text-zinc-100 outline-none focus:border-sky-500"
           />
         </label>
+        {/* Quick TP: target at the same distance as the stop (1:1), so it's reached far
+            more often -- smaller but more frequent wins (operator request 2026-10-31). */}
+        <button
+          type="button"
+          disabled={entry === null || !Number.isFinite(Number(stopLoss)) || stopLoss === ""}
+          onClick={() => {
+            if (entry === null) return;
+            const distance = Math.abs(entry - Number(stopLoss));
+            if (!(distance > 0)) return;
+            setTakeProfit((direction === "long" ? entry + distance : entry - distance).toFixed(decimals(pair)));
+          }}
+          title="Set take-profit at the same distance as the stop loss (1:1) -- hit more often, smaller win"
+          className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 disabled:opacity-40"
+        >
+          ⚡ Quick TP (1:1)
+        </button>
         <label className="flex flex-col gap-1 text-xs text-zinc-400">
           Risk
           <div className="flex items-center gap-1.5">

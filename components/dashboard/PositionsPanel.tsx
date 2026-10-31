@@ -186,6 +186,21 @@ function PositionRow({ position, risk, now }: { position: OpenPosition; risk: Po
       setClosing(false);
     }
   }
+  // "Lock profit": moves the stop loss to lock in half of the current open profit
+  // (lib/market/profitGuard.ts), so the trade can't turn into a loss; TP is untouched.
+  const [locking, setLocking] = useState(false);
+  async function lockProfit() {
+    setLocking(true);
+    try {
+      const res = await fetch(`/api/positions/${encodeURIComponent(position.id)}/lock-profit`, { method: "POST" });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) window.alert(`Couldn't lock profit on ${position.pair}: ${body?.error ?? "unknown error"}`);
+    } catch (error) {
+      window.alert(`Couldn't lock profit on ${position.pair}: ${error instanceof Error ? error.message : "network error"}`);
+    } finally {
+      setLocking(false);
+    }
+  }
   const { data: durationStats } = usePolledResource<DurationStats>(
     `duration:${position.pair}`,
     () => fetchDurationStatsForPair(position.pair),
@@ -219,7 +234,18 @@ function PositionRow({ position, risk, now }: { position: OpenPosition; risk: Po
           {formatPrice(position.pair, position.openPrice)} &rarr; {formatPrice(position.pair, position.currentPrice)}
         </span>
       </div>
-      <div className="mt-1.5 flex justify-end gap-1.5">
+      <div className="mt-1.5 flex flex-wrap justify-end gap-1.5">
+        {inProfit && (
+          <button
+            type="button"
+            onClick={() => void lockProfit()}
+            disabled={locking}
+            title="Move the stop loss to lock in half of the current profit -- this trade can then no longer turn into a loss."
+            className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/20 disabled:opacity-60"
+          >
+            {locking ? "Locking…" : "🔒 Lock profit"}
+          </button>
+        )}
         <button
           type="button"
           onClick={adjusting ? () => setAdjusting(false) : openAdjustPanel}

@@ -22,6 +22,8 @@ const PREF_KEY_FOR_CATEGORY: Record<NotificationCategory, keyof PushDevice["noti
   calibration_update: "calibrationUpdates",
   engine_health: "engineHealthAlerts",
   manual_idea: "manualIdeas",
+  // Profit alerts / auto-close results ride the TP/SL switch -- same kind of news.
+  profit_alert: "tpSl",
 };
 
 let cachedClient: Expo | null = null;
