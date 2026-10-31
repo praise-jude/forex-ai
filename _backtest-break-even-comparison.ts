@@ -38,7 +38,33 @@ async function main() {
 
   const account = await getBacktestAccount();
   console.error("fetching real symbol specs...");
-  const specs = await loadSymbolSpecs(account, pairs);
+  // Live specs need the broker's live (RPC) connection, which brokers often take down at
+  // weekends -- 2026-10-31 it never synchronized and the run stalled here, although plain
+  // REST history worked fine. Specs only drive dollar SIZING; every figure this script
+  // compares (win rate, avg R, profit factor, drawdown R) is measured in R, relative to each
+  // trade's own stop. So: try live specs briefly, else use standard contract sizes.
+  const SPEC_TIMEOUT_MS = 60_000;
+  const FALLBACK_SPECS: Record<string, { contractSize: number; point: number }> = {
+    "EUR/USD": { contractSize: 100_000, point: 0.00001 },
+    "GBP/USD": { contractSize: 100_000, point: 0.00001 },
+    "USD/CAD": { contractSize: 100_000, point: 0.00001 },
+    "XAU/USD": { contractSize: 100, point: 0.01 },
+    "XAG/USD": { contractSize: 5_000, point: 0.001 },
+    USOIL: { contractSize: 1_000, point: 0.001 },
+  };
+  let specs = await Promise.race([
+    loadSymbolSpecs(account, pairs).catch(() => null),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), SPEC_TIMEOUT_MS)),
+  ]);
+  if (!specs || specs.size < pairs.length) {
+    console.error("live symbol specs unavailable -- using standard contract sizes (R-based results are unaffected)");
+    specs = new Map(
+      pairs.map((pair) => {
+        const f = FALLBACK_SPECS[pair] ?? { contractSize: 100_000, point: 0.00001 };
+        return [pair, { contractSize: f.contractSize, point: f.point, volumeStep: 0.01, volumeMin: 0.01, volumeMax: 100 }] as const;
+      })
+    );
+  }
 
   const windowEnd = Date.now();
   const longest = 180;
@@ -107,7 +133,11 @@ async function main() {
   console.log("\ndone.");
 }
 
-main().catch((err) => {
+// Explicit exit: an abandoned live-spec RPC connection (see SPEC_TIMEOUT_MS) would
+// otherwise keep retrying and hold the process open after the results are printed.
+main()
+  .then(() => process.exit(0))
+  .catch((err) => {
   console.error("FATAL:", err);
   process.exit(1);
 });
