@@ -98,7 +98,11 @@ export async function sendNotification(payload: NotificationPayload): Promise<vo
     body: payload.body,
     data: { category: payload.category, ...payload.data },
     sound: payload.sound ?? "default",
-    ...(payload.channelId ? { channelId: payload.channelId } : {}),
+    // Always name a channel: without one, Expo/FCM file the push under a generic
+    // "fallback" channel (seen 2026-10-31 on the operator's Xiaomi -- every alert landed
+    // in fcm_fallback_notification_channel), skipping the app's own "default" (JUDE AI)
+    // channel and its sound/priority. forex-ai-mobile creates "default" and "manual-ideas".
+    channelId: payload.channelId ?? "default",
     priority: "high",
   }));
 
@@ -133,6 +137,13 @@ export async function sendNotification(payload: NotificationPayload): Promise<vo
  * reason Expo/FCM refused -- instead of guessing why alerts never arrive.
  */
 export async function sendTestPush(deviceId: string): Promise<{ ok: boolean; stage: string; detail: string }> {
+  const result = await sendTestPushInner(deviceId);
+  // Logged so the outcome is visible server-side even when the phone's screen isn't.
+  console.log(`[push] test for device ${deviceId.slice(0, 8)}: ${result.ok ? "OK" : "FAILED"} at ${result.stage} -- ${result.detail}`);
+  return result;
+}
+
+async function sendTestPushInner(deviceId: string): Promise<{ ok: boolean; stage: string; detail: string }> {
   const device = deviceStore.all().find((d) => d.deviceId === deviceId);
   if (!device) return { ok: false, stage: "device", detail: "This phone isn't registered with the server yet -- reopen the app and allow notifications." };
   if (!Expo.isExpoPushToken(device.pushToken)) return { ok: false, stage: "device", detail: "This phone's push token is invalid -- reinstall or reopen the app." };
