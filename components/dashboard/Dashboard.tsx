@@ -26,6 +26,7 @@ import { ManualTradeWidget } from "./ManualTradeWidget";
 import { ClosestToFiringPanel } from "./ClosestToFiringPanel";
 import { TrendDirectionBadge } from "./TrendDirectionBadge";
 import { ManualIdeasPanel } from "./ManualIdeasPanel";
+import { SmallCapitalGuide } from "./SmallCapitalGuide";
 import type { StreamSubscribe } from "./PriceChart";
 import { ExplainTradePanel, useExplainModes } from "./ExplainTradePanel";
 import { MANUAL_PLAN_EVENT, SHOW_PLAN_ON_CHART_EVENT, type ManualPlan } from "./manualPlan";
@@ -314,6 +315,7 @@ export function Dashboard() {
       <RiskGuardianBanner />
       <EngineConflictBanner predictions={flatPredictions} />
       <MarketClosedBanner />
+      <SmallCapitalGuide />
       <MarketSessionsPanel />
       <VoiceAssistantPanel {...voice} />
       <AutopilotStatus predictions={flatPredictions} signals={signals} marketsMonitored={PAIRS.length} />
