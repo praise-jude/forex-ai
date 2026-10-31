@@ -13,6 +13,8 @@ import { MANUAL_PLAN_EVENT, SHOW_PLAN_ON_CHART_EVENT, type ManualPlan } from "./
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
 import type { MarketNewsSnapshot } from "@/lib/market/marketNews";
 import { fetchMarketNews, MARKET_NEWS_POLL_MS } from "./MarketNewsPanel";
+import type { TradingHabits } from "@/lib/market/tradingHabits";
+import { fetchHabits, HABITS_POLL_MS } from "./HabitsCard";
 import type { JournalEntry } from "@/lib/market/tradeJournal";
 
 interface ManualSignalResponse {
@@ -115,6 +117,7 @@ export function ManualTradeWidget() {
   const [pair, setPair] = useState<Pair>(PAIRS[0]);
   const { data: news } = usePolledResource<MarketNewsSnapshot>("market-news", fetchMarketNews, MARKET_NEWS_POLL_MS);
   const newsWarning = news?.warnings[pair];
+  const { data: habits } = usePolledResource<TradingHabits>("habits", fetchHabits, HABITS_POLL_MS);
   const [direction, setDirection] = useState<"long" | "short">("long");
   const [entry, setEntry] = useState<number | null>(null);
   const [stopLoss, setStopLoss] = useState("");
@@ -490,6 +493,7 @@ export function ManualTradeWidget() {
           )}
         </label>
         {newsWarning && <p className="w-full rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-sm font-semibold text-rose-300">{newsWarning}</p>}
+        {habits?.warning && <p className="w-full rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-sm font-semibold text-amber-300">{habits.warning}</p>}
         <button
           type="button"
           onClick={placeTrade}
