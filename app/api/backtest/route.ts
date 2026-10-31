@@ -1,5 +1,6 @@
 import { PAIRS, type Pair, type Timeframe } from "@/lib/market/types";
 import { BACKTEST_TIMEFRAMES, DEFAULT_LOOKBACK_DAYS, backtestRunner } from "@/lib/market/backtest/backtestRunner";
+import type { BacktestEngine } from "@/lib/market/backtest/constants";
 
 export const runtime = "nodejs";
 
@@ -11,8 +12,8 @@ function isTimeframe(value: unknown): value is Timeframe {
   return typeof value === "string" && BACKTEST_TIMEFRAMES.includes(value as Timeframe);
 }
 
-function isEngine(value: unknown): value is "smc" | "mean_reversion" {
-  return value === "smc" || value === "mean_reversion";
+function isEngine(value: unknown): value is BacktestEngine {
+  return value === "smc" || value === "mean_reversion" || value === "trend_continuation";
 }
 
 export async function GET() {

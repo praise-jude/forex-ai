@@ -520,6 +520,10 @@ export interface PairAnalysisResult {
   bullish: SignalEvaluation | null;
   bearish: SignalEvaluation | null;
   rangeEvaluation: SignalEvaluation;
+  /** False hides Range from the result while the operator has it switched off (see
+   * signalVisibility.ts). rangeEvaluation is still sent because a phone that hasn't taken
+   * the matching update reads it unconditionally. */
+  rangeEngineEnabled: boolean;
   /** Real directional confidences (whichever candidate(s) reached Signer A's scoring
    * stage), normalized to sum to 100 alongside noTradePct -- see pairAnalysisJob.ts for
    * the exact normalization. Never independently invented percentages. */

@@ -3,7 +3,15 @@
 import { useState } from "react";
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
 import { PAIRS, type Pair, type Timeframe } from "@/lib/market/types";
-import { BACKTEST_TIMEFRAMES, DEFAULT_LOOKBACK_DAYS, MAX_LOOKBACK_DAYS } from "@/lib/market/backtest/constants";
+import {
+  BACKTEST_ENGINE_CHOICES,
+  BACKTEST_ENGINE_LABEL,
+  BACKTEST_TIMEFRAMES,
+  DEFAULT_LOOKBACK_DAYS,
+  MAX_LOOKBACK_DAYS,
+  TREND_BACKTEST_TIMEFRAME,
+  type BacktestEngine,
+} from "@/lib/market/backtest/constants";
 import { TIMEFRAME_MS } from "@/lib/market/timeframes";
 // Type-only import -- erased at build time, so this never pulls backtestRunner.ts's
 // real node:fs/MetaApi-SDK code into the client bundle.
@@ -125,8 +133,8 @@ function RunForm({ onStart, busy, disabled }: { onStart: (request: BacktestReque
   // bars to evaluate across 0 pairs" with no visual cue that a pair needed picking
   // first. Every real run this session has been "all 9 pairs" anyway.
   const [allPairs, setAllPairs] = useState(true);
-  const [timeframe, setTimeframe] = useState<Timeframe>("15m");
-  const [engine, setEngine] = useState<"smc" | "mean_reversion">("smc");
+  const [chosenTimeframe, setTimeframe] = useState<Timeframe>("15m");
+  const [engine, setEngine] = useState<BacktestEngine>("smc");
   const [lookbackDays, setLookbackDays] = useState(DEFAULT_LOOKBACK_DAYS);
   const [realistic, setRealistic] = useState(false);
 
@@ -134,6 +142,8 @@ function RunForm({ onStart, busy, disabled }: { onStart: (request: BacktestReque
     setSelectedPairs((prev) => (prev.includes(pair) ? prev.filter((p) => p !== pair) : [...prev, pair]));
   }
 
+  const trendOnly = engine === "trend_continuation";
+  const timeframe = trendOnly ? TREND_BACKTEST_TIMEFRAME : chosenTimeframe;
   const effectivePairs = allPairs ? PAIRS : selectedPairs;
   const barsPerDay = DAY_MS / TIMEFRAME_MS[timeframe];
   const estimatedBars = Math.round(effectivePairs.length * (lookbackDays + PRIMARY_LEAD_IN_DAYS) * barsPerDay);
@@ -178,11 +188,14 @@ function RunForm({ onStart, busy, disabled }: { onStart: (request: BacktestReque
           Engine
           <select
             value={engine}
-            onChange={(e) => setEngine(e.target.value as "smc" | "mean_reversion")}
+            onChange={(e) => setEngine(e.target.value as BacktestEngine)}
             className="rounded border border-white/10 bg-zinc-800 px-2 py-1 text-sm text-zinc-100 outline-none focus:border-zinc-500"
           >
-            <option value="smc">SMC</option>
-            <option value="mean_reversion">Range engine</option>
+            {BACKTEST_ENGINE_CHOICES.map((choice) => (
+              <option key={choice} value={choice}>
+                {BACKTEST_ENGINE_LABEL[choice]}
+              </option>
+            ))}
           </select>
         </label>
 
@@ -190,8 +203,9 @@ function RunForm({ onStart, busy, disabled }: { onStart: (request: BacktestReque
           Timeframe
           <select
             value={timeframe}
+            disabled={trendOnly}
             onChange={(e) => setTimeframe(e.target.value as Timeframe)}
-            className="rounded border border-white/10 bg-zinc-800 px-2 py-1 text-sm text-zinc-100 outline-none focus:border-zinc-500"
+            className="rounded border border-white/10 bg-zinc-800 px-2 py-1 text-sm text-zinc-100 outline-none focus:border-zinc-500 disabled:opacity-50"
           >
             {BACKTEST_TIMEFRAMES.map((tf) => (
               <option key={tf} value={tf}>
@@ -278,7 +292,7 @@ function ResultsView({ job }: { job: BacktestJob }) {
   // after submitting doesn't change what a past result was actually produced by. This
   // badge is the only place these numbers are unambiguously labeled by the engine that
   // actually ran, not whatever the dropdown happens to currently show.
-  const engineLabel = job.request.engine === "mean_reversion" ? "Range engine" : "SMC";
+  const engineLabel = BACKTEST_ENGINE_LABEL[job.request.engine ?? "smc"];
 
   return (
     <div className="flex flex-col gap-3">

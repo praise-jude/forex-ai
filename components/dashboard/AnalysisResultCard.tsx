@@ -119,15 +119,19 @@ export function AnalysisResultCard({ result }: { result: PairAnalysisResult }) {
         </>
       )}
 
-      <div className="h-px bg-white/10" />
-      <div className="flex items-center justify-between">
-        <span className="text-[11px] text-zinc-500">Range Engine</span>
-        <span className={`text-[11px] font-bold ${result.rangeEvaluation.status === "signal" ? "text-sky-400" : "text-zinc-500"}`}>
-          {result.rangeEvaluation.status === "signal"
-            ? `${result.rangeEvaluation.signal.direction === "long" ? "LONG" : "SHORT"} setup found`
-            : describeNoTradeReason(result.rangeEvaluation.reason, result.regime)}
-        </span>
-      </div>
+      {result.rangeEngineEnabled && (
+        <>
+          <div className="h-px bg-white/10" />
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] text-zinc-500">Range Engine</span>
+            <span className={`text-[11px] font-bold ${result.rangeEvaluation.status === "signal" ? "text-sky-400" : "text-zinc-500"}`}>
+              {result.rangeEvaluation.status === "signal"
+                ? `${result.rangeEvaluation.signal.direction === "long" ? "LONG" : "SHORT"} setup found`
+                : describeNoTradeReason(result.rangeEvaluation.reason, result.regime)}
+            </span>
+          </div>
+        </>
+      )}
 
       <div className="h-px bg-white/10" />
       <AiConsensusPanel result={result} />

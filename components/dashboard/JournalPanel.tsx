@@ -165,7 +165,7 @@ const REGIME_LABEL: Record<string, string> = {
   high_volatility: "High volatility",
   low_volatility: "Low volatility",
   consolidation: "Consolidation",
-  range: "Range",
+  range: "Sideways",
 };
 
 const SOURCE_LABEL: Record<string, string> = {

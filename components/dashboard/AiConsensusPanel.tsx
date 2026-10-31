@@ -55,7 +55,7 @@ function bottomLine(result: Pick<PairAnalysisResult, "direction" | "conflicted" 
       return "SMC found a setup, but Signer B's independent check pointed the opposite way -- both have to agree before a trade counts, so it's NO TRADE.";
     }
   }
-  return "SMC didn't find a setup that cleared every check on either side right now. Range Engine and the timeframe rows below are context, not votes, so they don't override that.";
+  return "SMC didn't find a setup that cleared every check on either side right now. The timeframe rows below are context, not votes, so they don't override that.";
 }
 
 /** Every row here traces to a real, already-computed engine verdict (see

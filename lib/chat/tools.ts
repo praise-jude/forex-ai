@@ -118,10 +118,10 @@ export function buildTools(ctx: ToolContext): ToolDef[] {
   const get_predictions: ToolDef = {
     name: "get_predictions",
     description:
-      "Get the current evaluation for every watched pair from BOTH signal engines -- SMC (source \"smc\", trend-continuation setups) and the Range Engine (source \"mean_reversion\", mean-reversion/range-bounce setups) -- headline (e.g. STRONG BUY, NEUTRAL, NO TRADE), a short reason, and confidence. Each pair+timeframe appears twice, once per engine, distinguished by the `source` field -- always check it before answering an engine-specific question (e.g. \"what about the range setup\") rather than defaulting to SMC. Use this to answer any question about current market read/outlook.",
+      "Get the current evaluation for every watched pair from each signal engine the operator has switched on -- SMC (source \"smc\", trend-continuation setups), the Range Engine (source \"mean_reversion\", mean-reversion/range-bounce setups) and the Trend engine (source \"trend_continuation\") -- headline (e.g. STRONG BUY, NEUTRAL, NO TRADE), a short reason, and confidence. A pair+timeframe can appear once per engine, distinguished by the `source` field; an engine that is switched off is left out, so never describe a read from it. Always check `source` before answering an engine-specific question (e.g. \"what about the range setup\") rather than defaulting to SMC. Use this to answer any question about current market read/outlook.",
     parameters: NO_PARAMS,
     run: async () => {
-      const updates = predictionStore.all();
+      const updates = predictionStore.all().filter((update) => !isFromDisabledEngine(update));
       return JSON.stringify(
         updates.map((update) => ({
           pair: update.pair,

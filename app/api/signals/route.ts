@@ -25,7 +25,7 @@ export async function GET() {
     // Both the web dashboard and forex-ai-mobile load their signal lists from here.
     signals: signalStore.all().filter((s) => !isFromDisabledEngine(s)),
     executedTrades: positionStore.all(),
-    predictions: predictionStore.all(),
+    predictions: predictionStore.all().filter((p) => !isFromDisabledEngine(p)),
     blockedOutcomes: allBlockedOutcomes(),
   });
 }

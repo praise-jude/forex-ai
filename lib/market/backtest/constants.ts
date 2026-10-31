@@ -16,6 +16,21 @@ import type { Timeframe } from "../types";
 // placed, live or on-demand. Operator request, 2026-09-23.
 export const BACKTEST_TIMEFRAMES: Timeframe[] = ["15m", "30m", "1h", "4h", "1d"];
 
+// "mean_reversion" stays valid so Range runs already in the history keep their label, but
+// the run forms only offer BACKTEST_ENGINE_CHOICES: operator request 2026-10-31, Range is
+// off and failed its backtest, while Trend is live and had no way to be tested from here.
+export type BacktestEngine = "smc" | "mean_reversion" | "trend_continuation";
+export const BACKTEST_ENGINE_CHOICES: BacktestEngine[] = ["smc", "trend_continuation"];
+export const BACKTEST_ENGINE_LABEL: Record<BacktestEngine, string> = {
+  smc: "SMC",
+  mean_reversion: "Range engine",
+  trend_continuation: "Trend engine",
+};
+
+// The Trend engine only ever runs on closed 15m candles live (see metaApiConnection.ts),
+// so a backtest on any other timeframe would test something it never trades.
+export const TREND_BACKTEST_TIMEFRAME: Timeframe = "15m";
+
 export const MAX_LOOKBACK_DAYS = 180;
 export const DEFAULT_LOOKBACK_DAYS = 60;
 

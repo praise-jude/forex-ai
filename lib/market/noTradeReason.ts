@@ -12,7 +12,9 @@ export const REGIME_LABEL: Record<MarketRegime, string> = {
   high_volatility: "High volatility",
   low_volatility: "Low volatility",
   consolidation: "Consolidation",
-  range: "Range",
+  // Shown as "Sideways" so the market type is not mistaken for the Range engine
+  // (operator request 2026-10-31); the stored value stays "range".
+  range: "Sideways",
 };
 
 // Only the tags scoreDirection()/scoreEntry() in confidenceScore.ts can ever produce --
@@ -50,7 +52,7 @@ function joinList(items: string[]): string {
  *
  * `regime` (the independently-computed MarketRegime for the same evaluation, see
  * marketRegime.ts) is optional and, when given, prefixed onto the explanation so a
- * NO TRADE reads with real backdrop context (e.g. "Market regime: Range. No qualifying
+ * NO TRADE reads with real backdrop context (e.g. "Market regime: Sideways. No qualifying
  * setup...") instead of a bare gate reason. It never changes which reason fired --
  * purely explanatory.
  */

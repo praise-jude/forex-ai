@@ -41,7 +41,7 @@ describe("buildPredictionAnnouncement", () => {
       regime: "range",
       trends: { d1: "neutral", h4: "neutral", h1: "neutral", d1Gap: null, h4Gap: null, h1Gap: null },
     });
-    expect(text).toMatch(/market regime: range/i);
+    expect(text).toMatch(/market regime: sideways/i);
     expect(text).toMatch(/no qualifying setup/i);
   });
 });

@@ -28,7 +28,7 @@ const STAGE_LABEL: Record<AnalysisStage, string> = {
   market_data: "Loading Market Data",
   structure: "Reading Market Structure",
   smc_engine: "Running SMC Engine",
-  range_engine: "Running Range Engine",
+  range_engine: "Reading market conditions",
   multi_timeframe: "Multi-Timeframe Analysis",
   consensus: "AI Consensus",
   risk_validation: "Risk & Trade Validation",

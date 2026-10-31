@@ -8,9 +8,10 @@ import { loadExecutionConfig } from "../executionConfig";
 import { getBacktestAccount, loadHistoricalRange, loadSymbolSpecs } from "./historyLoader";
 import { runBacktest, type BacktestBarResult, type RealisticSimConfig } from "./backtestEngine";
 import { evaluateRangeSignalForBacktest } from "../rangeEngine";
+import { evaluateTrendContinuationForBacktest } from "../trendContinuationEngine";
 import { applyEarlyInvalidation } from "./backtestInvalidation";
 import { fetchHistoricalEconomicEvents, type EconomicEvent } from "../newsFilter";
-import { BACKTEST_TIMEFRAMES, DEFAULT_REALISTIC_SPREAD_FRACTION, MAX_LOOKBACK_DAYS } from "./constants";
+import { BACKTEST_TIMEFRAMES, DEFAULT_REALISTIC_SPREAD_FRACTION, MAX_LOOKBACK_DAYS, TREND_BACKTEST_TIMEFRAME, type BacktestEngine } from "./constants";
 import {
   computeProfitFactor,
   computeScoreRangeBreakdown,
@@ -76,8 +77,9 @@ export interface BacktestRequest {
    * rangeEngine.ts's evaluateRangeSignalForBacktest, its own evaluateSignal-shaped
    * adapter, reusing this exact same window-walking/outcome-simulation scaffolding
    * instead of forking it -- the range engine had never actually been backtested
-   * before this, despite the scaffolding always having anticipated it. */
-  engine?: "smc" | "mean_reversion";
+   * before this, despite the scaffolding always having anticipated it.
+   * "trend_continuation" does the same with trendContinuationEngine.ts's adapter. */
+  engine?: BacktestEngine;
 }
 
 export type BacktestStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
@@ -218,6 +220,9 @@ class BacktestRunner {
     if (!BACKTEST_TIMEFRAMES.includes(request.timeframe)) {
       return { error: `timeframe must be one of ${BACKTEST_TIMEFRAMES.join(", ")}` };
     }
+    if (request.engine === "trend_continuation" && request.timeframe !== TREND_BACKTEST_TIMEFRAME) {
+      return { error: `the Trend engine only trades ${TREND_BACKTEST_TIMEFRAME}, so it can only be backtested on ${TREND_BACKTEST_TIMEFRAME}` };
+    }
     if (!Number.isFinite(request.lookbackDays) || request.lookbackDays < 1 || request.lookbackDays > MAX_LOOKBACK_DAYS) {
       return { error: `lookbackDays must be between 1 and ${MAX_LOOKBACK_DAYS}` };
     }
@@ -337,7 +342,12 @@ class BacktestRunner {
           realistic: realisticSim,
           currencyStrengthCloses,
           historicalNewsEvents,
-          evaluate: job.request.engine === "mean_reversion" ? evaluateRangeSignalForBacktest : undefined,
+          evaluate:
+            job.request.engine === "mean_reversion"
+              ? evaluateRangeSignalForBacktest
+              : job.request.engine === "trend_continuation"
+                ? evaluateTrendContinuationForBacktest
+                : undefined,
           onBar: (done, total) => {
             job.progress.barsEvaluated = done;
             job.progress.barsTotal = total;

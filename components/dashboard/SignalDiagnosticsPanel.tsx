@@ -156,6 +156,8 @@ function ExecutionStatus({ trade }: { trade: ExecutedTrade | undefined }) {
  */
 function EngineRow({ pair, source, data }: { pair: Pair; source: "smc" | "mean_reversion" | "trend_continuation"; data: SignalsResponse }) {
   const update = latestForPair(data.predictions, pair, source);
+  // /api/signals leaves out an engine the operator switched off, so its row disappears.
+  if (!update && source !== "smc") return null;
   if (!update) {
     return (
       <div className="rounded-lg border border-white/10 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-500">

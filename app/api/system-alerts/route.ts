@@ -4,6 +4,7 @@ import { requiresAcknowledgement, riskState } from "@/lib/market/riskState";
 import { getLiveRecoveryStatus } from "@/lib/market/liveModeRecovery";
 import { signalStore } from "@/lib/market/signalStore";
 import { positionStore } from "@/lib/market/positionStore";
+import { isFromDisabledEngine } from "@/lib/market/signalVisibility";
 
 export const runtime = "nodejs";
 
@@ -34,6 +35,7 @@ function recentUnexecutedSignals(nowMs: number): { pair: string; tier: string; c
     .filter(
       (s) =>
         QUALIFYING_SOURCES.has(s.source) &&
+        !isFromDisabledEngine(s) &&
         (s.tier === "buy" || s.tier === "strong_buy") &&
         nowMs - s.createdAt <= MISSED_SIGNAL_WINDOW_MS
     )

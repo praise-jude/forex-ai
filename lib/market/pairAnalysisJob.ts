@@ -311,7 +311,8 @@ async function runAnalysisJob(job: AnalysisJob): Promise<void> {
   // can act on a range signal; showing its real verdict during a manual, non-executing
   // check is a different, safe concern -- see this file's own module doc). ---
   const rangeEvaluation = evaluateRangeSignal(closedSeries, pair, timeframe, { newsStatus });
-  Object.assign(job.result!, { rangeEvaluation });
+  const rangeEngineEnabled = loadExecutionConfig("live").rangeEngineEnabled;
+  Object.assign(job.result!, { rangeEvaluation, rangeEngineEnabled });
   await advanceStage(job, "multi_timeframe");
 
   // --- multi_timeframe: the same real emaTrendDirection() already used for h1/h4/d1,
@@ -379,7 +380,7 @@ async function runAnalysisJob(job: AnalysisJob): Promise<void> {
   const engines: EngineVerdict[] = [
     { engine: "smc", direction: directionOf(bullish) === "long" ? "long" : directionOf(bearish) === "short" ? "short" : "neutral" },
     { engine: "signer_b", direction: signerBDirection },
-    { engine: "range_engine", direction: directionOf(rangeEvaluation) },
+    ...(rangeEngineEnabled ? [{ engine: "range_engine" as const, direction: directionOf(rangeEvaluation) }] : []),
     { engine: "timeframe_15m", direction: timeframeTrends.m15 === "neutral" ? "neutral" : timeframeTrends.m15 === "bullish" ? "long" : "short" },
     { engine: "timeframe_30m", direction: timeframeTrends.m30 === "neutral" ? "neutral" : timeframeTrends.m30 === "bullish" ? "long" : "short" },
     { engine: "timeframe_1h", direction: timeframeTrends.h1 === "neutral" ? "neutral" : timeframeTrends.h1 === "bullish" ? "long" : "short" },

@@ -145,6 +145,7 @@ describe("chat tools -- confirm-phrase safety gates", () => {
 
   describe("get_predictions -- both engines distinguishable", () => {
     it("exposes source on every prediction so a same pair/timeframe SMC and Range Engine (mean_reversion) read never collide or get defaulted to SMC", async () => {
+      vi.stubEnv("RANGE_ENGINE_ENABLED", "true");
       predictionStore.set("USD/CHF", "15m", {
         pair: "USD/CHF",
         timeframe: "15m",
@@ -172,6 +173,27 @@ describe("chat tools -- confirm-phrase safety gates", () => {
 
       expect(chfEntries).toHaveLength(2);
       expect(chfEntries.map((e) => e.source).sort()).toEqual(["mean_reversion", "smc"]);
+      vi.unstubAllEnvs();
+    });
+
+    it("leaves out an engine the operator switched off, so JUDE never talks about it", async () => {
+      vi.stubEnv("RANGE_ENGINE_ENABLED", "false");
+      const shared = {
+        pair: "USD/CHF" as const,
+        timeframe: "30m" as const,
+        evaluation: { status: "no_trade" as const, reason: { code: "no_boundary_touch" as const } },
+        time: Date.now(),
+        regime: "range" as const,
+        trends: { d1: "bullish" as const, h4: "bullish" as const, h1: "bearish" as const, d1Gap: null, h4Gap: null, h1Gap: null },
+      };
+      predictionStore.set("USD/CHF", "30m", { ...shared, source: "smc" });
+      predictionStore.set("USD/CHF", "30m", { ...shared, source: "mean_reversion" });
+
+      const get_predictions = findTool(buildTools(ctxWith("what's the read")), "get_predictions");
+      const entries = JSON.parse((await get_predictions.run({})) as string) as Array<Record<string, unknown>>;
+
+      expect(entries.filter((e) => e.pair === "USD/CHF" && e.timeframe === "30m").map((e) => e.source)).toEqual(["smc"]);
+      vi.unstubAllEnvs();
     });
   });
 
@@ -236,6 +258,7 @@ describe("chat tools -- confirm-phrase safety gates", () => {
     });
 
     it("exposes source so JUDE can tell an SMC signal apart from a Range Engine (mean_reversion) one instead of defaulting to SMC", async () => {
+      vi.stubEnv("RANGE_ENGINE_ENABLED", "true");
       const smcSignal = buildSignal({ id: "source-test-smc", pair: "EUR/USD", timeframe: "15m", source: "smc" });
       const rangeSignal = buildSignal({ id: "source-test-range", pair: "USD/CHF", timeframe: "15m", source: "mean_reversion" });
       signalStore.add(smcSignal);
@@ -248,6 +271,7 @@ describe("chat tools -- confirm-phrase safety gates", () => {
 
       expect(entries.find((s) => s.id === smcSignal.id)?.source).toBe("smc");
       expect(entries.find((s) => s.id === rangeSignal.id)?.source).toBe("mean_reversion");
+      vi.unstubAllEnvs();
     });
 
     it("honestly reports regime/setupQuality as unavailable rather than guessing when no matching prediction exists", async () => {

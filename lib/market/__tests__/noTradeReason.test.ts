@@ -81,7 +81,7 @@ describe("describeNoTradeReason", () => {
 
   it("prefixes the market regime onto the explanation when given", () => {
     const text = describeNoTradeReason({ code: "no_setup" }, "range");
-    expect(text).toMatch(/^Market regime: Range\. /);
+    expect(text).toMatch(/^Market regime: Sideways\. /);
     expect(text).toMatch(/no qualifying setup/i);
   });
 
