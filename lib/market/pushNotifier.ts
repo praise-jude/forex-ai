@@ -109,14 +109,55 @@ export async function sendNotification(payload: NotificationPayload): Promise<vo
     try {
       const tickets = await expo.sendPushNotificationsAsync(chunk);
       tickets.forEach((ticket, i) => {
-        if (ticket.status === "error" && ticket.details?.error === "DeviceNotRegistered") {
-          const message = chunk[i];
-          const token = Array.isArray(message.to) ? message.to[0] : message.to;
+        if (ticket.status !== "error") return;
+        const message = chunk[i];
+        const token = Array.isArray(message.to) ? message.to[0] : message.to;
+        if (ticket.details?.error === "DeviceNotRegistered") {
           if (token) deviceStore.removeByToken(token);
+          return;
         }
+        // Any other rejection (e.g. missing FCM credentials, a bad channel) used to vanish
+        // silently -- the operator only learned "notifications never arrive" (2026-10-31).
+        console.error(`[push] ${payload.category} rejected by Expo (${ticket.details?.error ?? "unknown"}): ${ticket.message}`);
       });
     } catch (error) {
       console.error(`[push] failed to send ${payload.category} notification:`, error);
     }
+  }
+}
+
+/**
+ * "Send test notification" (forex-ai-mobile Settings): pushes one message to a single
+ * registered device on the manual-ideas channel with its ringtone, then reads Expo's
+ * delivery receipt, so the operator sees the REAL outcome -- delivered, or the exact
+ * reason Expo/FCM refused -- instead of guessing why alerts never arrive.
+ */
+export async function sendTestPush(deviceId: string): Promise<{ ok: boolean; stage: string; detail: string }> {
+  const device = deviceStore.all().find((d) => d.deviceId === deviceId);
+  if (!device) return { ok: false, stage: "device", detail: "This phone isn't registered with the server yet -- reopen the app and allow notifications." };
+  if (!Expo.isExpoPushToken(device.pushToken)) return { ok: false, stage: "device", detail: "This phone's push token is invalid -- reinstall or reopen the app." };
+  const expo = client();
+  try {
+    const [ticket] = await expo.sendPushNotificationsAsync([
+      {
+        to: device.pushToken,
+        title: "✋ Jude, place a trade: TEST",
+        body: "This is a test. If you heard the chime and \"Jude, place a trade!\", manual-idea alerts work.",
+        data: { type: "test" },
+        sound: "manual_idea.wav",
+        channelId: "manual-ideas",
+        priority: "high",
+      },
+    ]);
+    if (ticket.status === "error") return { ok: false, stage: "send", detail: `${ticket.details?.error ?? "error"}: ${ticket.message}` };
+    // Expo hands the message to Google/Apple asynchronously; give it a moment, then read the receipt.
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+    const receipts = await expo.getPushNotificationReceiptsAsync([ticket.id]);
+    const receipt = receipts[ticket.id];
+    if (!receipt) return { ok: true, stage: "queued", detail: "Sent to Expo; no delivery receipt yet (that's normal for a few seconds)." };
+    if (receipt.status === "error") return { ok: false, stage: "deliver", detail: `${receipt.details?.error ?? "error"}: ${receipt.message}` };
+    return { ok: true, stage: "delivered", detail: "Delivered to Google/Apple for this phone." };
+  } catch (error) {
+    return { ok: false, stage: "send", detail: error instanceof Error ? error.message : String(error) };
   }
 }
