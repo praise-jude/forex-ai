@@ -20,15 +20,19 @@ import { PAIRS, type Pair } from "./types";
  * must never open a trade here.
  */
 
-// All free and keyless, each checked live on 2026-10-31. `official` sources are the ones
-// allowed to spend the AI budget straight away. ForexLive/InvestingLive refuse scripts (403).
+// All free and keyless, each checked live from the Railway server on 2026-10-31: a feed
+// that works from a laptop can still refuse a datacenter address. `official` sources are
+// the ones allowed to spend the AI budget straight away. FXStreet and InvestingLive answer
+// 403 there; Google News sometimes answers 503, so nothing here relies on it alone.
 const FEEDS = [
   { name: "Federal Reserve", url: "https://www.federalreserve.gov/feeds/press_all.xml", official: true },
   { name: "White House", url: "https://www.whitehouse.gov/presidential-actions/feed/", official: true },
   { name: "White House", url: "https://www.whitehouse.gov/news/feed/", official: true },
   { name: "ECB", url: "https://www.ecb.europa.eu/rss/press.html", official: true },
   { name: "Bank of England", url: "https://www.bankofengland.co.uk/rss/news", official: true },
-  { name: "FXStreet", url: "https://www.fxstreet.com/rss/news", official: false },
+  { name: "Investing.com", url: "https://www.investing.com/rss/news_1.rss", official: false },
+  { name: "MarketWatch", url: "https://feeds.content.dowjones.io/public/rss/mw_topstories", official: false },
+  { name: "OilPrice", url: "https://oilprice.com/rss/main", official: false },
   { name: "CNBC", url: "https://www.cnbc.com/id/20910258/device/rss/rss.html", official: false },
   { name: "BBC", url: "https://feeds.bbci.co.uk/news/business/rss.xml", official: false },
   {
