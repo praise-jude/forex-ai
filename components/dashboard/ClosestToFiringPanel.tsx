@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo } from "react";
-import type { PredictionUpdate } from "@/lib/market/types";
+import { PAIRS, type PredictionUpdate } from "@/lib/market/types";
 import { rankNoTradeCloseness } from "@/lib/market/noTradeCloseness";
 
-// How many of the 9 pairs to show -- enough to see real movement/reshuffling as
-// conditions change, not so many it duplicates the full "Recent Analysis" grid below.
-const MAX_ROWS = 5;
+// Every tracked pair. This was capped at 5 when 9 pairs were tracked; with 6 the cap
+// silently dropped the last one (XAG/USD, 2026-10-31), so the box now lists them all.
+const MAX_ROWS = PAIRS.length;
 
 /**
  * "Which of the quiet pairs is actually closest to a real signal" -- ranks every
