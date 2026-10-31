@@ -4,6 +4,8 @@ import { eventBus } from "./eventBus";
 import { sendNotification } from "./pushNotifier";
 import { formatPrice } from "./format";
 import { isFromDisabledEngine } from "./signalVisibility";
+import { getExecutionPolicy, isWatchTierExecutable } from "./executionPolicy";
+import { MANUAL_IDEA_CHANNEL, MANUAL_IDEA_SOUND } from "./manualIdeaAlerts";
 
 /**
  * The single funnel every newly-created signal passes through, regardless of origin (the
@@ -16,17 +18,22 @@ export function publishSignal(signal: Signal): void {
   signalStore.add(signal);
   eventBus.publish({ type: "signal", signal });
 
-  // Watch-tier never cleared the buy/strong_buy bar -- informational only on the
-  // dashboard, and not worth interrupting a phone for either (matches the web
-  // dashboard's own toast/voice-announce behavior in Dashboard.tsx).
-  if (signal.tier === "watch") return;
+  // Watch-tier is informational on the dashboard -- EXCEPT the part of it at or above the
+  // operator's autopilot floor (EXEC_MIN_CONFIDENCE, 70 since 2026-10-29), which the
+  // autopilot treats as tradeable, so the phone must hear about it too.
+  if (signal.tier === "watch" && !isWatchTierExecutable(signal, getExecutionPolicy())) return;
   // An engine the operator switched off never pings the phone/Telegram -- see signalVisibility.ts.
   if (isFromDisabledEngine(signal)) return;
 
   const directionLabel = signal.direction === "long" ? "BUY" : "SELL";
   void sendNotification({
     category: signal.direction === "long" ? "buy_signal" : "sell_signal",
-    title: `JUDE AI — ${directionLabel} ${signal.pair}`,
+    // Same alarm as manual ideas (operator request 2026-10-31): on a small balance the
+    // autopilot's minimum-lot sizing skips most trades, so every signal is a trade the
+    // operator may need to place by hand -- it must ring, not just buzz.
+    title: `🔔 Jude, place a trade: ${directionLabel} ${signal.pair} · ${signal.confidence.toFixed(0)}%`,
+    sound: MANUAL_IDEA_SOUND,
+    channelId: MANUAL_IDEA_CHANNEL,
     body: `${signal.timeframe} | Confidence ${signal.confidence.toFixed(0)}% | Entry ${formatPrice(signal.pair, signal.entry)} | SL ${formatPrice(signal.pair, signal.stopLoss)} | TP ${formatPrice(signal.pair, signal.takeProfit)}`,
     data: { signalId: signal.id, pair: signal.pair, direction: signal.direction },
     confidence: signal.confidence,
