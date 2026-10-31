@@ -9,11 +9,11 @@ vi.mock("../metaApiConnection", () => ({ getOpenPositions }));
 vi.mock("../manualIdeaAlerts", () => ({ MANUAL_IDEA_SOUND: "manual_idea.wav", MANUAL_IDEA_CHANNEL: "manual-ideas" }));
 vi.mock("../../db/optionalClient", () => ({ getOptionalDb: () => null }));
 
-import { checkNews, resetNewsFilterForTests } from "../newsFilter";
+import { checkNews, resetNewsFilterForTests, setNewsFilterStateForTests } from "../newsFilter";
 import { headlineKey, isMarketMoving, parseFeedItems, parseVerdicts } from "../newsHeadlines";
 import { activeNewsPauses, addNewsPause, assetsForPair, pairsForAssets, resetNewsPauseForTests, setNewsGuardEnabled } from "../newsPause";
 import { PriceShockTracker } from "../priceShock";
-import { addFeedItems, applyVerdictsForTests, flushShocksForTests, handleShock, morningBriefBody, resetMarketNewsForTests } from "../marketNews";
+import { addFeedItems, applyVerdictsForTests, checkUpcomingEvents, currentOutages, flushShocksForTests, handleShock, manualTradeWarnings, morningBriefBody, resetMarketNewsForTests, setReaderHealthForTests, watchdogCheck } from "../marketNews";
 
 const NOW = Date.UTC(2026, 10, 3, 14, 0);
 const MINUTE = 60_000;
@@ -176,6 +176,92 @@ describe("pauses", () => {
     const item = { ...addFeedItems(rss("Tariffs old"), feed, NOW)[0], publishedAt: NOW - 3 * 60 * MINUTE };
     applyVerdictsForTests([{ id: item.id, importance: "high", assets: ["USD"], summary: "Old." }], [item], NOW);
     expect(sendNotification).not.toHaveBeenCalled();
+  });
+});
+
+describe("self-repair", () => {
+  it("names each real outage and nothing else", () => {
+    expect(currentOutages({ feedsOk: 8, lastPollAt: NOW, calendarOk: true, aiStatus: "ok" })).toEqual([]);
+    expect(currentOutages({ feedsOk: 0, lastPollAt: null, calendarOk: true, aiStatus: "waiting" })).toEqual([]);
+    expect(currentOutages({ feedsOk: 0, lastPollAt: NOW, calendarOk: false, aiStatus: "free_limit" })).toEqual(["feeds", "calendar", "ai"]);
+    expect(currentOutages({ feedsOk: 8, lastPollAt: NOW, calendarOk: true, aiStatus: "daily_limit" })).toEqual([]);
+  });
+
+  it("stays quiet through a blip, warns once, then says when it's fixed", () => {
+    setNewsFilterStateForTests([], true);
+    setReaderHealthForTests(0, NOW);
+    watchdogCheck(NOW);
+    watchdogCheck(NOW + 44 * MINUTE);
+    expect(sendNotification).not.toHaveBeenCalled();
+
+    watchdogCheck(NOW + 46 * MINUTE);
+    watchdogCheck(NOW + 47 * MINUTE);
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(sendNotification).toHaveBeenLastCalledWith(expect.objectContaining({ title: "⚠ News watch problem" }));
+
+    setReaderHealthForTests(8, NOW + 48 * MINUTE);
+    watchdogCheck(NOW + 48 * MINUTE);
+    expect(sendNotification).toHaveBeenCalledTimes(2);
+    expect(sendNotification).toHaveBeenLastCalledWith(expect.objectContaining({ title: "✅ News watch fixed" }));
+  });
+
+  it("warns when the calendar can't be trusted", () => {
+    setReaderHealthForTests(8, NOW);
+    watchdogCheck(NOW);
+    watchdogCheck(NOW + 46 * MINUTE);
+    expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining("news calendar") }));
+  });
+
+  it("survives an error while sending a shock alert", () => {
+    getOpenPositions.mockImplementation(() => {
+      throw new Error("broker offline");
+    });
+    handleShock({ pair: "EUR/USD", movePct: 0.4, usualPct: 0.03 }, Date.now());
+    expect(() => flushShocksForTests()).not.toThrow();
+  });
+});
+
+describe("manual trade protection", () => {
+  const payrolls = { currency: "USD", event: "Non-Farm Payrolls", impact: "high" as const, timeMs: NOW + 8 * MINUTE };
+
+  it("rings once before big news and mentions an open trade", () => {
+    setNewsFilterStateForTests([payrolls], true);
+    getOpenPositions.mockReturnValue([{ pair: "EUR/USD" }]);
+
+    checkUpcomingEvents(NOW - 10 * MINUTE);
+    expect(sendNotification).not.toHaveBeenCalled();
+
+    checkUpcomingEvents(NOW);
+    checkUpcomingEvents(NOW + MINUTE);
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(sendNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ category: "news_alert", channelId: "manual-ideas", title: "⏰ Big news in 8 minutes", body: expect.stringContaining("open trade on EUR/USD") })
+    );
+  });
+
+  it("rings once for events close together", () => {
+    setNewsFilterStateForTests([payrolls, { ...payrolls, event: "Unemployment Rate" }], true);
+    checkUpcomingEvents(NOW);
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+    expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining("USD: Unemployment Rate") }));
+  });
+
+  it("stays quiet about currencies you don't trade", () => {
+    setNewsFilterStateForTests([{ ...payrolls, currency: "JPY" }], true);
+    checkUpcomingEvents(NOW);
+    expect(sendNotification).not.toHaveBeenCalled();
+  });
+
+  it("warns per pair before and after news, with pauses taking priority", () => {
+    const before = manualTradeWarnings([], [payrolls], NOW);
+    expect(before["EUR/USD"]).toBe("⚠ Big USD news (Non-Farm Payrolls) in 8 minutes. Waiting is safer.");
+    expect(before.USOIL).toBeUndefined();
+
+    expect(manualTradeWarnings([], [payrolls], NOW + 20 * MINUTE)["EUR/USD"]).toContain("just came out");
+
+    const paused = manualTradeWarnings([{ pairs: ["EUR/USD"], reason: "sudden EUR/USD price move" }], [payrolls], NOW);
+    expect(paused["EUR/USD"]).toBe("⚠ Danger on EUR/USD: sudden EUR/USD price move. Waiting is safer.");
+    expect(paused["GBP/USD"]).toContain("Non-Farm Payrolls");
   });
 });
 

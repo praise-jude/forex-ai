@@ -61,6 +61,8 @@ export function unlockAutopilot(): void {
   void persistLocked(false);
 }
 
+const HYDRATE_RETRY_DELAYS_MS = [1_000, 3_000, 10_000, 30_000, 60_000];
+
 /** Called once from bootstrap.ts, after the module-level default above has already put
  * `state.locked` at false for this fresh process. Restores whatever was last persisted --
  * unlike engineMode.ts's identically-shaped hydrate step, this ACTUALLY applies the
@@ -71,11 +73,16 @@ export function unlockAutopilot(): void {
 export async function hydrateAutopilotLock(): Promise<void> {
   const db = getOptionalDb();
   if (!db) return;
-  try {
-    const rows = await db.select().from(autopilotLockState).where(eq(autopilotLockState.id, SINGLETON_ID)).limit(1);
-    if (rows[0]) state.locked = rows[0].locked;
-  } catch (error) {
-    console.error("[autopilotLock] failed to hydrate:", error);
+  // Retries like engineToggles.ts: one failed read must not silently unlock a locked autopilot.
+  for (let attempt = 0; attempt <= HYDRATE_RETRY_DELAYS_MS.length; attempt++) {
+    try {
+      const rows = await db.select().from(autopilotLockState).where(eq(autopilotLockState.id, SINGLETON_ID)).limit(1);
+      if (rows[0]) state.locked = rows[0].locked;
+      return;
+    } catch (error) {
+      console.error(`[autopilotLock] hydrate attempt ${attempt + 1} failed:`, error);
+      if (attempt < HYDRATE_RETRY_DELAYS_MS.length) await new Promise((r) => setTimeout(r, HYDRATE_RETRY_DELAYS_MS[attempt]));
+    }
   }
 }
 

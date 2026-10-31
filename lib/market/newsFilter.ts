@@ -288,6 +288,12 @@ export function upcomingHighImpactEvents(fromMs: number, toMs: number): Economic
   return state.events.filter((e) => e.timeMs >= fromMs && e.timeMs <= toMs).sort((a, b) => a.timeMs - b.timeMs);
 }
 
+/** False once the calendar can no longer be trusted -- blackouts then silently stop, so
+ * marketNews.ts's watchdog warns the operator (this is how 2026-09-25's outage stayed hidden). */
+export function isCalendarUsable(): boolean {
+  return cacheUsable(Date.now());
+}
+
 /** Used by tests to reset cache state between cases. */
 export function resetNewsFilterForTests(): void {
   state.events = [];

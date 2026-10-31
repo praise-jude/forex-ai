@@ -7,7 +7,8 @@ import type { MarketNewsSnapshot } from "@/lib/market/marketNews";
 const POLL_MS = 60_000;
 const SHOWN_HEADLINES = 5;
 const SHOWN_EVENTS = 3;
-const fetchNews = async (): Promise<MarketNewsSnapshot> => (await fetch("/api/market-news", { cache: "no-store" })).json();
+export const MARKET_NEWS_POLL_MS = POLL_MS;
+export const fetchMarketNews = async (): Promise<MarketNewsSnapshot> => (await fetch("/api/market-news", { cache: "no-store" })).json();
 
 const AI_PROBLEM: Partial<Record<MarketNewsSnapshot["reader"]["aiStatus"], string>> = {
   daily_limit: "AI news reading is resting until tomorrow (protecting your free chat limit). The sudden-move alarm still works.",
@@ -23,7 +24,7 @@ const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digi
  * news, and the latest market-moving headlines in plain words.
  */
 export function MarketNewsPanel() {
-  const { data } = usePolledResource<MarketNewsSnapshot>("market-news", fetchNews, POLL_MS);
+  const { data } = usePolledResource<MarketNewsSnapshot>("market-news", fetchMarketNews, POLL_MS);
   const [override, setOverride] = useState<MarketNewsSnapshot | null>(null);
   const news = override && data && override.reader.lastPollAt === data.reader.lastPollAt ? override : data;
 
@@ -89,6 +90,7 @@ export function MarketNewsPanel() {
 
       {problem && <p className="mt-2 text-xs text-amber-300">⚠ {problem}</p>}
       {news && news.reader.lastPollAt !== null && news.reader.feedsOk === 0 && <p className="mt-2 text-xs text-amber-300">⚠ News sources can&apos;t be reached right now.</p>}
+      {news && !news.reader.calendarOk && <p className="mt-2 text-xs text-amber-300">⚠ The news calendar can&apos;t be read, so autopilot won&apos;t avoid scheduled news. It keeps retrying.</p>}
       <p className="mt-2 text-xs text-zinc-500">News can pause new trades, but it never opens or closes one. Manual trades aren&apos;t blocked, so be careful during a warning.</p>
     </section>
   );

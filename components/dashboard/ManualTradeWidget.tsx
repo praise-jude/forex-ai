@@ -10,6 +10,9 @@ import { describeManualTradePlan, describeRangePerformance, type RangePerformanc
 import { describeExecuteResponse } from "./TradeProposalCard";
 import { MANUAL_PREFILL_EVENT, type ManualPrefillDetail } from "./ManualIdeasPanel";
 import { MANUAL_PLAN_EVENT, SHOW_PLAN_ON_CHART_EVENT, type ManualPlan } from "./manualPlan";
+import { usePolledResource } from "@/lib/hooks/usePolledResource";
+import type { MarketNewsSnapshot } from "@/lib/market/marketNews";
+import { fetchMarketNews, MARKET_NEWS_POLL_MS } from "./MarketNewsPanel";
 import type { JournalEntry } from "@/lib/market/tradeJournal";
 
 interface ManualSignalResponse {
@@ -110,6 +113,8 @@ const RANGE_PERFORMANCE_STYLE: Record<RangePerformanceTone, { icon: string; clas
  */
 export function ManualTradeWidget() {
   const [pair, setPair] = useState<Pair>(PAIRS[0]);
+  const { data: news } = usePolledResource<MarketNewsSnapshot>("market-news", fetchMarketNews, MARKET_NEWS_POLL_MS);
+  const newsWarning = news?.warnings[pair];
   const [direction, setDirection] = useState<"long" | "short">("long");
   const [entry, setEntry] = useState<number | null>(null);
   const [stopLoss, setStopLoss] = useState("");
@@ -484,6 +489,7 @@ export function ManualTradeWidget() {
             <span className="text-[11px] font-semibold text-amber-400">Will be capped to {riskCeiling.toFixed(2)}% when placed.</span>
           )}
         </label>
+        {newsWarning && <p className="w-full rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-sm font-semibold text-rose-300">{newsWarning}</p>}
         <button
           type="button"
           onClick={placeTrade}

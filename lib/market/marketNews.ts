@@ -5,7 +5,7 @@ import { eventBus } from "./eventBus";
 import { MANUAL_IDEA_CHANNEL, MANUAL_IDEA_SOUND } from "./manualIdeaAlerts";
 import { getOpenPositions } from "./metaApiConnection";
 import { headlineKey, isMarketMoving, parseFeedItems, parseVerdicts, type HeadlineImportance, type HeadlineVerdict } from "./newsHeadlines";
-import { upcomingHighImpactEvents, type EconomicEvent } from "./newsFilter";
+import { isCalendarUsable, upcomingHighImpactEvents, type EconomicEvent } from "./newsFilter";
 import { activeNewsPauses, addNewsPause, assetsForPair, isNewsGuardEnabled, pairsForAssets, setNewsGuardEnabled, type NewsPause } from "./newsPause";
 import { PriceShockTracker, type PriceShock } from "./priceShock";
 import { sendNotification } from "./pushNotifier";
@@ -41,6 +41,14 @@ const FEED_HEADERS = { "User-Agent": "Mozilla/5.0" };
 const FEED_TIMEOUT_MS = 15_000;
 const POLL_INTERVAL_MS = 3 * 60_000;
 
+// Self-repair: a read that never finishes is abandoned so the next can run, and a problem
+// that outlasts OUTAGE_ALERT_MS (long enough to skip brief blips) warns the operator once,
+// because news protection failing quietly looks exactly like a calm market.
+const POLL_STUCK_MS = 5 * 60_000;
+const AI_TIMEOUT_MS = 30_000;
+const WATCHDOG_INTERVAL_MS = 60_000;
+const OUTAGE_ALERT_MS = 45 * 60_000;
+
 // Gemini's free quota is shared with JUDE chat, so the reader may never use it all. The AI
 // runs only when a market-moving headline is waiting, in small batches, under a hard cap.
 const AI_CALLS_PER_DAY = 60;
@@ -65,6 +73,11 @@ const BRIEF_UNTIL_UTC_HOUR = 10;
 const BRIEF_ROW_ID = "news_morning_brief_day";
 const BRIEF_CHECK_MS = 5 * 60_000;
 const BRIEF_MAX_EVENTS = 6;
+
+const EVENT_WARNING_MINUTES = 10;
+// The same window the calendar blackout in newsFilter.ts uses either side of an event.
+const EVENT_DANGER_MINUTES = 30;
+const EVENT_CHECK_MS = 60_000;
 
 // Extra row in engine_mode_state, same no-migration approach as riskSetting.ts.
 const GUARD_ROW_ID = "news_guard_enabled";
@@ -95,6 +108,8 @@ export interface Headline {
 
 export type NewsAiStatus = "ok" | "waiting" | "daily_limit" | "free_limit" | "error" | "no_key";
 
+type NewsOutage = "feeds" | "calendar" | "ai";
+
 interface State {
   started: boolean;
   polled: boolean;
@@ -111,6 +126,10 @@ interface State {
   headlinePauses: { day: string; count: number };
   briefDay: string | null;
   shocks: PriceShock[];
+  eventsRung: Set<string>;
+  pollStartedAt: number | null;
+  outages: Partial<Record<NewsOutage, number>>;
+  outagesAlerted: Set<NewsOutage>;
 }
 
 const globalKey = Symbol.for("forex-ai.marketNews");
@@ -134,6 +153,10 @@ const state: State =
     headlinePauses: { day: "", count: 0 },
     briefDay: null,
     shocks: [],
+    eventsRung: new Set(),
+    pollStartedAt: null,
+    outages: {},
+    outagesAlerted: new Set(),
   });
 
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -158,6 +181,15 @@ const pauseNote = (pairs: Pair[]) =>
   isNewsGuardEnabled() ? `New autopilot trades on ${pairList(pairs)} are paused for ${PAUSE_MS / 60_000} minutes.` : "News pause is switched off, so autopilot keeps trading.";
 
 function flushShocks(): void {
+  try {
+    sendShockAlert();
+  } catch (error) {
+    // Runs on a bare timer, where an uncaught error would take the whole server down.
+    console.error("[marketNews] shock alert failed:", error);
+  }
+}
+
+function sendShockAlert(): void {
   const shocks = state.shocks;
   state.shocks = [];
   if (shocks.length === 0) return;
@@ -236,7 +268,7 @@ async function classifyWaiting(now: number): Promise<void> {
     const response = await getClient().models.generateContent({
       model: MODEL,
       contents: [{ role: "user", parts: [{ text: JSON.stringify(batch.map((h) => ({ id: h.id, source: h.source, headline: h.title }))) }] }],
-      config: { systemInstruction: AI_SYSTEM_PROMPT, responseMimeType: "application/json" },
+      config: { systemInstruction: AI_SYSTEM_PROMPT, responseMimeType: "application/json", httpOptions: { timeout: AI_TIMEOUT_MS } },
     });
     const verdicts = parseVerdicts(response.text ?? "", new Set(batch.map((h) => h.id)));
     if (verdicts.length === 0) throw new Error("the AI's answer couldn't be read");
@@ -287,6 +319,16 @@ export function addFeedItems(xml: string, feed: { name: string; official: boolea
 
 async function pollOnce(): Promise<void> {
   const now = Date.now();
+  if (state.pollStartedAt !== null && now - state.pollStartedAt < POLL_STUCK_MS) return;
+  state.pollStartedAt = now;
+  try {
+    await readFeeds(now);
+  } finally {
+    if (state.pollStartedAt === now) state.pollStartedAt = null;
+  }
+}
+
+async function readFeeds(now: number): Promise<void> {
   const results = await Promise.allSettled(FEEDS.map(fetchFeed));
   const added: Headline[] = [];
   results.forEach((result, i) => {
@@ -306,6 +348,38 @@ async function pollOnce(): Promise<void> {
   await classifyWaiting(now);
 }
 
+const OUTAGE_TEXT: Record<NewsOutage, { problem: string; fixed: string }> = {
+  feeds: { problem: "News sources can't be reached, so surprise headlines aren't being read. The sudden-move alarm still works.", fixed: "News sources are back." },
+  calendar: { problem: "The news calendar can't be read, so autopilot won't avoid scheduled big news. Check the news times yourself.", fixed: "The news calendar is back." },
+  ai: { problem: "The AI can't rate headlines right now, so headline pauses are off. The sudden-move alarm still works.", fixed: "The AI is rating headlines again." },
+};
+
+export function currentOutages(input: { feedsOk: number; lastPollAt: number | null; calendarOk: boolean; aiStatus: NewsAiStatus }): NewsOutage[] {
+  return [
+    ...(input.lastPollAt !== null && input.feedsOk === 0 ? (["feeds"] as const) : []),
+    ...(!input.calendarOk ? (["calendar"] as const) : []),
+    ...(input.aiStatus === "error" || input.aiStatus === "no_key" || input.aiStatus === "free_limit" ? (["ai"] as const) : []),
+  ];
+}
+
+export function watchdogCheck(now: number): void {
+  if (state.lastPollAt !== null && now - state.lastPollAt > POLL_INTERVAL_MS * 3) {
+    void pollOnce().catch((error: unknown) => console.error("[marketNews] repair poll failed:", error));
+  }
+  const active = currentOutages({ feedsOk: state.feedsOk, lastPollAt: state.lastPollAt, calendarOk: isCalendarUsable(), aiStatus: state.aiStatus });
+  for (const outage of ["feeds", "calendar", "ai"] as const) {
+    if (active.includes(outage)) {
+      const since = (state.outages[outage] ??= now);
+      if (now - since < OUTAGE_ALERT_MS || state.outagesAlerted.has(outage)) continue;
+      state.outagesAlerted.add(outage);
+      void sendNotification({ category: "news_alert", title: "⚠ News watch problem", body: OUTAGE_TEXT[outage].problem, data: { type: "news_outage" } });
+    } else {
+      delete state.outages[outage];
+      if (state.outagesAlerted.delete(outage)) void sendNotification({ category: "news_alert", title: "✅ News watch fixed", body: OUTAGE_TEXT[outage].fixed, data: { type: "news_outage" } });
+    }
+  }
+}
+
 const nigeriaTime = (ms: number) => {
   const d = new Date(ms + NIGERIA_UTC_OFFSET_HOURS * 60 * 60_000);
   return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
@@ -321,6 +395,44 @@ export function morningBriefBody(events: EconomicEvent[], headlines: Pick<Headli
 }
 
 const trackedCurrencies = () => [...new Set(PAIRS.flatMap(assetsForPair))];
+
+/**
+ * Rings shortly before scheduled big news. Autopilot already holds off by itself, so this
+ * is for manual trades and anything already open. Events close together ring once.
+ */
+export function checkUpcomingEvents(now: number): void {
+  const events = upcomingHighImpactEvents(now, now + EVENT_WARNING_MINUTES * 60_000).filter(
+    (e) => trackedCurrencies().includes(e.currency) && !state.eventsRung.has(`${e.currency}-${e.event}-${e.timeMs}`)
+  );
+  if (events.length === 0) return;
+  for (const e of events) state.eventsRung.add(`${e.currency}-${e.event}-${e.timeMs}`);
+
+  const pairs = pairsForAssets(events.map((e) => e.currency));
+  const minutes = Math.max(1, Math.ceil((events[0].timeMs - now) / 60_000));
+  const list = events.map((e) => `${e.currency}: ${e.event}`).join("\n");
+  alarm(
+    `⏰ Big news in ${minutes} minute${minutes === 1 ? "" : "s"}`,
+    `${list}\nPrices can jump fast. Avoid new manual trades on ${pairList(pairs)} until about ${EVENT_DANGER_MINUTES} minutes after it.${openTradesLine(pairs)}`,
+    { type: "news_event" }
+  );
+}
+
+/** Per pair, what the manual trade screens should warn about right now. Warns even with the
+ * news pause switched off: that switch controls the autopilot, not the danger. */
+export function manualTradeWarnings(pauses: Pick<NewsPause, "pairs" | "reason">[], events: EconomicEvent[], now: number): Partial<Record<Pair, string>> {
+  const warnings: Partial<Record<Pair, string>> = {};
+  for (const pair of PAIRS) {
+    const pause = pauses.find((p) => p.pairs.includes(pair));
+    const event = events.find((e) => assetsForPair(pair).includes(e.currency));
+    if (pause) {
+      warnings[pair] = `⚠ Danger on ${pair}: ${pause.reason}. Waiting is safer.`;
+    } else if (event) {
+      const minutes = Math.ceil((event.timeMs - now) / 60_000);
+      warnings[pair] = `⚠ Big ${event.currency} news (${event.event}) ${minutes > 0 ? `in ${minutes} minute${minutes === 1 ? "" : "s"}` : "just came out"}. Waiting is safer.`;
+    }
+  }
+  return warnings;
+}
 
 async function checkMorningBrief(): Promise<void> {
   const now = Date.now();
@@ -386,15 +498,18 @@ async function hydrateNewsGuard(): Promise<void> {
 
 export interface MarketNewsSnapshot {
   guardEnabled: boolean;
+  warnings: Partial<Record<Pair, string>>;
   pauses: { pairs: Pair[]; reason: string; source: NewsPause["source"]; minutesLeft: number }[];
   headlines: { title: string; source: string; link: string | null; at: number; importance: HeadlineImportance | null; assets: string[]; summary: string | null }[];
   upcoming: { currency: string; event: string; timeMs: number }[];
-  reader: { feedsOk: number; feedsTotal: number; lastPollAt: number | null; aiStatus: NewsAiStatus; aiCallsToday: number; aiCallsPerDay: number };
+  reader: { feedsOk: number; feedsTotal: number; lastPollAt: number | null; calendarOk: boolean; aiStatus: NewsAiStatus; aiCallsToday: number; aiCallsPerDay: number };
 }
 
 export function getMarketNewsSnapshot(now: number = Date.now()): MarketNewsSnapshot {
+  const dangerMs = EVENT_DANGER_MINUTES * 60_000;
   return {
     guardEnabled: isNewsGuardEnabled(),
+    warnings: manualTradeWarnings(activeNewsPauses(now), upcomingHighImpactEvents(now - dangerMs, now + dangerMs), now),
     pauses: activeNewsPauses(now).map((p) => ({ pairs: p.pairs, reason: p.reason, source: p.source, minutesLeft: Math.ceil((p.until - now) / 60_000) })),
     headlines: state.headlines.slice(0, 20).map((h) => ({
       title: h.title,
@@ -413,6 +528,7 @@ export function getMarketNewsSnapshot(now: number = Date.now()): MarketNewsSnaps
       feedsOk: state.feedsOk,
       feedsTotal: FEEDS.length,
       lastPollAt: state.lastPollAt,
+      calendarOk: isCalendarUsable(),
       aiStatus: state.aiStatus,
       aiCallsToday: state.aiCalls.day === dayOf(now) ? state.aiCalls.count : 0,
       aiCallsPerDay: AI_CALLS_PER_DAY,
@@ -430,13 +546,27 @@ export function startMarketNews(): void {
   eventBus.subscribe((event) => {
     if (event.type !== "price") return;
     const now = Date.now();
-    const shock = tracker.addTick(event.pair, (event.bid + event.ask) / 2, now);
-    if (shock) handleShock(shock, now);
+    // Listeners run inside the price feed itself, so an error here must stay here.
+    try {
+      const shock = tracker.addTick(event.pair, (event.bid + event.ask) / 2, now);
+      if (shock) handleShock(shock, now);
+    } catch (error) {
+      console.error("[marketNews] price check failed:", error);
+    }
   });
 
   const poll = () => void pollOnce().catch((error: unknown) => console.error("[marketNews] poll failed:", error));
   poll();
   setInterval(poll, POLL_INTERVAL_MS);
+  setInterval(() => watchdogCheck(Date.now()), WATCHDOG_INTERVAL_MS);
+
+  setInterval(() => {
+    try {
+      checkUpcomingEvents(Date.now());
+    } catch (error) {
+      console.error("[marketNews] event warning failed:", error);
+    }
+  }, EVENT_CHECK_MS);
 
   const brief = () => void checkMorningBrief().catch((error: unknown) => console.error("[marketNews] morning brief failed:", error));
   void hydrateBrief()
@@ -459,6 +589,16 @@ export function resetMarketNewsForTests(): void {
   state.aiBackoffUntil = 0;
   state.headlinePauses = { day: "", count: 0 };
   state.shocks = [];
+  state.eventsRung.clear();
+  state.feedsOk = 0;
+  state.lastPollAt = null;
+  state.pollStartedAt = null;
+  state.outages = {};
+  state.outagesAlerted.clear();
+}
+export function setReaderHealthForTests(feedsOk: number, lastPollAt: number | null): void {
+  state.feedsOk = feedsOk;
+  state.lastPollAt = lastPollAt;
 }
 export const applyVerdictsForTests = applyVerdicts;
 export const flushShocksForTests = flushShocks;
