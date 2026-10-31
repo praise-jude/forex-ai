@@ -825,6 +825,9 @@ export interface NotificationPrefs {
    * setup between the Manual-ideas floor and the autopilot's floor, which the autopilot
    * won't take (see manualIdeaAlerts.ts). Defaults ON (operator request 2026-10-29). */
   manualIdeas: boolean;
+  /** Fires on a sudden price move, big breaking news, or the weekday morning news brief
+   * (see marketNews.ts). Defaults ON: this is the operator's overnight warning. */
+  newsAlerts: boolean;
   minConfidence: number;
 }
 
@@ -847,6 +850,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   calibrationUpdates: true,
   engineHealthAlerts: true,
   manualIdeas: true,
+  newsAlerts: true,
   minConfidence: 80,
 };
 
@@ -866,7 +870,8 @@ export type NotificationCategory =
   | "calibration_update"
   | "engine_health"
   | "manual_idea"
-  | "profit_alert";
+  | "profit_alert"
+  | "news_alert";
 
 export type DevicePlatform = "ios" | "android" | "web";
 

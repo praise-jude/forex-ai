@@ -88,6 +88,7 @@ function describeReason(reason: NoTradeReason): string {
     }
     case "news_blackout": {
       const directionWord = reason.impliedDirection === "long" ? "buy" : "sell";
+      if (reason.minutesUntil <= 0) return `A ${directionWord} setup formed, but market-moving ${reason.currency} news ("${reason.event}") just hit -- holding off until it settles.`;
       return `A ${directionWord} setup formed, but a high-impact ${reason.currency} release ("${reason.event}") is due in about ${reason.minutesUntil} minute${reason.minutesUntil === 1 ? "" : "s"} -- holding off until after it clears.`;
     }
     case "weekend_close_blackout": {
@@ -213,6 +214,7 @@ export function beginnerNoTradeReason(reason: NoTradeReason): string {
     case "below_threshold":
       return `A possible ${reason.impliedDirection ? side(reason.impliedDirection) : "trade"} was found, but it wasn't strong enough to pass the robot's quality checks.`;
     case "news_blackout":
+      if (reason.minutesUntil <= 0) return `A possible ${side(reason.impliedDirection)} was found, but big ${reason.currency} news ("${reason.event}") just hit. Prices can swing wildly right after news, so the robot waits.`;
       return `A possible ${side(reason.impliedDirection)} was found, but big ${reason.currency} news ("${reason.event}") is due in about ${Math.round(reason.minutesUntil)} minutes. News can swing price wildly, so the robot waits.`;
     case "weekend_close_blackout":
       return `A possible ${side(reason.impliedDirection)} was found, but the market closes for the weekend soon. Holding a trade over the weekend is risky, so it was skipped.`;

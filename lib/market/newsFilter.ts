@@ -1,3 +1,4 @@
+import { newsPauseFor } from "./newsPause";
 import type { Pair } from "./types";
 
 const REFRESH_INTERVAL_MS = 20 * 60 * 1000; // 20 min -- calendar entries don't need second-by-second freshness
@@ -262,6 +263,10 @@ export function startNewsFilter(): void {
  * outlasted STALE_CACHE_TRUST_MS, or simply not started) -- never reports "clear" as a guess.
  */
 export function checkNews(pair: Pair, atTimeMs: number): NewsStatus {
+  // Surprises first: a pause must hold even when the calendar feed itself is down.
+  const pause = newsPauseFor(pair, Date.now());
+  if (pause) return { status: "high_impact_soon", event: pause.reason, currency: pair.split("/")[0], minutesUntil: 0 };
+
   if (!cacheUsable(Date.now())) return { status: "unavailable" };
 
   const currencies = currenciesForPair(pair);
@@ -275,6 +280,12 @@ export function checkNews(pair: Pair, atTimeMs: number): NewsStatus {
     }
   }
   return { status: "clear" };
+}
+
+/** High-impact events between two times, soonest first; empty if the calendar isn't usable. */
+export function upcomingHighImpactEvents(fromMs: number, toMs: number): EconomicEvent[] {
+  if (!cacheUsable(Date.now())) return [];
+  return state.events.filter((e) => e.timeMs >= fromMs && e.timeMs <= toMs).sort((a, b) => a.timeMs - b.timeMs);
 }
 
 /** Used by tests to reset cache state between cases. */

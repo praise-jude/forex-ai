@@ -9,6 +9,7 @@ import { hydrateRiskSetting } from "./riskSetting";
 import { startAutoExecutionListener } from "./autoExecutionListener";
 import { startManualIdeaAlerts } from "./manualIdeaAlerts";
 import { startProfitGuard } from "./profitGuard";
+import { startMarketNews } from "./marketNews";
 import { startConnectionWatcher } from "./connectionWatcher";
 import { startConnectionWatchdog } from "./connectionWatchdog";
 import { startNewsFilter } from "./newsFilter";
@@ -180,4 +181,5 @@ export function startMarketEngine(): void {
   startSessionAlerts();
   startManualIdeaAlerts();
   startProfitGuard();
+  startMarketNews();
 }

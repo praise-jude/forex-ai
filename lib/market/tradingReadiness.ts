@@ -6,6 +6,7 @@ import { loadExecutionConfig } from "./executionConfig";
 import { getExecutionPolicy } from "./executionPolicy";
 import { riskState } from "./riskState";
 import { isKillzone } from "./sessions";
+import { activeNewsPauses, isNewsGuardEnabled } from "./newsPause";
 import { predictionStore } from "./predictionStore";
 import { beginnerNoTradeReason } from "./noTradeReason";
 import { getAutoExecutionActivity } from "./autoExecutionActivity";
@@ -73,6 +74,7 @@ export function computeTradingReadiness(now: number = Date.now()): TradingReadin
   const floor = policy.minTier === "strong_buy" ? "Strong buy only" : `${policy.watchMinConfidence}% or higher`;
   const inSession = isKillzone(now);
 
+  const newsPauses = isNewsGuardEnabled() ? activeNewsPauses(now) : [];
   const items: ReadinessItem[] = [
     {
       ok: mode === "live",
@@ -102,6 +104,11 @@ export function computeTradingReadiness(now: number = Date.now()): TradingReadin
           ? "Cooldown after losses — new trades paused for now"
           : "No daily-loss halt or cooldown",
       fix: risk?.haltedForToday || (risk?.cooldownUntil ?? 0) > now ? "This protects your account; review it in Settings." : null,
+    },
+    {
+      ok: newsPauses.length === 0,
+      label: newsPauses.length === 0 ? "No news pause" : `News pause on ${[...new Set(newsPauses.flatMap((p) => p.pairs))].join(", ")}: ${newsPauses[0].reason}`,
+      fix: newsPauses.length === 0 ? null : `Clears by itself in about ${Math.ceil((Math.max(...newsPauses.map((p) => p.until)) - now) / 60_000)} minutes.`,
     },
     {
       ok: true,
