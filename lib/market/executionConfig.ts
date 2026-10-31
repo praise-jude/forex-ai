@@ -1,5 +1,6 @@
 import type { AccountKey } from "./types";
 import { getEngineToggleOverride } from "./engineToggles";
+import { getRiskPctOverride } from "./riskSetting";
 
 export interface ExecutionConfig {
   /** Manual approvals may bypass account-level circuit breakers when explicitly enabled. */
@@ -163,7 +164,8 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     // Tightened from the original 1% / 5% defaults -- more conservative starting point,
     // still just a starting point (tune via env vars per README), not a claim that
     // 0.25%/1% is somehow "correct" for every account size or risk tolerance.
-    riskPerTradePct: envNumber(`${prefix}RISK_PER_TRADE_PCT`, 0.25),
+    // A dashboard choice (riskSetting.ts) overrides Railway's RISK_PER_TRADE_PCT -- live only.
+    riskPerTradePct: (account === "live" ? getRiskPctOverride() : null) ?? envNumber(`${prefix}RISK_PER_TRADE_PCT`, 0.25),
     maxConcurrentPositions: envNumber(`${prefix}MAX_CONCURRENT_POSITIONS`, 3),
     maxCorrelatedPositions: envNumber(`${prefix}MAX_CORRELATED_POSITIONS`, 1),
     maxDailyLossPct: envNumber(`${prefix}MAX_DAILY_LOSS_PCT`, 1),

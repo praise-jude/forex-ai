@@ -5,6 +5,7 @@ import { startLiveModeRecovery } from "./liveModeRecovery";
 import { startEvaluationLogPruning, startEvaluationHealthMonitor } from "./evaluationLog";
 import { hydrateAutopilotLock } from "./autopilotLock";
 import { hydrateEngineToggles } from "./engineToggles";
+import { hydrateRiskSetting } from "./riskSetting";
 import { startAutoExecutionListener } from "./autoExecutionListener";
 import { startManualIdeaAlerts } from "./manualIdeaAlerts";
 import { startConnectionWatcher } from "./connectionWatcher";
@@ -153,6 +154,10 @@ export function startMarketEngine(): void {
   // Engine/Trend Continuation on/off overrides were last set from the dashboard (see
   // engineToggles.ts), so a Railway redeploy doesn't silently drop an explicit operator
   // choice back to the env var default.
+  hydrateRiskSetting().catch((error: unknown) => {
+    console.error("[market] failed to hydrate dashboard risk setting:", error);
+  });
+
   hydrateEngineToggles().catch((error: unknown) => {
     console.error("[market] failed to hydrate engine toggles:", error);
   });
