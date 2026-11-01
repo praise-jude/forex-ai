@@ -2,6 +2,17 @@ import type { Candle, Pair, Timeframe } from "./types";
 
 const MAX_CANDLES = 300;
 
+/**
+ * A real incident (2026-11-01): at the Sunday reopen MetaApi's stream delivered an empty bar
+ * for the closed slot just after Friday's close (no open/low/close, high 0). Stored as-is
+ * it distorted ATR and every read over that series, and its null prices crashed
+ * forex-ai-mobile's Explain Trade card in a loop. A bar with no real prices is never data.
+ */
+export function isValidCandle(candle: Candle): boolean {
+  const prices = [candle.open, candle.high, candle.low, candle.close];
+  return prices.every((price) => Number.isFinite(price) && price > 0) && candle.high >= candle.low;
+}
+
 class CandleStore {
   private store = new Map<Pair, Map<Timeframe, Candle[]>>();
 
@@ -26,7 +37,7 @@ class CandleStore {
    * third-party historical API isn't a source worth trusting blindly on that.
    */
   seed(pair: Pair, timeframe: Timeframe, candles: Candle[]): void {
-    const sorted = [...candles].sort((a, b) => a.time - b.time);
+    const sorted = candles.filter(isValidCandle).sort((a, b) => a.time - b.time);
     const deduped: Candle[] = [];
     for (const candle of sorted) {
       if (deduped.length > 0 && deduped[deduped.length - 1].time === candle.time) {

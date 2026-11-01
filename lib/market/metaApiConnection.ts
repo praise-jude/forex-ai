@@ -15,7 +15,7 @@ import type {
 } from "metaapi.cloud-sdk/node";
 import type { AccountInfo, AccountKey, Candle, OpenPosition, Pair, SetupValidity, SymbolSpec, Timeframe } from "./types";
 import { PAIRS } from "./types";
-import { candleStore } from "./candleStore";
+import { candleStore, isValidCandle } from "./candleStore";
 import { priceStore } from "./priceStore";
 import { eventBus } from "./eventBus";
 import { evaluateSignalDualDirection, evaluateSpecificDirection } from "./signalEngine";
@@ -584,6 +584,11 @@ function handleClosedDeal(accountKey: AccountKey, deal: ClosedDealEvent, equity:
  * comment on why demo never streams candles or generates signals).
  */
 async function ingestCandle(pair: Pair, timeframe: Timeframe, candle: Candle): Promise<void> {
+  if (!isValidCandle(candle)) {
+    console.error(`[market] dropped a ${pair} ${timeframe} candle with no real prices at ${new Date(candle.time).toISOString()}`);
+    return;
+  }
+
   // Snapshot the series as it stood before this update: if a new bar just started, this
   // snapshot's last element is the bar that just closed, which is exactly what the signal
   // engine should evaluate (never the forming bar). Also what makes this function safe to

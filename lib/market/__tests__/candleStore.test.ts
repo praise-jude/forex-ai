@@ -1,10 +1,29 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { candleStore } from "../candleStore";
+import { candleStore, isValidCandle } from "../candleStore";
 import type { Candle } from "../types";
 
 function candle(time: number, close: number): Candle {
   return { time, open: close, high: close, low: close, close, tickVolume: 1 };
 }
+
+describe("isValidCandle", () => {
+  it("accepts a real bar, including a flat one", () => {
+    expect(isValidCandle(candle(1000, 1.1))).toBe(true);
+    expect(isValidCandle({ time: 1000, open: 1.1, high: 1.2, low: 1.05, close: 1.15, tickVolume: 9 })).toBe(true);
+  });
+
+  it("rejects the empty bar MetaApi sent at the Sunday reopen", () => {
+    const empty = { time: 1000, open: null, high: 0, low: null, close: null, tickVolume: 0 } as unknown as Candle;
+    expect(isValidCandle(empty)).toBe(false);
+  });
+
+  it("rejects NaN, infinite, zero and inverted prices", () => {
+    expect(isValidCandle({ ...candle(1000, 1.1), open: NaN })).toBe(false);
+    expect(isValidCandle({ ...candle(1000, 1.1), low: Infinity })).toBe(false);
+    expect(isValidCandle({ ...candle(1000, 1.1), low: 0 })).toBe(false);
+    expect(isValidCandle({ ...candle(1000, 1.1), high: 1.0, low: 1.2 })).toBe(false);
+  });
+});
 
 function isStrictlyAscending(candles: Candle[]): boolean {
   return candles.every((c, i) => i === 0 || c.time > candles[i - 1].time);
@@ -17,6 +36,12 @@ describe("candleStore", () => {
   beforeEach(() => {
     // Fresh state per test via seed (overwrites whatever the singleton had).
     candleStore.seed(PAIR, TF, []);
+  });
+
+  it("drops empty bars from seeded history", () => {
+    const empty = { time: 1500, open: null, high: 0, low: null, close: null, tickVolume: 0 } as unknown as Candle;
+    candleStore.seed(PAIR, TF, [candle(1000, 1.1), empty, candle(2000, 1.2)]);
+    expect(candleStore.get(PAIR, TF)).toEqual([candle(1000, 1.1), candle(2000, 1.2)]);
   });
 
   it("appends a genuinely new bar (time > last)", () => {

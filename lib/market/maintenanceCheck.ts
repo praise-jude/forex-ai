@@ -19,6 +19,8 @@ import { signalStore } from "./signalStore";
 import { getExecutionPolicy } from "./executionPolicy";
 import { getOptionalDb } from "../db/optionalClient";
 import { getAutoExecutionActivity } from "./autoExecutionActivity";
+import { isMarketClosed } from "./marketHours";
+import { TIMEFRAME_MS } from "./timeframes";
 
 // A real, repeated source of false alarm tonight (2026-09-11): every restart -- and
 // there have been many, each one a deliberate deploy -- made "Engine Health" and
@@ -336,19 +338,32 @@ function checkAutoExecutionActivity(): MaintenanceSection {
   return { name: "Auto-Execution Activity", healthPct: sectionHealth(items), items };
 }
 
-async function checkMarketData(): Promise<MaintenanceSection> {
-  const items: CheckItem[] = [];
-  for (const pair of PAIRS) {
-    for (const timeframe of SIGNAL_TIMEFRAMES) {
-      const stale = isPairTimeframeStale(pair, timeframe);
-      items.push({
-        label: `${pair} ${timeframe}`,
-        status: stale ? "fail" : "pass",
-        detail: stale ? "Stale -- last closed candle is older than 2x this timeframe's own bar interval" : "Fresh",
-        repair: stale ? { type: "refresh_market_data", pair, timeframe } : undefined,
-      });
-    }
+/**
+ * A real false alarm (2026-11-01): every weekend showed Market Data at 0% with a Repair
+ * button on all 18 feeds, though a closed market has no new candles to fetch. Stale data
+ * only counts as a fault once the market has been open long enough to have produced a
+ * fresh closed bar -- the same 2x-bar allowance isPairTimeframeStale itself uses.
+ */
+export function marketDataItem(pair: Pair, timeframe: Timeframe, stale: boolean, now: number): CheckItem {
+  const label = `${pair} ${timeframe}`;
+  if (!stale) return { label, status: "pass", detail: "Fresh" };
+  if (isMarketClosed(pair, now)) {
+    return { label, status: "not_configured", detail: "Market closed -- no new candles until it reopens" };
   }
+  if (isMarketClosed(pair, now - TIMEFRAME_MS[timeframe] * 2)) {
+    return { label, status: "not_configured", detail: "Market just reopened -- waiting for the first new candle to close" };
+  }
+  return {
+    label,
+    status: "fail",
+    detail: "Stale -- last closed candle is older than 2x this timeframe's own bar interval",
+    repair: { type: "refresh_market_data", pair, timeframe },
+  };
+}
+
+async function checkMarketData(): Promise<MaintenanceSection> {
+  const now = Date.now();
+  const items = PAIRS.flatMap((pair) => SIGNAL_TIMEFRAMES.map((timeframe) => marketDataItem(pair, timeframe, isPairTimeframeStale(pair, timeframe), now)));
   return { name: "Market Data", healthPct: sectionHealth(items), items };
 }
 
