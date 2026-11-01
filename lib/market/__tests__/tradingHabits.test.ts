@@ -47,6 +47,29 @@ describe("buildTradingHabits", () => {
     expect(buildTradingHabits([], today(4), NOW).warning).toContain("placed 4");
   });
 
+  it("warns after two manual losses in a row today, and a win resets it", () => {
+    const minutesAgo = (minutes: number) => ({ closedAt: NOW - minutes * 60_000 });
+    const twoLosses = [entry(-5, minutesAgo(1)), entry(-5, minutesAgo(2)), entry(3, minutesAgo(3))];
+    expect(buildTradingHabits(twoLosses, [], NOW)).toMatchObject({ lossesInRow: 2, warning: expect.stringContaining("2 losses in a row") });
+
+    const winSince = [entry(3, minutesAgo(1)), entry(-5, minutesAgo(2)), entry(-5, minutesAgo(3))];
+    expect(buildTradingHabits(winSince, [], NOW)).toMatchObject({ lossesInRow: 0, warning: null });
+  });
+
+  it("doesn't carry yesterday's losses, or autopilot's, into today", () => {
+    const yesterday = NOW - 24 * 60 * 60 * 1000;
+    const entries = [entry(-5, { closedAt: yesterday }), entry(-5, { closedAt: yesterday - 1000 }), entry(-5, {}, "smc"), entry(-5, { account: "demo" })];
+    expect(buildTradingHabits(entries, [], NOW).lossesInRow).toBe(0);
+  });
+
+  it("shows both warnings together when both apply, and passes equity through", () => {
+    const losses = [entry(-5, { closedAt: NOW - 1000 }), entry(-5, { closedAt: NOW - 2000 })];
+    const habits = buildTradingHabits(losses, [trade(), trade(), trade()], NOW, 577.29);
+    expect(habits.warning).toContain("2 losses in a row");
+    expect(habits.warning).toContain("placed 3");
+    expect(habits.equity).toBe(577.29);
+  });
+
   it("counts only today's filled live manual trades", () => {
     const trades = [
       trade(),

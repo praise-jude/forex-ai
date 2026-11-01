@@ -13,8 +13,10 @@ import { MANUAL_PLAN_EVENT, SHOW_PLAN_ON_CHART_EVENT, type ManualPlan } from "./
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
 import type { MarketNewsSnapshot } from "@/lib/market/marketNews";
 import { fetchMarketNews, MARKET_NEWS_POLL_MS } from "./MarketNewsPanel";
-import type { TradingHabits } from "@/lib/market/tradingHabits";
+import type { HabitsSnapshot } from "@/lib/market/tradingHabits";
 import { fetchHabits, HABITS_POLL_MS } from "./HabitsCard";
+import { TermHelp } from "./TradingWords";
+import { checkTrade, type TradeCheck } from "@/lib/market/tradeCheck";
 import type { JournalEntry } from "@/lib/market/tradeJournal";
 
 interface ManualSignalResponse {
@@ -113,11 +115,18 @@ const RANGE_PERFORMANCE_STYLE: Record<RangePerformanceTone, { icon: string; clas
  * doc comment inline at the execute call for why this deliberately does NOT route through
  * voice's own announce-then-wait-for-confirmation flow the way an AI-detected signal does.
  */
+const TRADE_CHECK_STYLE: Record<TradeCheck["tone"], string> = {
+  good: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+  warning: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+  problem: "border-rose-500/30 bg-rose-500/10 text-rose-300",
+};
+
 export function ManualTradeWidget() {
   const [pair, setPair] = useState<Pair>(PAIRS[0]);
   const { data: news } = usePolledResource<MarketNewsSnapshot>("market-news", fetchMarketNews, MARKET_NEWS_POLL_MS);
   const newsWarning = news?.warnings[pair];
-  const { data: habits } = usePolledResource<TradingHabits>("habits", fetchHabits, HABITS_POLL_MS);
+  const { data: habits } = usePolledResource<HabitsSnapshot>("habits", fetchHabits, HABITS_POLL_MS);
+  const showWords = habits?.tools.words !== false;
   const [direction, setDirection] = useState<"long" | "short">("long");
   const [entry, setEntry] = useState<number | null>(null);
   const [stopLoss, setStopLoss] = useState("");
@@ -302,6 +311,10 @@ export function ManualTradeWidget() {
   const RISK_ABSOLUTE_CEILING_PCT = 2;
   const riskCeiling = defaultRiskPct !== null ? Math.min(defaultRiskPct * RISK_MAX_OVERRIDE_MULTIPLE, RISK_ABSOLUTE_CEILING_PCT) : RISK_ABSOLUTE_CEILING_PCT;
   const riskExceedsCeiling = riskPct > riskCeiling;
+  const tradeCheck =
+    habits?.tools.tradeCheck !== false && entry !== null && stopLoss !== "" && takeProfit !== ""
+      ? checkTrade({ direction, entry, stopLoss: stopLossNum, takeProfit: takeProfitNum, equity: habits?.equity ?? null, riskPct: Math.min(riskPct, riskCeiling) })
+      : null;
 
   return (
     <div ref={rootRef} className="rounded-xl border border-white/10 bg-zinc-900 p-3.5">
@@ -436,7 +449,10 @@ export function ManualTradeWidget() {
 
       <div className="mt-2.5 flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1 text-xs text-zinc-400">
-          Stop-loss
+          <span>
+            Stop-loss
+            {showWords && <TermHelp term="stopLoss" />}
+          </span>
           <input
             type="number"
             step="any"
@@ -447,7 +463,10 @@ export function ManualTradeWidget() {
           />
         </label>
         <label className="flex flex-col gap-1 text-xs text-zinc-400">
-          Take-profit
+          <span>
+            Take-profit
+            {showWords && <TermHelp term="takeProfit" />}
+          </span>
           <input
             type="number"
             step="any"
@@ -474,7 +493,10 @@ export function ManualTradeWidget() {
           ⚡ Quick TP (1:1)
         </button>
         <label className="flex flex-col gap-1 text-xs text-zinc-400">
-          Risk
+          <span>
+            Risk
+            {showWords && <TermHelp term="riskPercent" alignRight />}
+          </span>
           <div className="flex items-center gap-1.5">
             <input
               type="number"
@@ -493,6 +515,20 @@ export function ManualTradeWidget() {
             <span className="text-[11px] font-semibold text-amber-400">Will be capped to {riskCeiling.toFixed(2)}% when placed.</span>
           )}
         </label>
+        {tradeCheck && (
+          <div className={`w-full rounded-lg border px-2.5 py-1.5 text-sm ${TRADE_CHECK_STYLE[tradeCheck.tone]}`}>
+            <p className="font-semibold">
+              {tradeCheck.message}
+              {showWords && <TermHelp term="rewardToRisk" />}
+            </p>
+            {tradeCheck.money && (
+              <>
+                <p>{tradeCheck.money}</p>
+                <p className="text-[11px] opacity-80">Before spread. A wide stop can risk more, because the broker has a smallest trade size.</p>
+              </>
+            )}
+          </div>
+        )}
         {newsWarning && <p className="w-full rounded-lg border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-sm font-semibold text-rose-300">{newsWarning}</p>}
         {habits?.warning && <p className="w-full rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-sm font-semibold text-amber-300">{habits.warning}</p>}
         <button

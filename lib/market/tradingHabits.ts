@@ -10,7 +10,18 @@ import type { ExecutedTrade } from "./types";
 export const HABIT_WINDOW_TRADES = 30;
 export const HABIT_MIN_TRADES = 5;
 export const MANUAL_TRADES_PER_DAY = 3;
+export const LOSSES_IN_A_ROW_LIMIT = 2;
 const GOOD_WIN_TO_LOSS_RATIO = 1.5;
+
+export type BeginnerTool = "tradeCheck" | "habits" | "stopWarnings" | "words";
+export type BeginnerTools = Record<BeginnerTool, boolean>;
+export const BEGINNER_TOOL_KEYS: BeginnerTool[] = ["tradeCheck", "habits", "stopWarnings", "words"];
+export const BEGINNER_TOOL_LABEL: Record<BeginnerTool, string> = {
+  tradeCheck: "Trade check",
+  habits: "My habits",
+  stopWarnings: "Stop warnings",
+  words: "Trading words",
+};
 
 export interface HabitResults {
   trades: number;
@@ -27,11 +38,16 @@ export interface HabitResults {
 export interface TradingHabits {
   manualToday: number;
   manualPerDay: number;
-  /** Shown beside the place-trade buttons from the last planned trade of the day onwards. */
+  lossesInRow: number;
+  /** Shown beside the place-trade buttons: the two-loss stop, then the daily trade plan. */
   warning: string | null;
+  /** For the money amounts in the manual trade check. Null until the account is readable. */
+  equity: number | null;
   /** Null until there are enough closed manual trades to mean anything. */
   results: HabitResults | null;
 }
+
+export type HabitsSnapshot = TradingHabits & { tools: BeginnerTools };
 
 const average = (values: number[]): number => values.reduce((sum, v) => sum + v, 0) / values.length;
 const utcDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
@@ -69,16 +85,31 @@ function resultsFrom(entries: JournalEntry[]): HabitResults | null {
   };
 }
 
-function warningFor(manualToday: number): string | null {
+function tradeCountWarning(manualToday: number): string | null {
   if (manualToday === MANUAL_TRADES_PER_DAY - 1) return `⚠ This is manual trade number ${MANUAL_TRADES_PER_DAY} today, your last one for the day.`;
   if (manualToday >= MANUAL_TRADES_PER_DAY) return `⚠ You have placed ${manualToday} manual trades today. Your plan is ${MANUAL_TRADES_PER_DAY}. Stopping is safer.`;
   return null;
 }
 
+/** Today's manual losses since the last manual trade that didn't lose. */
+function lossesInRowToday(entries: JournalEntry[], now: number): number {
+  const today = entries
+    .filter((e) => e.account === "live" && e.context?.source === "manual" && utcDay(e.closedAt) === utcDay(now))
+    .sort((a, b) => b.closedAt - a.closedAt);
+  const firstNonLoss = today.findIndex((e) => e.profit >= 0);
+  return firstNonLoss === -1 ? today.length : firstNonLoss;
+}
+
+function warningFor(manualToday: number, lossesInRow: number): string | null {
+  const stop = lossesInRow >= LOSSES_IN_A_ROW_LIMIT ? `⚠ ${lossesInRow} losses in a row. Close the app for today. The next trade is often the one taken out of frustration.` : null;
+  return [stop, tradeCountWarning(manualToday)].filter(Boolean).join(" ") || null;
+}
+
 /** "Today" is the UTC day, the same day the daily-loss limit in riskState.ts uses. */
-export function buildTradingHabits(entries: JournalEntry[], trades: ExecutedTrade[], now: number): TradingHabits {
+export function buildTradingHabits(entries: JournalEntry[], trades: ExecutedTrade[], now: number, equity: number | null = null): TradingHabits {
   const manualToday = trades.filter(
     (t) => t.account === "live" && t.status === "filled" && t.signalId.startsWith("manual-") && utcDay(t.attemptedAt) === utcDay(now)
   ).length;
-  return { manualToday, manualPerDay: MANUAL_TRADES_PER_DAY, warning: warningFor(manualToday), results: resultsFrom(entries) };
+  const lossesInRow = lossesInRowToday(entries, now);
+  return { manualToday, manualPerDay: MANUAL_TRADES_PER_DAY, lossesInRow, warning: warningFor(manualToday, lossesInRow), equity, results: resultsFrom(entries) };
 }

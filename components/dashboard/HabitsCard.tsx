@@ -1,18 +1,59 @@
 "use client";
 
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
-import { HABIT_MIN_TRADES, type TradingHabits } from "@/lib/market/tradingHabits";
+import { BEGINNER_TOOL_KEYS, BEGINNER_TOOL_LABEL, HABIT_MIN_TRADES, type BeginnerTool, type HabitsSnapshot } from "@/lib/market/tradingHabits";
+import { TradingWordsCard } from "./TradingWords";
 
 export const HABITS_POLL_MS = 60_000;
-export const fetchHabits = async (): Promise<TradingHabits> => (await fetch("/api/habits", { cache: "no-store" })).json();
+export const fetchHabits = async (): Promise<HabitsSnapshot> => (await fetch("/api/habits", { cache: "no-store" })).json();
 
 const money = (value: number | null) => (value === null ? "—" : `$${value.toFixed(2)}`);
 
-/** My habits (lib/market/tradingHabits.ts): manual trades today, and wins against losses. */
-export function HabitsCard() {
-  const { data } = usePolledResource<TradingHabits>("habits", fetchHabits, HABITS_POLL_MS);
+/** The on/off switches, always shown so a tool that's off can be turned back on, then
+ * whichever cards are on. */
+export function BeginnerToolsPanel() {
+  const { data, setData } = usePolledResource<HabitsSnapshot>("habits", fetchHabits, HABITS_POLL_MS);
   if (!data) return null;
-  const { manualToday, manualPerDay, warning, results } = data;
+
+  async function toggle(tool: BeginnerTool) {
+    if (!data) return;
+    const res = await fetch("/api/habits", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tool, enabled: !data.tools[tool] }),
+    });
+    if (res.ok) setData((await res.json()) as HabitsSnapshot);
+  }
+
+  return (
+    <>
+      <section className="rounded-xl border border-white/10 bg-zinc-900 p-3.5">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-300">🧰 Beginner tools</h2>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {BEGINNER_TOOL_KEYS.map((tool) => (
+            <button
+              key={tool}
+              type="button"
+              aria-pressed={data.tools[tool]}
+              onClick={() => void toggle(tool)}
+              className={`rounded border px-2 py-1 text-[11px] font-semibold ${
+                data.tools[tool] ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" : "border-white/10 bg-zinc-800 text-zinc-400"
+              }`}
+            >
+              {BEGINNER_TOOL_LABEL[tool]}: {data.tools[tool] ? "ON" : "OFF"}
+            </button>
+          ))}
+        </div>
+      </section>
+      {data.tools.habits && <HabitsCard habits={data} />}
+      {data.tools.words && <TradingWordsCard />}
+    </>
+  );
+}
+
+/** My habits (lib/market/tradingHabits.ts): manual trades today, and wins against losses. */
+function HabitsCard({ habits }: { habits: HabitsSnapshot }) {
+  const { manualToday, manualPerDay, warning, results } = habits;
 
   return (
     <section className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-3.5">

@@ -10,6 +10,7 @@ import { startAutoExecutionListener } from "./autoExecutionListener";
 import { startManualIdeaAlerts } from "./manualIdeaAlerts";
 import { startProfitGuard } from "./profitGuard";
 import { startMarketNews } from "./marketNews";
+import { hydrateBeginnerTools } from "./beginnerTools";
 import { startConnectionWatcher } from "./connectionWatcher";
 import { startConnectionWatchdog } from "./connectionWatchdog";
 import { startNewsFilter } from "./newsFilter";
@@ -182,4 +183,5 @@ export function startMarketEngine(): void {
   startManualIdeaAlerts();
   startProfitGuard();
   startMarketNews();
+  hydrateBeginnerTools().catch((error: unknown) => console.error("[bootstrap] failed to restore the beginner tool switches:", error));
 }

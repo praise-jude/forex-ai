@@ -28,7 +28,7 @@ import { TrendDirectionBadge } from "./TrendDirectionBadge";
 import { ManualIdeasPanel } from "./ManualIdeasPanel";
 import { SmallCapitalGuide } from "./SmallCapitalGuide";
 import { MarketNewsPanel } from "./MarketNewsPanel";
-import { HabitsCard } from "./HabitsCard";
+import { BeginnerToolsPanel } from "./HabitsCard";
 import type { StreamSubscribe } from "./PriceChart";
 import { ExplainTradePanel, useExplainModes } from "./ExplainTradePanel";
 import { MANUAL_PLAN_EVENT, SHOW_PLAN_ON_CHART_EVENT, type ManualPlan } from "./manualPlan";
@@ -318,7 +318,7 @@ export function Dashboard() {
       <EngineConflictBanner predictions={flatPredictions} />
       <MarketClosedBanner />
       <MarketNewsPanel />
-      <HabitsCard />
+      <BeginnerToolsPanel />
       <SmallCapitalGuide />
       <MarketSessionsPanel />
       <VoiceAssistantPanel {...voice} />
