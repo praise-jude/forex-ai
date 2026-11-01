@@ -210,7 +210,7 @@ export function TradeProposalCard({
         // cause of the blank "page couldn't load" crash screen -- see
         // executionClient.ts's own comments). executeSignalRequest also now warns via
         // the browser's own beforeunload prompt if you try anyway.
-        <p className="mt-1.5 text-[11px] text-zinc-500">This can take up to 20 seconds — please don't refresh the page.</p>
+        <p className="mt-1.5 text-[11px] text-zinc-500">This can take up to 20 seconds — please don&apos;t refresh the page.</p>
       )}
     </div>
   );

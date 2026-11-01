@@ -195,6 +195,7 @@ export function ManualTradeWidget() {
   // switching pairs quickly must not have an older suggestion land after a newer one.
   useEffect(() => {
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears the old pair's reading while the new one loads, the external fetch below.
     setConfidence(null);
     setSuggestionSource(null);
     fetch(`/api/signals/manual/suggest?pair=${encodeURIComponent(pair)}&direction=${direction}`)
@@ -519,7 +520,7 @@ export function ManualTradeWidget() {
         // Same reassurance as TradeProposalCard's busy state -- see executionClient.ts's
         // own comments on why reloading mid-request (not the slow request itself) is the
         // real cause of the blank "page couldn't load" crash screen.
-        <p className="mt-1.5 text-[11px] text-zinc-500">This can take up to 20 seconds — please don't refresh the page.</p>
+        <p className="mt-1.5 text-[11px] text-zinc-500">This can take up to 20 seconds — please don&apos;t refresh the page.</p>
       )}
 
       {error && <p className="mt-2 text-xs font-semibold text-amber-400">{error}</p>}

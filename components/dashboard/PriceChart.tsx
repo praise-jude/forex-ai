@@ -9,6 +9,7 @@ import {
   createSeriesMarkers,
   LineSeries,
   LineStyle,
+  TickMarkType,
   type IChartApi,
   type IPriceLine,
   type IRange,
@@ -22,6 +23,7 @@ import {
 import type { Candle, OpenPosition, Pair, PredictionUpdate, StreamEvent, Timeframe } from "@/lib/market/types";
 import { decimals } from "@/lib/market/symbols";
 import { TIMEFRAME_MS } from "@/lib/market/timeframes";
+import { candleFromTick } from "@/lib/market/liveCandle";
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
 import { describeMeasurement, measureCandleRange } from "@/lib/market/chartMeasurement";
 import type { DurationStats } from "@/lib/market/tradeJournal";
@@ -179,12 +181,19 @@ function isOhlcType(type: ChartType): boolean {
   return type === "candlestick" || type === "bar";
 }
 
-// No real 15m-1d tick moves a price more than this fraction from the forming bar's close
-// in one step; anything beyond it (or zero/NaN) is a bad tick, never a market move.
-const MAX_TICK_JUMP = 0.05;
+// lightweight-charts prints UTC by default, an hour behind the operator's clock in Nigeria.
+const chartDate = (time: Time) => new Date((time as number) * 1000);
+const clockTime = (time: Time) => chartDate(time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
-export function isPlausibleTick(price: number, reference: number): boolean {
-  return Number.isFinite(price) && price > 0 && reference > 0 && Math.abs(price - reference) / reference <= MAX_TICK_JUMP;
+function chartTimeLabel(time: Time): string {
+  return `${chartDate(time).toLocaleDateString([], { day: "numeric", month: "short" })} ${clockTime(time)}`;
+}
+
+function chartTickLabel(time: Time, tickMarkType: TickMarkType): string {
+  if (tickMarkType === TickMarkType.Year) return chartDate(time).toLocaleDateString([], { year: "numeric" });
+  if (tickMarkType === TickMarkType.Month) return chartDate(time).toLocaleDateString([], { month: "short" });
+  if (tickMarkType === TickMarkType.DayOfMonth) return chartDate(time).toLocaleDateString([], { day: "numeric", month: "short" });
+  return clockTime(time);
 }
 
 function toBar(candle: Candle) {
@@ -694,7 +703,8 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction, expla
       autoSize: true,
       layout: { background: { color: "transparent" }, textColor: "#a1a1aa" },
       grid: { vertLines: { color: "#27272a" }, horzLines: { color: "#27272a" } },
-      timeScale: { timeVisible: true, secondsVisible: false },
+      timeScale: { timeVisible: true, secondsVisible: false, tickMarkFormatter: chartTickLabel },
+      localization: { timeFormatter: chartTimeLabel },
     });
 
     createMainSeries(chart, chartTypeRef.current);
@@ -842,20 +852,10 @@ export function PriceChart({ pair, timeframe, subscribeStream, prediction, expla
         return;
       }
       // MetaApi only pushes candle updates every few seconds, but quotes arrive on every
-      // tick -- so move the still-forming bar on each tick (bid, same side the broker's
-      // candles are built from), the way a trading terminal does. Only ever touches the
-      // bar already on the chart: a tick past its close waits for the real candle event
-      // to open the next bar, so this can't invent a bar at a misaligned time. The next
-      // candle event overwrites this bar with the broker's own OHLC either way.
+      // tick -- so the chart moves on each tick, the way a trading terminal does.
       if (event.type !== "price" || event.pair !== pair) return;
-      const last = candlesRef.current[candlesRef.current.length - 1];
-      if (!last || event.time < last.time || event.time >= last.time + TIMEFRAME_MS[timeframe]) return;
-      // Real incident (2026-10-30, XAU/USD): during MetaApi's rate-limit trouble a tick
-      // arrived with an empty/zero bid, which dragged the forming bar's low to 0 and blew
-      // the price scale out to -1000..6000, squashing every real candle flat. A tick is
-      // only trusted if it's a real positive price within MAX_TICK_JUMP of the bar's close.
-      if (!isPlausibleTick(event.bid, last.close)) return;
-      applyCandle({ ...last, close: event.bid, high: Math.max(last.high, event.bid), low: Math.min(last.low, event.bid) });
+      const candle = candleFromTick(candlesRef.current[candlesRef.current.length - 1], timeframe, event);
+      if (candle) applyCandle(candle);
     });
   }, [subscribeStream, pair, timeframe, renderAll]);
 

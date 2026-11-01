@@ -1,5 +1,7 @@
 import { PAIRS, type Pair, type Timeframe } from "@/lib/market/types";
 import { candleStore } from "@/lib/market/candleStore";
+import { withLiveTick } from "@/lib/market/liveCandle";
+import { priceStore } from "@/lib/market/priceStore";
 
 export const runtime = "nodejs";
 
@@ -31,5 +33,6 @@ export async function GET(request: Request) {
     return Response.json({ error: `timeframe must be one of ${TIMEFRAMES.join(", ")}` }, { status: 400 });
   }
 
-  return Response.json({ pair, timeframe, candles: candleStore.get(pair, timeframe) });
+  // The latest quote keeps the chart on the clock for clients that poll here (forex-ai-mobile).
+  return Response.json({ pair, timeframe, candles: withLiveTick(candleStore.get(pair, timeframe), timeframe, priceStore.get(pair)) });
 }

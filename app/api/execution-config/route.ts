@@ -11,9 +11,16 @@ export const runtime = "nodejs";
 // hand-maintained copy of the env-reading logic.
 export async function GET() {
   return Response.json({
-    live: loadExecutionConfig("live"),
-    demo: isAccountConfigured("demo") ? loadExecutionConfig("demo") : null,
+    live: clientConfig("live"),
+    demo: isAccountConfigured("demo") ? clientConfig("demo") : null,
   });
+}
+
+/** The webhook URL holds the Telegram bot token, and both clients only ever show whether
+ * it's set, so the secret itself never leaves the server. */
+function clientConfig(account: AccountKey) {
+  const config = loadExecutionConfig(account);
+  return { ...config, alertWebhookUrl: config.alertWebhookUrl ? "configured" : undefined };
 }
 
 function isAccountKey(value: unknown): value is AccountKey {
@@ -40,7 +47,7 @@ export async function POST(request: Request) {
   setEngineToggle(account, engine, enabled);
 
   return Response.json({
-    live: loadExecutionConfig("live"),
-    demo: isAccountConfigured("demo") ? loadExecutionConfig("demo") : null,
+    live: clientConfig("live"),
+    demo: isAccountConfigured("demo") ? clientConfig("demo") : null,
   });
 }

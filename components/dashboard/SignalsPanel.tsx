@@ -98,7 +98,7 @@ function ExecuteControl({
   // Watch-tier never cleared the buy/strong_buy confidence bar — shown for information
   // only, with no button at all (attemptExecution also rejects it server-side).
   if (signal.tier === "watch") {
-    return <p className="mt-2 text-xs font-medium text-zinc-500">Below confidence threshold — informational only</p>;
+    return <p className="mt-2 text-xs font-medium text-zinc-500">Autopilot handles this one (70–79%) — no manual approval here</p>;
   }
 
   if (status.state === "done") {
