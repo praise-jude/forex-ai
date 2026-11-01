@@ -13,10 +13,12 @@ export const MANUAL_TRADES_PER_DAY = 3;
 export const LOSSES_IN_A_ROW_LIMIT = 2;
 const GOOD_WIN_TO_LOSS_RATIO = 1.5;
 
-export type BeginnerTool = "tradeCheck" | "habits" | "stopWarnings" | "words";
+export type BeginnerTool = "marketSigns" | "tradeLight" | "tradeCheck" | "habits" | "stopWarnings" | "words";
 export type BeginnerTools = Record<BeginnerTool, boolean>;
-export const BEGINNER_TOOL_KEYS: BeginnerTool[] = ["tradeCheck", "habits", "stopWarnings", "words"];
+export const BEGINNER_TOOL_KEYS: BeginnerTool[] = ["marketSigns", "tradeLight", "tradeCheck", "habits", "stopWarnings", "words"];
 export const BEGINNER_TOOL_LABEL: Record<BeginnerTool, string> = {
+  marketSigns: "Market signs",
+  tradeLight: "Trade light",
   tradeCheck: "Trade check",
   habits: "My habits",
   stopWarnings: "Stop warnings",

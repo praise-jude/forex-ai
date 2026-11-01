@@ -723,7 +723,7 @@ async function ingestCandle(pair: Pair, timeframe: Timeframe, candle: Candle): P
           if (assessment.level !== "aligned") {
             void sendNotification({
               category: "risk_alert",
-              title: `JUDE AI — ${assessment.level === "warning" ? "Warning" : "Caution"}: ${position.pair}`,
+              title: assessment.level === "warning" ? `🛑 STOP BAD TRADE: ${position.pair}` : `JUDE AI — Caution: ${position.pair}`,
               body: assessment.reason,
               data: { positionId: position.id, pair: position.pair },
             });
@@ -748,7 +748,7 @@ async function ingestCandle(pair: Pair, timeframe: Timeframe, candle: Candle): P
         if (setupChanged && setup && previousSetupStatus !== undefined) {
           const sideLabel = position.direction === "long" ? "BUY" : "SELL";
           const SETUP_TITLE: Record<SetupValidity["status"], string> = {
-            invalidated: `JUDE AI — Setup invalidated: ${position.pair}`,
+            invalidated: setup.opposingSignal ? `🛑 STOP BAD TRADE: ${position.pair}` : `JUDE AI — Setup invalidated: ${position.pair}`,
             weakened: `JUDE AI — Setup weakening: ${position.pair}`,
             holding: `JUDE AI — Setup holding again: ${position.pair}`,
           };

@@ -16,6 +16,7 @@ import { fetchMarketNews, MARKET_NEWS_POLL_MS } from "./MarketNewsPanel";
 import type { HabitsSnapshot } from "@/lib/market/tradingHabits";
 import { fetchHabits, HABITS_POLL_MS } from "./HabitsCard";
 import { TermHelp } from "./TradingWords";
+import { MarketSigns } from "./MarketSigns";
 import { checkTrade, type TradeCheck } from "@/lib/market/tradeCheck";
 import type { JournalEntry } from "@/lib/market/tradeJournal";
 
@@ -515,6 +516,7 @@ export function ManualTradeWidget() {
             <span className="text-[11px] font-semibold text-amber-400">Will be capped to {riskCeiling.toFixed(2)}% when placed.</span>
           )}
         </label>
+        {habits?.tools.marketSigns !== false && <MarketSigns pair={pair} direction={direction} />}
         {tradeCheck && (
           <div className={`w-full rounded-lg border px-2.5 py-1.5 text-sm ${TRADE_CHECK_STYLE[tradeCheck.tone]}`}>
             <p className="font-semibold">

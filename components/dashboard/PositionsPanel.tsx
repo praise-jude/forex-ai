@@ -6,6 +6,9 @@ import { formatDurationRange, formatPrice } from "@/lib/market/format";
 import { decimals } from "@/lib/market/symbols";
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
 import type { DurationStats } from "@/lib/market/tradeJournal";
+import { tradeLight, type TradeLightState } from "@/lib/market/tradeLight";
+import type { HabitsSnapshot } from "@/lib/market/tradingHabits";
+import { fetchHabits, HABITS_POLL_MS } from "./HabitsCard";
 
 interface PositionsResponse {
   account: AccountKey;
@@ -21,6 +24,23 @@ interface PositionsResponse {
 // state, never a live broker round-trip -- see metaApiConnection.ts's own doc comment
 // on terminalState.positions.
 const POLL_INTERVAL_MS = 1000;
+
+const LIGHT_TEXT: Record<TradeLightState, string> = { good: "text-emerald-400", watch: "text-amber-400", stop: "text-rose-400" };
+const LIGHT_DOT: Record<TradeLightState, string> = { good: "animate-pulse bg-emerald-400", watch: "bg-amber-400", stop: "animate-pulse bg-rose-500" };
+
+/** Green blinks, STOP pulses, WATCH stays still (lib/market/tradeLight.ts). */
+function TradeLightBadge({ risk }: { risk: PositionRiskAssessment }) {
+  const light = tradeLight(risk);
+  return (
+    <div className="mt-1.5">
+      <div className={`flex items-center gap-1.5 text-sm font-bold ${LIGHT_TEXT[light.state]}`}>
+        <span className={`h-3 w-3 rounded-full ${LIGHT_DOT[light.state]}`} />
+        {light.label}
+      </div>
+      <p className="text-[11px] leading-tight text-zinc-400">{light.detail}</p>
+    </div>
+  );
+}
 
 const RISK_BADGE_CLASS: Record<PositionRiskAssessment["level"], string> = {
   aligned: "bg-zinc-700/60 text-zinc-400",
@@ -102,7 +122,7 @@ function dollarIfHit(input: string, position: OpenPosition): number | null {
   return diff * position.contractSize * position.lots;
 }
 
-function PositionRow({ position, risk, now }: { position: OpenPosition; risk: PositionRiskAssessment | undefined; now: number }) {
+function PositionRow({ position, risk, showLight, now }: { position: OpenPosition; risk: PositionRiskAssessment | undefined; showLight: boolean; now: number }) {
   const isLong = position.direction === "long";
   const inProfit = position.profit >= 0;
   const [closing, setClosing] = useState(false);
@@ -228,6 +248,7 @@ function PositionRow({ position, risk, now }: { position: OpenPosition; risk: Po
           {position.profit.toFixed(2)}
         </span>
       </div>
+      {showLight && risk && <TradeLightBadge risk={risk} />}
       <div className="mt-1 flex items-center justify-between text-zinc-500">
         <span>{position.lots} lots</span>
         <span className="tabular-nums">
@@ -410,6 +431,7 @@ async function fetchPositions(): Promise<PositionsResponse> {
 // re-renders from a parent (Dashboard) cascade, only when its own polled data changes.
 export const PositionsPanel = memo(function PositionsPanel() {
   const { data } = usePolledResource("positions", fetchPositions, POLL_INTERVAL_MS);
+  const { data: habits } = usePolledResource<HabitsSnapshot>("habits", fetchHabits, HABITS_POLL_MS);
 
   // Drives the "Open for" duration below -- a real ticking clock, not just a value read
   // fresh on every poll-driven re-render (which would freeze between polls instead of
@@ -433,7 +455,7 @@ export const PositionsPanel = memo(function PositionsPanel() {
       ) : (
         <ul className="space-y-2">
           {data.positions.map((position) => (
-            <PositionRow key={position.id} position={position} risk={data.risk[position.id]} now={now} />
+            <PositionRow key={position.id} position={position} risk={data.risk[position.id]} showLight={habits?.tools.tradeLight !== false} now={now} />
           ))}
         </ul>
       )}

@@ -100,6 +100,7 @@ export function assessSetupValidity(evaluation: SignalEvaluation, opposingSignal
   if (opposingSignal) {
     return {
       status: "invalidated",
+      opposingSignal: true,
       reason: "A real opposite-direction signal has now independently qualified on this same setup -- the original thesis is done.",
     };
   }

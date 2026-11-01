@@ -21,6 +21,9 @@ import { explainTrade, type ExplainTrade } from "../market/tradeExplainer";
 import { isFromDisabledEngine } from "../market/signalVisibility";
 import { getMarketNewsSnapshot } from "../market/marketNews";
 import { newsPauseFor } from "../market/newsPause";
+import { liveMarketSigns } from "../market/marketSignsLive";
+import { assessOpenPositions } from "../market/positionAssessment";
+import { tradeLight } from "../market/tradeLight";
 
 function dayKeyFor(nowMs: number): string {
   return new Date(nowMs).toISOString().slice(0, 10);
@@ -231,13 +234,16 @@ export function buildTools(ctx: ToolContext): ToolDef[] {
   const get_positions: ToolDef = {
     name: "get_positions",
     description:
-      "Get currently open broker positions and today's trade count, for whichever account a manual trade action would currently target (same resolution the dashboard uses).",
+      "Get currently open broker positions and today's trade count, for whichever account a manual trade action would currently target (same resolution the dashboard uses). `tradeLights` holds the same light the dashboard shows on each open trade, by position id: good, watch or stop. It's a warning only, so never say a trade must be closed: closing it is the user's decision.",
     parameters: NO_PARAMS,
     run: async () => {
       const accountKey = manualExecutionAccount(getEngineMode());
+      const positions = getOpenPositions(accountKey);
+      const risk = accountKey === "live" ? assessOpenPositions(positions) : {};
       return JSON.stringify({
         account: accountKey,
-        positions: getOpenPositions(accountKey),
+        positions,
+        tradeLights: Object.fromEntries(Object.entries(risk).map(([id, assessment]) => [id, tradeLight(assessment)])),
         tradesToday: positionStore.tradesOnDay(dayKeyFor(Date.now()), accountKey).length,
       });
     },
@@ -400,6 +406,27 @@ export function buildTools(ctx: ToolContext): ToolDef[] {
     run: async () => JSON.stringify(getMarketNewsSnapshot()),
   };
 
+  const get_market_signs: ToolDef = {
+    name: "get_market_signs",
+    description:
+      "The same four signs the dashboard shows beside the manual trade form, for one pair and side: the last closed 15-minute candle, the 1-hour/4-hour/daily trend, whether the market is moving sideways, and whether a strong move has stalled at a level it failed at before. Each has a tone (good, caution, bad, waiting). Call this when the user asks whether to enter, or asks about any of those signs. These are signs, not guarantees. The stall check's thresholds haven't been tested on history, so say so if the answer leans on it.",
+    parameters: {
+      type: "object",
+      properties: {
+        pair: { type: "string", description: "e.g. 'EUR/USD', 'USOIL', 'XAU/USD'." },
+        direction: { type: "string", description: "'long' (buy) or 'short' (sell)." },
+      },
+      required: ["pair", "direction"],
+    },
+    run: async (input) => {
+      if (typeof input.pair !== "string" || !PAIRS.includes(input.pair as Pair)) {
+        return JSON.stringify({ error: `pair must be one of ${PAIRS.join(", ")}` });
+      }
+      if (input.direction !== "long" && input.direction !== "short") return JSON.stringify({ error: "direction must be long or short" });
+      return JSON.stringify(liveMarketSigns(input.pair as Pair, input.direction));
+    },
+  };
+
   const explain_trade: ToolDef = {
     name: "explain_trade",
     description:
@@ -475,6 +502,7 @@ export function buildTools(ctx: ToolContext): ToolDef[] {
   return [
     explain_trade,
     get_market_news,
+    get_market_signs,
     get_predictions,
     get_signals,
     get_positions,

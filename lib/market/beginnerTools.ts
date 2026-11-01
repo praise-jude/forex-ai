@@ -13,7 +13,7 @@ import { BEGINNER_TOOL_KEYS, type BeginnerTool, type BeginnerTools } from "./tra
 const ROW_ID = "beginner_tools";
 const HYDRATE_RETRY_DELAYS_MS = [1_000, 3_000, 10_000, 30_000, 60_000];
 
-const allOn = (): BeginnerTools => ({ tradeCheck: true, habits: true, stopWarnings: true, words: true });
+const allOn = (): BeginnerTools => ({ marketSigns: true, tradeLight: true, tradeCheck: true, habits: true, stopWarnings: true, words: true });
 
 const globalKey = Symbol.for("forex-ai.beginnerTools");
 type GlobalWithState = typeof globalThis & { [globalKey]?: BeginnerTools };

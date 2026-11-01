@@ -1,12 +1,7 @@
 import { getEngineMode, manualExecutionAccount } from "@/lib/market/engineMode";
 import { getOpenPositions, getSymbolSpecification } from "@/lib/market/metaApiConnection";
 import { positionStore } from "@/lib/market/positionStore";
-import { predictionStore } from "@/lib/market/predictionStore";
-import { candleStore } from "@/lib/market/candleStore";
-import { evaluateSpecificDirection } from "@/lib/market/signalEngine";
-import { tradeJournal } from "@/lib/market/tradeJournal";
-import { assessPositionRisk, assessSetupValidity } from "@/lib/market/positionRiskNarration";
-import type { PositionRiskAssessment, SetupValidity } from "@/lib/market/types";
+import { assessOpenPositions } from "@/lib/market/positionAssessment";
 
 export const runtime = "nodejs";
 
@@ -41,49 +36,7 @@ export async function GET() {
     return { ...position, ...(openedAt !== undefined ? { openedAt } : {}), ...(contractSize !== undefined ? { contractSize } : {}) };
   });
 
-  // Always the FRESH, current read -- unlike metaApiConnection.ts's own position-risk
-  // wiring (which only emits on a real level change, to keep voice/push notifications
-  // from repeating), this passive display has no reason to hide an unchanged "caution"
-  // from someone looking at the dashboard right now. Only ever populated for "live"
-  // (predictionStore.ts's own regime/trends reads come from the live candle stream --
-  // demo positions show no risk read, same "no second signal engine" boundary as the
-  // rest of this app's demo-account handling).
-  const risk: Record<string, PositionRiskAssessment> = {};
-  if (accountKey === "live") {
-    for (const position of positions) {
-      const prediction = predictionStore.get(position.pair, "15m", "smc");
-      if (!prediction) continue;
-
-      // A second, more precise read alongside the HTF-based assessment above -- see
-      // assessSetupValidity's own doc comment. Only possible for a position this app
-      // itself placed (needs the original timeframe to re-check the right series).
-      const positionTimeframe = positionStore.timeframeForBrokerPosition(position.id);
-      let setup: SetupValidity | null = null;
-      if (positionTimeframe) {
-        const positionSeries = candleStore.get(position.pair, positionTimeframe).slice(0, -1);
-        if (positionSeries.length > 0) {
-          const higherTimeframes = {
-            h1: candleStore.get(position.pair, "1h"),
-            h4: candleStore.get(position.pair, "4h"),
-            d1: candleStore.get(position.pair, "1d"),
-          };
-          const ownEvaluation = evaluateSpecificDirection(positionSeries, position.pair, positionTimeframe, higherTimeframes, position.direction);
-          const opposingEvaluation = evaluateSpecificDirection(
-            positionSeries,
-            position.pair,
-            positionTimeframe,
-            higherTimeframes,
-            position.direction === "long" ? "short" : "long"
-          );
-          const signalId = positionStore.signalIdForBrokerPosition(position.id);
-          const originalConfidence = signalId ? tradeJournal.getPendingContext(signalId)?.confidence : undefined;
-          setup = assessSetupValidity(ownEvaluation, opposingEvaluation.status === "signal", originalConfidence);
-        }
-      }
-
-      risk[position.id] = { ...assessPositionRisk(position.direction, prediction.regime, prediction.trends), setup };
-    }
-  }
+  const risk = accountKey === "live" ? assessOpenPositions(positions) : {};
 
   return Response.json({
     account: accountKey,
