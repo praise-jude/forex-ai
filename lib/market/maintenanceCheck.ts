@@ -20,6 +20,7 @@ import { getExecutionPolicy } from "./executionPolicy";
 import { getOptionalDb } from "../db/optionalClient";
 import { getAutoExecutionActivity } from "./autoExecutionActivity";
 import { isMarketClosed } from "./marketHours";
+import { isFromDisabledEngine } from "./signalVisibility";
 import { TIMEFRAME_MS } from "./timeframes";
 
 // A real, repeated source of false alarm tonight (2026-09-11): every restart -- and
@@ -192,11 +193,7 @@ async function checkAutopilotCore(accountKey: AccountKey): Promise<MaintenanceSe
     detail: needsAck ? "A halt/cooldown is awaiting operator review -- auto-execution stays blocked until acknowledged" : "Clear",
   });
 
-  items.push({
-    label: "Range Engine",
-    status: config.rangeEngineEnabled ? "pass" : "not_configured",
-    detail: config.rangeEngineEnabled ? "Enabled" : "Disabled -- range_below_threshold/mean_reversion signals will never auto-execute",
-  });
+  if (config.rangeEngineEnabled) items.push({ label: "Range Engine", status: "pass", detail: "Enabled" });
   items.push({
     label: "Trend Continuation",
     status: config.trendContinuationEnabled ? "pass" : "not_configured",
@@ -427,7 +424,7 @@ function checkExecutionErrors(accountKey: AccountKey): { reason: string; count: 
 function getLastQualifiedSignal(accountKey: AccountKey): MaintenanceReport["lastQualifiedSignal"] {
   const qualified = signalStore
     .all()
-    .filter((s) => (s.source === "smc" || s.source === "mean_reversion" || s.source === "trend_continuation") && (s.tier === "buy" || s.tier === "strong_buy"))
+    .filter((s) => (s.source === "smc" || s.source === "mean_reversion" || s.source === "trend_continuation") && (s.tier === "buy" || s.tier === "strong_buy") && !isFromDisabledEngine(s))
     .sort((a, b) => b.createdAt - a.createdAt);
   const signal = qualified[0];
   if (!signal) return null;
@@ -460,7 +457,10 @@ export async function runMaintenanceScan(accountKey: AccountKey = "live"): Promi
     checkMarketData(),
     checkConnection(),
     checkStorage(),
-    getEvaluationSummary(Date.now() - 24 * 60 * 60 * 1000),
+    getEvaluationSummary(
+      Date.now() - 24 * 60 * 60 * 1000,
+      (["mean_reversion", "trend_continuation"] as const).filter((source) => isFromDisabledEngine({ source }))
+    ),
   ]);
 
   const sections = [core, funding, engineHealth, autoExecActivitySection, marketData, connection, storage];

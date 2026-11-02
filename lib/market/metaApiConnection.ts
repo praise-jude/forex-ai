@@ -1031,6 +1031,9 @@ async function refreshDowngradedPairsOnce(account: HistoricalCandleSource): Prom
 const STALE_LIVE_REFRESH_INTERVAL_MS = 60_000;
 const STALE_LIVE_RETRY_BACKOFF_MS = 5 * 60_000;
 const STALE_LIVE_BAR_MULTIPLE = 2;
+// Real false alarm (2026-11-02): a REST-polled series only learns of the new bar on its
+// next once-a-minute poll, so healthy pairs read stale for up to a minute at every close.
+const STALE_POLL_GRACE_MS = 90_000;
 const staleRefreshBackoffUntil = new Map<string, number>();
 
 // Real, confirmed gap (2026-09-09): this checked the raw LAST candle in the store, which
@@ -1047,7 +1050,7 @@ export function isPairTimeframeStale(pair: Pair, timeframe: Timeframe): boolean 
   const closedSeries = candleStore.get(pair, timeframe).slice(0, -1);
   const lastClosed = closedSeries[closedSeries.length - 1];
   if (!lastClosed) return true;
-  return Date.now() - lastClosed.time > TIMEFRAME_MS[timeframe] * STALE_LIVE_BAR_MULTIPLE;
+  return Date.now() - lastClosed.time > TIMEFRAME_MS[timeframe] * STALE_LIVE_BAR_MULTIPLE + STALE_POLL_GRACE_MS;
 }
 
 /**

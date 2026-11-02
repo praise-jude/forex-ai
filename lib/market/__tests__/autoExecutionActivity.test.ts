@@ -1,9 +1,17 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { getAutoExecutionActivity, recordAttempt, recordSignalSeen, resetAutoExecutionActivityForTests } from "../autoExecutionActivity";
+import { getAutoExecutionActivity, recordAttempt, recordHiddenAttempt, recordSignalSeen, resetAutoExecutionActivityForTests } from "../autoExecutionActivity";
 
 describe("autoExecutionActivity", () => {
   beforeEach(() => {
     resetAutoExecutionActivityForTests();
+  });
+
+  it("keeps a switched-off engine's blocked signal off the operator's activity trail", () => {
+    recordHiddenAttempt({ signalId: "range-1", pair: "EUR/USD", tier: "buy", source: "mean_reversion", direction: "short", account: "live", result: "blocked: range_engine_disabled" });
+    const activity = getAutoExecutionActivity();
+    expect(activity.attemptsTotal).toBe(0);
+    expect(activity.resultCounts).toEqual({});
+    expect(activity.recentAttempts).toEqual([]);
   });
 
   it("starts empty", () => {

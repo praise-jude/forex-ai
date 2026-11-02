@@ -107,6 +107,12 @@ describe("isPairTimeframeStale", () => {
     expect(isPairTimeframeStale("EUR/USD", "15m")).toBe(true);
   });
 
+  it("allows a once-a-minute REST poll to learn of the new bar before calling it stale", () => {
+    const now = Date.now();
+    candleStore.seed("EUR/USD", "15m", [candleAt(now - 30 * 60_000 - 30_000), candleAt(now - 15 * 60_000 - 30_000)]);
+    expect(isPairTimeframeStale("EUR/USD", "15m")).toBe(false);
+  });
+
   it("is true when there's only one candle total -- nothing closed yet to check", () => {
     candleStore.seed("EUR/USD", "15m", [candleAt(Date.now())]);
     expect(isPairTimeframeStale("EUR/USD", "15m")).toBe(true);

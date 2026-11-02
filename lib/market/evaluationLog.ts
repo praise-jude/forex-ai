@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, notInArray, sql } from "drizzle-orm";
 import { getOptionalDb } from "../db/optionalClient";
 import { retryingInsert } from "../db/retryingInsert";
 import { evaluationLog as evaluationLogTable } from "../db/tradingSchema";
@@ -138,15 +138,17 @@ export interface EvaluationSummary {
  * real health scan (operator request, 2026-09-09). Returns all-zero, not an error, when
  * DATABASE_URL isn't configured -- same posture as every other optional-DB read here.
  */
-export async function getEvaluationSummary(sinceMs: number): Promise<EvaluationSummary> {
+export async function getEvaluationSummary(sinceMs: number, hiddenSources: readonly string[] = []): Promise<EvaluationSummary> {
   const db = getOptionalDb();
   if (!db) return { totalEvaluated: 0, qualified: 0, rejected: 0, topBlockers: [] };
 
   const since = new Date(sinceMs);
+  // A switched-off engine's reads aren't the operator's (see signalVisibility.ts).
+  const visible = and(gte(evaluationLogTable.createdAt, since), hiddenSources.length > 0 ? notInArray(evaluationLogTable.source, [...hiddenSources]) : undefined);
   const statusCounts = await db
     .select({ status: evaluationLogTable.status, count: sql<string>`count(*)` })
     .from(evaluationLogTable)
-    .where(gte(evaluationLogTable.createdAt, since))
+    .where(visible)
     .groupBy(evaluationLogTable.status);
 
   const qualified = Number(statusCounts.find((r) => r.status === "signal")?.count ?? 0);
@@ -155,7 +157,7 @@ export async function getEvaluationSummary(sinceMs: number): Promise<EvaluationS
   const blockerRows = await db
     .select({ reasonCode: evaluationLogTable.reasonCode, count: sql<string>`count(*)` })
     .from(evaluationLogTable)
-    .where(and(gte(evaluationLogTable.createdAt, since), eq(evaluationLogTable.status, "no_trade")))
+    .where(and(visible, eq(evaluationLogTable.status, "no_trade")))
     .groupBy(evaluationLogTable.reasonCode)
     .orderBy(sql`count(*) desc`)
     .limit(10);

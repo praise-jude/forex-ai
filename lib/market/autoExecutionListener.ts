@@ -9,7 +9,8 @@ import { loadExecutionConfig } from "./executionConfig";
 import { positionStore } from "./positionStore";
 import { isAutopilotLocked } from "./autopilotLock";
 import { sendNotification } from "./pushNotifier";
-import { recordAttempt, recordSignalSeen } from "./autoExecutionActivity";
+import { recordAttempt, recordHiddenAttempt, recordSignalSeen } from "./autoExecutionActivity";
+import { isFromDisabledEngine } from "./signalVisibility";
 import { noteAutopilotOutcome } from "./autopilotStreakMonitor";
 import { recordBlockedOutcome, SKIPPED_SIZING_CODE } from "./blockedOutcomeStore";
 
@@ -75,6 +76,10 @@ function recordOutcome(signal: Signal, accountKey: AccountKey | null, result: st
   recordAttempt({ signalId: signal.id, pair: signal.pair, tier: signal.tier, source: signal.source, direction: signal.direction, account: accountKey, result });
   const streakAlert = noteAutopilotOutcome(result, signal.pair);
   if (streakAlert) void sendNotification(streakAlert);
+}
+
+function recordHiddenOutcome(signal: Signal, accountKey: AccountKey, result: string): void {
+  recordHiddenAttempt({ signalId: signal.id, pair: signal.pair, tier: signal.tier, source: signal.source, direction: signal.direction, account: accountKey, result });
 }
 
 /**
@@ -154,7 +159,7 @@ export function startAutoExecutionListener(): void {
     // The direct answer to "is the listener even receiving signals at all" -- recorded
     // for every signal it looks at, before any gate below has a chance to stop it. See
     // autoExecutionActivity.ts's own doc comment for why this exists.
-    recordSignalSeen(event.signal.pair, event.signal.tier, event.signal.source);
+    if (!isFromDisabledEngine(event.signal)) recordSignalSeen(event.signal.pair, event.signal.tier, event.signal.source);
     console.log(`[auto-execution] signal seen: ${event.signal.pair} ${event.signal.tier} ${event.signal.source} ${event.signal.id} mode=${getEngineMode()}`);
 
     // The operator's own manual master switch for the autopilot specifically -- see
@@ -173,11 +178,11 @@ export function startAutoExecutionListener(): void {
     }
 
     if (event.signal.source === "mean_reversion" && !loadExecutionConfig(accountKey).rangeEngineEnabled) {
-      recordOutcome(event.signal, accountKey, "blocked: range_engine_disabled");
+      recordHiddenOutcome(event.signal, accountKey, "blocked: range_engine_disabled");
       return;
     }
     if (event.signal.source === "trend_continuation" && !loadExecutionConfig(accountKey).trendContinuationEnabled) {
-      recordOutcome(event.signal, accountKey, "blocked: trend_continuation_disabled");
+      recordHiddenOutcome(event.signal, accountKey, "blocked: trend_continuation_disabled");
       return;
     }
 

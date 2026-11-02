@@ -101,6 +101,13 @@ export function recordAttempt(record: Omit<AutoExecutionAttemptRecord, "at">): v
   persistAttempt(full);
 }
 
+/** A signal from an engine the operator switched off: durable log only, for that engine's
+ * shadow record, and left out of the in-memory trail every operator screen reads (see
+ * signalVisibility.ts). */
+export function recordHiddenAttempt(record: Omit<AutoExecutionAttemptRecord, "at">): void {
+  persistAttempt({ ...record, at: Date.now() });
+}
+
 export interface AutoExecutionActivitySnapshot {
   signalsSeen: number;
   lastSignalSeenAt: number | null;
