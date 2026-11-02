@@ -4,6 +4,7 @@ import { getEngineMode, manualExecutionAccount } from "@/lib/market/engineMode";
 import { getConfirmationMode, isProposalExpired } from "@/lib/market/confirmationMode";
 import { buildConfirmPhrase, normalize } from "@/lib/voice/grammar";
 import { tradeJournal } from "@/lib/market/tradeJournal";
+import { getHandsOffStatus, handsOffRefusal } from "@/lib/market/handsOffLock";
 
 export const runtime = "nodejs";
 
@@ -33,6 +34,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!signal) {
     return Response.json({ status: "not_found" }, { status: 404 });
   }
+
+  // Every operator-placed trade ends here, and the autopilot never does (handsOffLock.ts).
+  const handsOff = getHandsOffStatus();
+  if (handsOff.locked) return handsOffRefusal(handsOff);
 
   const confirmationMode = getConfirmationMode();
 

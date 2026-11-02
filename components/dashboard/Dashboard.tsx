@@ -29,6 +29,7 @@ import { ManualIdeasPanel } from "./ManualIdeasPanel";
 import { SmallCapitalGuide } from "./SmallCapitalGuide";
 import { MarketNewsPanel } from "./MarketNewsPanel";
 import { BeginnerToolsPanel } from "./HabitsCard";
+import { HandsOffGate } from "./HandsOffLock";
 import type { StreamSubscribe } from "./PriceChart";
 import { ExplainTradePanel, useExplainModes } from "./ExplainTradePanel";
 import { MANUAL_PLAN_EVENT, SHOW_PLAN_ON_CHART_EVENT, type ManualPlan } from "./manualPlan";
@@ -324,9 +325,11 @@ export function Dashboard() {
       <VoiceAssistantPanel {...voice} />
       <AutopilotStatus predictions={flatPredictions} signals={signals} marketsMonitored={PAIRS.length} />
       <ClosestToFiringPanel predictions={flatPredictions} />
-      <ManualIdeasPanel predictions={flatPredictions} />
-      <OnDemandSignalWidget subscribeStream={subscribeStream} plan={manualPlan} />
-      <ManualTradeWidget />
+      <HandsOffGate>
+        <ManualIdeasPanel predictions={flatPredictions} />
+        <OnDemandSignalWidget subscribeStream={subscribeStream} plan={manualPlan} />
+        <ManualTradeWidget />
+      </HandsOffGate>
 
       <div className="grid grid-cols-1 gap-4 *:min-w-0 lg:grid-cols-[220px_minmax(0,1fr)_260px]">
         <Watchlist entries={watchlist} selectedPair={selectedPair} onSelect={selectPair} />

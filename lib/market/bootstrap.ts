@@ -11,6 +11,7 @@ import { startManualIdeaAlerts } from "./manualIdeaAlerts";
 import { startProfitGuard } from "./profitGuard";
 import { startMarketNews } from "./marketNews";
 import { hydrateBeginnerTools } from "./beginnerTools";
+import { hydrateHandsOffLock } from "./handsOffLock";
 import { startConnectionWatcher } from "./connectionWatcher";
 import { startConnectionWatchdog } from "./connectionWatchdog";
 import { startNewsFilter } from "./newsFilter";
@@ -184,4 +185,5 @@ export function startMarketEngine(): void {
   startProfitGuard();
   startMarketNews();
   hydrateBeginnerTools().catch((error: unknown) => console.error("[bootstrap] failed to restore the beginner tool switches:", error));
+  hydrateHandsOffLock().catch((error: unknown) => console.error("[bootstrap] failed to restore the hands-off lock:", error));
 }

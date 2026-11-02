@@ -65,6 +65,9 @@ export interface SignalEvaluationOverrides {
    * to TREND_AGREEMENT_MODE_DEFAULT (see that constant's own doc comment for the
    * backtest evidence and why it was shipped live despite a mixed signal) when unset. */
   trendAgreementMode?: "d1_only" | "d1_or_h4";
+  /** Backtest-only: skips the outside_killzone gate, to measure SMC trading at every hour
+   * (operator request 2026-11-02). Live never sets it. */
+  ignoreKillzone?: boolean;
 }
 
 const SWEEP_LOOKBACK_CANDLES = 30;
@@ -223,7 +226,7 @@ export function computeSharedGateContext(
   // through Asia and the full US session, not a forex pair whose move concentrates in
   // the London/NY overlap -- boxing it into the killzone would suppress the majority of
   // its real setups, which defeats the point of tracking it as a priority instrument.
-  if (!isCrypto(pair) && !isStock(pair) && !isCommodity(pair) && !isKillzone(lastCandle.time)) {
+  if (!overrides?.ignoreKillzone && !isCrypto(pair) && !isStock(pair) && !isCommodity(pair) && !isKillzone(lastCandle.time)) {
     return { blocked: { code: "outside_killzone" } };
   }
 

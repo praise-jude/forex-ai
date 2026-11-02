@@ -11,6 +11,7 @@ import { calculateAtr } from "@/lib/market/indicators/atr";
 import { checkNews } from "@/lib/market/newsFilter";
 import { emaTrendDirection } from "@/lib/market/indicators/emaTrend";
 import { TREND_AGREEMENT_MODE_DEFAULT } from "@/lib/market/signalEngine";
+import { getHandsOffStatus, handsOffRefusal } from "@/lib/market/handsOffLock";
 
 export const runtime = "nodejs";
 
@@ -37,6 +38,9 @@ interface ManualTradeRequestBody {
  * its own -- autoExecutionListener.ts only reacts to source "smc"/"mean_reversion".
  */
 export async function POST(request: Request) {
+  const handsOff = getHandsOffStatus();
+  if (handsOff.locked) return handsOffRefusal(handsOff);
+
   const body = (await request.json().catch(() => null)) as ManualTradeRequestBody | null;
   const pair = body?.pair;
   const direction = body?.direction;
