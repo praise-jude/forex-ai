@@ -18,7 +18,7 @@ import { detectOrderBlocks } from "./detectors/orderBlocks";
 import { detectLiquiditySweeps } from "./detectors/liquiditySweeps";
 import { marketStructureTrend } from "./detectors/marketStructure";
 import { detectCandlestickPattern } from "./detectors/candlestickPatterns";
-import { getActiveSession, isKillzone } from "./sessions";
+import { getActiveSession, isKillzone, smcAllHours } from "./sessions";
 import { isCrypto, isStock, isCommodity } from "./symbols";
 import { calculateRsi } from "./indicators/rsi";
 import { calculateMacd } from "./indicators/macd";
@@ -65,8 +65,8 @@ export interface SignalEvaluationOverrides {
    * to TREND_AGREEMENT_MODE_DEFAULT (see that constant's own doc comment for the
    * backtest evidence and why it was shipped live despite a mixed signal) when unset. */
   trendAgreementMode?: "d1_only" | "d1_or_h4";
-  /** Backtest-only: skips the outside_killzone gate, to measure SMC trading at every hour
-   * (operator request 2026-11-02). Live never sets it. */
+  /** Skips (true) or keeps (false) the outside_killzone gate, overriding live's
+   * SMC_ALL_HOURS setting (sessions.ts). Backtests set it to compare both. */
   ignoreKillzone?: boolean;
 }
 
@@ -226,7 +226,7 @@ export function computeSharedGateContext(
   // through Asia and the full US session, not a forex pair whose move concentrates in
   // the London/NY overlap -- boxing it into the killzone would suppress the majority of
   // its real setups, which defeats the point of tracking it as a priority instrument.
-  if (!overrides?.ignoreKillzone && !isCrypto(pair) && !isStock(pair) && !isCommodity(pair) && !isKillzone(lastCandle.time)) {
+  if (!(overrides?.ignoreKillzone ?? smcAllHours()) && !isCrypto(pair) && !isStock(pair) && !isCommodity(pair) && !isKillzone(lastCandle.time)) {
     return { blocked: { code: "outside_killzone" } };
   }
 

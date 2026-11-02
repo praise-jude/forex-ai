@@ -72,6 +72,18 @@ export function getActiveSession(utcMs: number): Session {
   return "off-session";
 }
 
+/**
+ * SMC_ALL_HOURS=true lets SMC trade outside the London/NY killzones. The operator chose it
+ * on 2026-11-02 against the recommendation, after a backtest found the extra trades
+ * profitable in both 90 and 180 days, but with the worst drawdown going from 8R to 26.5R
+ * (_backtest-killzone-comparison.ts). Off by default; read on every call so a Railway
+ * change takes effect on the restart it triggers.
+ */
+export function smcAllHours(): boolean {
+  const raw = process.env.SMC_ALL_HOURS?.toLowerCase();
+  return raw === "true" || raw === "1";
+}
+
 export function isKillzone(utcMs: number): boolean {
   const session = getActiveSession(utcMs);
   return session === "london" || session === "newyork";

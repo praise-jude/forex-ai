@@ -15,7 +15,7 @@ vi.mock("../riskManager", () => ({ isKillSwitchActive: () => kill.value }));
 vi.mock("../executionConfig", () => ({ loadExecutionConfig: () => ({ killSwitchFile: "x", trendContinuationEnabled: true, rangeEngineEnabled: false }) }));
 vi.mock("../executionPolicy", () => ({ getExecutionPolicy: () => ({ minTier: "buy", watchMinConfidence: 70 }) }));
 vi.mock("../riskState", () => ({ riskState: { peek: (...a: unknown[]) => peek(...(a as [])), current: (...a: unknown[]) => current(...(a as [])) } }));
-vi.mock("../sessions", () => ({ isKillzone: () => false }));
+vi.mock("../sessions", () => ({ isKillzone: () => false, smcAllHours: () => false }));
 vi.mock("../autoExecutionActivity", () => ({
   getAutoExecutionActivity: () => ({ recentAttempts: [{ pair: "EUR/USD", direction: "long", result: "blocked: kill_switch", at: Date.UTC(2026, 9, 29, 9, 5) }] }),
 }));

@@ -5,7 +5,7 @@ import { isKillSwitchActive } from "./riskManager";
 import { loadExecutionConfig } from "./executionConfig";
 import { getExecutionPolicy } from "./executionPolicy";
 import { riskState } from "./riskState";
-import { isKillzone } from "./sessions";
+import { isKillzone, smcAllHours } from "./sessions";
 import { activeNewsPauses, isNewsGuardEnabled } from "./newsPause";
 import { predictionStore } from "./predictionStore";
 import { beginnerNoTradeReason } from "./noTradeReason";
@@ -117,9 +117,11 @@ export function computeTradingReadiness(now: number = Date.now()): TradingReadin
     },
     {
       ok: true,
-      label: inSession
-        ? "London/New York hours: OPEN — SMC is watching"
-        : `London/New York hours: closed — SMC waits${config.trendContinuationEnabled ? "; Trend can still trade" : ""}`,
+      label: smcAllHours()
+        ? `SMC trades at every hour (London/New York: ${inSession ? "OPEN" : "closed"})`
+        : inSession
+          ? "London/New York hours: OPEN — SMC is watching"
+          : `London/New York hours: closed — SMC waits${config.trendContinuationEnabled ? "; Trend can still trade" : ""}`,
       fix: null,
     },
   ];
