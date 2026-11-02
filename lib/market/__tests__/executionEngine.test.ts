@@ -21,6 +21,7 @@ vi.mock("../metaApiConnection", async (importOriginal) => {
     ...actual,
     getAccountInformation: () => mockGetAccountInformation(),
     getOpenPositionCount: () => mockGetOpenPositionCount(),
+    getOpenPositionIds: () => Array.from({ length: mockGetOpenPositionCount() }, (_, i) => `open-${i}`),
     getOpenPositions: () => mockGetOpenPositions(),
   };
 });

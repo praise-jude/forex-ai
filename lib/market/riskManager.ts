@@ -2,6 +2,25 @@ import fs from "node:fs";
 import type { Pair } from "./types";
 import { correlationTier, type CorrelationTier } from "./rollingCorrelation";
 
+/**
+ * How many open positions count toward an automated signal's maxConcurrentPositions cap: only
+ * the ones automated trading opened. Operator request 2026-11-02: their own manual trades had
+ * filled all 3 slots and locked the autopilot out. A manual trade still counts everything.
+ * The daily-loss halt and the correlation cap still see the whole account.
+ */
+export function positionsCountedFor(
+  signal: { source: string },
+  openPositionIds: string[],
+  trades: { account: string; signalId: string; brokerPositionId?: string }[],
+  accountKey: string
+): number {
+  if (signal.source === "manual") return openPositionIds.length;
+  const automated = new Set(
+    trades.filter((t) => t.account === accountKey && !t.signalId.startsWith("manual-") && t.brokerPositionId).map((t) => t.brokerPositionId)
+  );
+  return openPositionIds.filter((id) => automated.has(id)).length;
+}
+
 export interface RiskCheckInput {
   killSwitchActive: boolean;
   haltedForToday: boolean;

@@ -3,7 +3,7 @@ import type { AccountKey, ExecutedTrade, Signal } from "./types";
 import { positionStore } from "./positionStore";
 import { priceStore } from "./priceStore";
 import { riskState } from "./riskState";
-import { checkCorrelatedExposure, checkPriceDrift, checkRiskLimits, checkSpread, isKillSwitchActive, type RiskBlockCode } from "./riskManager";
+import { checkCorrelatedExposure, checkPriceDrift, checkRiskLimits, checkSpread, isKillSwitchActive, positionsCountedFor, type RiskBlockCode } from "./riskManager";
 import { checkExecutionPolicy, getExecutionPolicy, isWatchTierExecutable, type ExecutionPolicyBlockCode } from "./executionPolicy";
 import { loadExecutionConfig } from "./executionConfig";
 import { computeLotSize, confidenceAdjustedRiskPct, confluenceAdjustedMultiplier, roundToTick } from "./positionSizing";
@@ -14,7 +14,7 @@ import { engineSizeMultiplier, sessionSizeMultiplier } from "./adaptiveEdge";
 import {
   calculateOrderMargin,
   getAccountInformation,
-  getOpenPositionCount,
+  getOpenPositionIds,
   getOpenPositions,
   getSymbolSpecification,
   isAccountConfigured,
@@ -122,7 +122,7 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
       haltedForToday: dayState.haltedForToday,
       now,
       cooldownUntil: dayState.cooldownUntil,
-      openPositionCount: getOpenPositionCount(accountKey),
+      openPositionCount: positionsCountedFor(signal, getOpenPositionIds(accountKey), positionStore.all(), accountKey),
       maxConcurrentPositions: config.maxConcurrentPositions,
       tradesOpenedToday: dayState.tradesOpenedToday,
       maxTradesPerDay: config.maxTradesPerDay,
@@ -449,7 +449,7 @@ export async function attemptDryRun(signal: Signal, accountKey: AccountKey = "li
     haltedForToday: dayState.haltedForToday,
     now,
     cooldownUntil: dayState.cooldownUntil,
-    openPositionCount: getOpenPositionCount(accountKey),
+    openPositionCount: positionsCountedFor(signal, getOpenPositionIds(accountKey), positionStore.all(), accountKey),
     maxConcurrentPositions: config.maxConcurrentPositions,
     tradesOpenedToday: dayState.tradesOpenedToday,
     maxTradesPerDay: config.maxTradesPerDay,

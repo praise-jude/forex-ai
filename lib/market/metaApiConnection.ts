@@ -1585,9 +1585,14 @@ export function getSymbolTradingInfo(pair: Pair, accountKey: AccountKey = "live"
  * exclusion can't mislead any other reader of "how many positions are open right now"
  * (getOpenPositions below is unaffected, deliberately). */
 export function getOpenPositionCount(accountKey: AccountKey = "live"): number {
-  if (usesMt5Bridge()) return bridgeRawPositionIds(accountKey).filter((id) => !isPending(id)).length;
+  return getOpenPositionIds(accountKey).length;
+}
+
+/** The broker ids behind getOpenPositionCount, so a caller can tell whose positions they are. */
+export function getOpenPositionIds(accountKey: AccountKey = "live"): string[] {
+  if (usesMt5Bridge()) return bridgeRawPositionIds(accountKey).filter((id) => !isPending(id));
   const positions = stateFor(accountKey).connection?.terminalState.positions ?? [];
-  return positions.filter((p) => !isPending(String(p.id))).length;
+  return positions.map((p) => String(p.id)).filter((id) => !isPending(id));
 }
 
 /** Open positions mapped to our tracked pairs only (skips symbols outside PAIRS, e.g. opened manually). */
