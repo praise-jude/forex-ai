@@ -1,4 +1,4 @@
-import { getBeginnerTools, isBeginnerTool, setBeginnerTool } from "@/lib/market/beginnerTools";
+import { getBeginnerTools, getManualTradesPerDay, isBeginnerTool, isManualTradesPerDay, setBeginnerTool, setManualTradesPerDay } from "@/lib/market/beginnerTools";
 import { getAccountInformation } from "@/lib/market/metaApiConnection";
 import { positionStore } from "@/lib/market/positionStore";
 import { tradeJournal } from "@/lib/market/tradeJournal";
@@ -8,19 +8,24 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function snapshot(): HabitsSnapshot {
-  const habits = buildTradingHabits(tradeJournal.all(), positionStore.all(), Date.now(), getAccountInformation("live")?.equity ?? null);
+  const habits = buildTradingHabits(tradeJournal.all(), positionStore.all(), Date.now(), getAccountInformation("live")?.equity ?? null, getManualTradesPerDay());
   const tools = getBeginnerTools();
   return { ...habits, warning: tools.stopWarnings ? habits.warning : null, tools };
 }
 
 // My habits and the beginner tool switches for the dashboard and forex-ai-mobile
-// (tradingHabits.ts, beginnerTools.ts); POST flips one switch.
+// (tradingHabits.ts, beginnerTools.ts); POST flips one switch or sets the daily plan.
 export async function GET() {
   return Response.json(snapshot());
 }
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as { tool?: unknown; enabled?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { tool?: unknown; enabled?: unknown; manualPerDay?: unknown } | null;
+  if (body && "manualPerDay" in body) {
+    if (!isManualTradesPerDay(body.manualPerDay)) return Response.json({ error: "invalid_request" }, { status: 400 });
+    setManualTradesPerDay(body.manualPerDay);
+    return Response.json(snapshot());
+  }
   if (!isBeginnerTool(body?.tool) || typeof body?.enabled !== "boolean") {
     return Response.json({ error: "invalid_request" }, { status: 400 });
   }

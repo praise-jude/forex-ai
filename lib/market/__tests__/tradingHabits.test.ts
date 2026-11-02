@@ -47,6 +47,14 @@ describe("buildTradingHabits", () => {
     expect(buildTradingHabits([], today(11), NOW).warning).toContain("placed 11");
   });
 
+  it("follows the operator's own daily plan when one is set", () => {
+    const today = (count: number) => Array.from({ length: count }, () => trade());
+    const habits = buildTradingHabits([], today(3), NOW, null, 4);
+    expect(habits.manualPerDay).toBe(4);
+    expect(habits.warning).toContain("number 4");
+    expect(buildTradingHabits([], today(5), NOW, null, 4).warning).toContain("Your plan is 4");
+  });
+
   it("warns after two manual losses in a row today, and a win resets it", () => {
     const minutesAgo = (minutes: number) => ({ closedAt: NOW - minutes * 60_000 });
     const twoLosses = [entry(-5, minutesAgo(1)), entry(-5, minutesAgo(2)), entry(3, minutesAgo(3))];

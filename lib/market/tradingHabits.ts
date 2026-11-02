@@ -10,6 +10,9 @@ import type { ExecutedTrade } from "./types";
 export const HABIT_WINDOW_TRADES = 30;
 export const HABIT_MIN_TRADES = 5;
 export const MANUAL_TRADES_PER_DAY = 10;
+/** The range the operator can set the daily plan to (beginnerTools.ts). */
+export const MANUAL_PER_DAY_MIN = 1;
+export const MANUAL_PER_DAY_MAX = 20;
 export const LOSSES_IN_A_ROW_LIMIT = 2;
 const GOOD_WIN_TO_LOSS_RATIO = 1.5;
 
@@ -87,9 +90,9 @@ function resultsFrom(entries: JournalEntry[]): HabitResults | null {
   };
 }
 
-function tradeCountWarning(manualToday: number): string | null {
-  if (manualToday === MANUAL_TRADES_PER_DAY - 1) return `⚠ This is manual trade number ${MANUAL_TRADES_PER_DAY} today, your last one for the day.`;
-  if (manualToday >= MANUAL_TRADES_PER_DAY) return `⚠ You have placed ${manualToday} manual trades today. Your plan is ${MANUAL_TRADES_PER_DAY}. Stopping is safer.`;
+function tradeCountWarning(manualToday: number, perDay: number): string | null {
+  if (manualToday === perDay - 1) return `⚠ This is manual trade number ${perDay} today, your last one for the day.`;
+  if (manualToday >= perDay) return `⚠ You have placed ${manualToday} manual trades today. Your plan is ${perDay}. Stopping is safer.`;
   return null;
 }
 
@@ -102,16 +105,23 @@ function lossesInRowToday(entries: JournalEntry[], now: number): number {
   return firstNonLoss === -1 ? today.length : firstNonLoss;
 }
 
-function warningFor(manualToday: number, lossesInRow: number): string | null {
+function warningFor(manualToday: number, lossesInRow: number, perDay: number): string | null {
   const stop = lossesInRow >= LOSSES_IN_A_ROW_LIMIT ? `⚠ ${lossesInRow} losses in a row. Close the app for today. The next trade is often the one taken out of frustration.` : null;
-  return [stop, tradeCountWarning(manualToday)].filter(Boolean).join(" ") || null;
+  return [stop, tradeCountWarning(manualToday, perDay)].filter(Boolean).join(" ") || null;
 }
 
-/** "Today" is the UTC day, the same day the daily-loss limit in riskState.ts uses. */
-export function buildTradingHabits(entries: JournalEntry[], trades: ExecutedTrade[], now: number, equity: number | null = null): TradingHabits {
+/** "Today" is the UTC day, the same day the daily-loss limit in riskState.ts uses. `perDay` is
+ * the operator's own plan (beginnerTools.ts). */
+export function buildTradingHabits(
+  entries: JournalEntry[],
+  trades: ExecutedTrade[],
+  now: number,
+  equity: number | null = null,
+  perDay: number = MANUAL_TRADES_PER_DAY
+): TradingHabits {
   const manualToday = trades.filter(
     (t) => t.account === "live" && t.status === "filled" && t.signalId.startsWith("manual-") && utcDay(t.attemptedAt) === utcDay(now)
   ).length;
   const lossesInRow = lossesInRowToday(entries, now);
-  return { manualToday, manualPerDay: MANUAL_TRADES_PER_DAY, lossesInRow, warning: warningFor(manualToday, lossesInRow), equity, results: resultsFrom(entries) };
+  return { manualToday, manualPerDay: perDay, lossesInRow, warning: warningFor(manualToday, lossesInRow, perDay), equity, results: resultsFrom(entries) };
 }

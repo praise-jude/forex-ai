@@ -1,7 +1,15 @@
 "use client";
 
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
-import { BEGINNER_TOOL_KEYS, BEGINNER_TOOL_LABEL, HABIT_MIN_TRADES, type BeginnerTool, type HabitsSnapshot } from "@/lib/market/tradingHabits";
+import {
+  BEGINNER_TOOL_KEYS,
+  BEGINNER_TOOL_LABEL,
+  HABIT_MIN_TRADES,
+  MANUAL_PER_DAY_MAX,
+  MANUAL_PER_DAY_MIN,
+  type BeginnerTool,
+  type HabitsSnapshot,
+} from "@/lib/market/tradingHabits";
 import { TradingWordsCard } from "./TradingWords";
 
 export const HABITS_POLL_MS = 60_000;
@@ -15,12 +23,11 @@ export function BeginnerToolsPanel() {
   const { data, setData } = usePolledResource<HabitsSnapshot>("habits", fetchHabits, HABITS_POLL_MS);
   if (!data) return null;
 
-  async function toggle(tool: BeginnerTool) {
-    if (!data) return;
+  async function save(change: { tool: BeginnerTool; enabled: boolean } | { manualPerDay: number }) {
     const res = await fetch("/api/habits", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ tool, enabled: !data.tools[tool] }),
+      body: JSON.stringify(change),
     });
     if (res.ok) setData((await res.json()) as HabitsSnapshot);
   }
@@ -35,7 +42,7 @@ export function BeginnerToolsPanel() {
               key={tool}
               type="button"
               aria-pressed={data.tools[tool]}
-              onClick={() => void toggle(tool)}
+              onClick={() => void save({ tool, enabled: !data.tools[tool] })}
               className={`rounded border px-2 py-1 text-[11px] font-semibold ${
                 data.tools[tool] ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" : "border-white/10 bg-zinc-800 text-zinc-400"
               }`}
@@ -45,15 +52,16 @@ export function BeginnerToolsPanel() {
           ))}
         </div>
       </section>
-      {data.tools.habits && <HabitsCard habits={data} />}
+      {data.tools.habits && <HabitsCard habits={data} onSetPerDay={(manualPerDay) => void save({ manualPerDay })} />}
       {data.tools.words && <TradingWordsCard />}
     </>
   );
 }
 
 /** My habits (lib/market/tradingHabits.ts): manual trades today, and wins against losses. */
-function HabitsCard({ habits }: { habits: HabitsSnapshot }) {
+function HabitsCard({ habits, onSetPerDay }: { habits: HabitsSnapshot; onSetPerDay: (perDay: number) => void }) {
   const { manualToday, manualPerDay, warning, results } = habits;
+  const stepButton = "h-7 w-7 rounded border border-white/15 bg-zinc-800 text-sm font-bold text-zinc-100 disabled:opacity-40";
 
   return (
     <section className="rounded-xl border border-violet-500/30 bg-violet-500/5 p-3.5">
@@ -61,6 +69,16 @@ function HabitsCard({ habits }: { habits: HabitsSnapshot }) {
       <p className="mt-2 text-sm text-zinc-300">
         Manual trades today: <span className="font-semibold text-zinc-100">{manualToday}</span> of {manualPerDay}
       </p>
+      <div className="mt-1.5 flex items-center gap-2 text-sm text-zinc-300">
+        <span>My plan: trades per day</span>
+        <button type="button" aria-label="Fewer trades per day" disabled={manualPerDay <= MANUAL_PER_DAY_MIN} onClick={() => onSetPerDay(manualPerDay - 1)} className={stepButton}>
+          −
+        </button>
+        <span className="w-6 text-center font-semibold text-zinc-100">{manualPerDay}</span>
+        <button type="button" aria-label="More trades per day" disabled={manualPerDay >= MANUAL_PER_DAY_MAX} onClick={() => onSetPerDay(manualPerDay + 1)} className={stepButton}>
+          +
+        </button>
+      </div>
       {warning && <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-sm font-semibold text-amber-300">{warning}</p>}
 
       {results ? (

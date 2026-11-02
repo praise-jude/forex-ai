@@ -78,7 +78,7 @@ function recordOutcome(signal: Signal, accountKey: AccountKey | null, result: st
   if (streakAlert) void sendNotification(streakAlert);
 }
 
-function recordHiddenOutcome(signal: Signal, accountKey: AccountKey, result: string): void {
+function recordHiddenOutcome(signal: Signal, accountKey: AccountKey | null, result: string): void {
   recordHiddenAttempt({ signalId: signal.id, pair: signal.pair, tier: signal.tier, source: signal.source, direction: signal.direction, account: accountKey, result });
 }
 
@@ -159,8 +159,14 @@ export function startAutoExecutionListener(): void {
     // The direct answer to "is the listener even receiving signals at all" -- recorded
     // for every signal it looks at, before any gate below has a chance to stop it. See
     // autoExecutionActivity.ts's own doc comment for why this exists.
-    if (!isFromDisabledEngine(event.signal)) recordSignalSeen(event.signal.pair, event.signal.tier, event.signal.source);
     console.log(`[auto-execution] signal seen: ${event.signal.pair} ${event.signal.tier} ${event.signal.source} ${event.signal.id} mode=${getEngineMode()}`);
+    // A switched-off engine stops here, ahead of the lock and mode gates, so it can't reach
+    // the operator's activity trail through one of them (see signalVisibility.ts).
+    if (isFromDisabledEngine(event.signal)) {
+      recordHiddenOutcome(event.signal, null, event.signal.source === "mean_reversion" ? "blocked: range_engine_disabled" : "blocked: trend_continuation_disabled");
+      return;
+    }
+    recordSignalSeen(event.signal.pair, event.signal.tier, event.signal.source);
 
     // The operator's own manual master switch for the autopilot specifically -- see
     // autopilotLock.ts's doc comment for how this differs from the kill switch (which
