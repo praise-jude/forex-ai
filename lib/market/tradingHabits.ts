@@ -9,7 +9,7 @@ import type { ExecutedTrade } from "./types";
 
 export const HABIT_WINDOW_TRADES = 30;
 export const HABIT_MIN_TRADES = 5;
-export const MANUAL_TRADES_PER_DAY = 3;
+export const MANUAL_TRADES_PER_DAY = 10;
 export const LOSSES_IN_A_ROW_LIMIT = 2;
 const GOOD_WIN_TO_LOSS_RATIO = 1.5;
 

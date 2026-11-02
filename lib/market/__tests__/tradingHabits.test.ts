@@ -40,11 +40,11 @@ describe("buildTradingHabits", () => {
     expect(buildTradingHabits(entries, [], NOW).results?.advice).toContain("Good");
   });
 
-  it("warns at the third manual trade and after it, never before", () => {
+  it("warns at the tenth manual trade and after it, never before", () => {
     const today = (count: number) => Array.from({ length: count }, () => trade());
-    expect(buildTradingHabits([], today(1), NOW).warning).toBeNull();
-    expect(buildTradingHabits([], today(2), NOW).warning).toContain("number 3");
-    expect(buildTradingHabits([], today(4), NOW).warning).toContain("placed 4");
+    expect(buildTradingHabits([], today(8), NOW).warning).toBeNull();
+    expect(buildTradingHabits([], today(9), NOW).warning).toContain("number 10");
+    expect(buildTradingHabits([], today(11), NOW).warning).toContain("placed 11");
   });
 
   it("warns after two manual losses in a row today, and a win resets it", () => {
@@ -64,9 +64,9 @@ describe("buildTradingHabits", () => {
 
   it("shows both warnings together when both apply, and passes equity through", () => {
     const losses = [entry(-5, { closedAt: NOW - 1000 }), entry(-5, { closedAt: NOW - 2000 })];
-    const habits = buildTradingHabits(losses, [trade(), trade(), trade()], NOW, 577.29);
+    const habits = buildTradingHabits(losses, Array.from({ length: 10 }, () => trade()), NOW, 577.29);
     expect(habits.warning).toContain("2 losses in a row");
-    expect(habits.warning).toContain("placed 3");
+    expect(habits.warning).toContain("placed 10");
     expect(habits.equity).toBe(577.29);
   });
 
