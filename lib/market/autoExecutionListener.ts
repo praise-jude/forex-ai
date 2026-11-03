@@ -119,6 +119,22 @@ export function hasAdverseOpenPosition(
 }
 
 /**
+ * Range Engine's "stay in your lane" rule (2026-11-03, operator report: range conflicts
+ * with SMC/Trend most of the time). A range bounce only auto-fires on a pair with NO
+ * filled position already open on that account -- any engine, any direction, any
+ * timeframe. Range trades are short, sideways-market scalps; stacking one next to an
+ * SMC/Trend position (often in the opposite direction, since a range short at resistance
+ * is exactly where a trend long is sitting) is the conflict itself, and a same-direction
+ * stack just doubles exposure on one pair. SMC/Trend are deliberately NOT restricted by
+ * this -- they keep their existing behaviour, including closing an opposing range trade
+ * via positionInvalidation.ts when the range breaks.
+ */
+export function rangeEngineBlockedByOpenPosition(signal: Pick<Signal, "source" | "pair">, openTrades: ExecutedTrade[]): boolean {
+  if (signal.source !== "mean_reversion") return false;
+  return openTrades.some((trade) => trade.status === "filled" && trade.brokerPositionId !== undefined && trade.pair === signal.pair);
+}
+
+/**
  * The ONLY place a signal can auto-execute without a manual click. Subscribes to the
  * same eventBus "signal" events the SSE stream already consumes -- a second subscriber,
  * not a change to signalEngine.ts, which stays a pure, side-effect-free function.
@@ -231,6 +247,13 @@ export function startAutoExecutionListener(): void {
     // opposite-direction signal passes straight through -- see hasAdverseOpenPosition's
     // own doc comment for why that's the intended recovery/reversal path.
     const openTrades = positionStore.all().filter((trade) => trade.account === accountKey && trade.status === "filled");
+    if (rangeEngineBlockedByOpenPosition(event.signal, openTrades)) {
+      // Silent (no push), like the engine-disabled checks above -- an expected, standing
+      // coexistence rule, not a surprise. Still visible in the activity trail.
+      console.log(`[auto-execution] skip ${event.signal.pair} ${event.signal.id} (${accountKey}): range engine stays out while another ${event.signal.pair} trade is open`);
+      recordOutcome(event.signal, accountKey, "blocked: range_pair_busy");
+      return;
+    }
     if (hasAdverseOpenPosition(event.signal.pair, event.signal.timeframe, event.signal.direction, openTrades, getOpenPositions(accountKey))) {
       const reason = `Your existing ${event.signal.direction} ${event.signal.pair} ${event.signal.timeframe} position is currently losing -- waiting for it to close before adding another in the same direction.`;
       console.log(`[auto-execution] skip ${event.signal.pair} ${event.signal.timeframe} ${event.signal.id} (${accountKey}): ${reason}`);
