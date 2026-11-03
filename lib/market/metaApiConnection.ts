@@ -1,6 +1,7 @@
 // The package's default ESM entry point ("metaapi.cloud-sdk") resolves to a browser
 // build that references `window` at module scope and crashes under Node. Use the
 // explicit Node build instead — see https://github.com/metaapi/metaapi-javascript-sdk.
+import { BREAKOUT_SIGNAL_ID_PREFIX } from "./strategies/candidates";
 import MetaApi, { SynchronizationListener } from "metaapi.cloud-sdk/node";
 import type {
   MarketDataSubscription,
@@ -658,6 +659,10 @@ async function ingestCandle(pair: Pair, timeframe: Timeframe, candle: Candle): P
 
       for (const position of getOpenPositions("live")) {
         if (position.pair !== pair) continue;
+        // A breakout trade is judged by its own stop and target, not by SMC's setup or the
+        // trend: these warnings would only tempt an early close the honest backtest never made.
+        const ownTrade = positionStore.all().find((t) => t.brokerPositionId === position.id);
+        if (ownTrade?.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX)) continue;
 
         // Duration-caution push notification -- independent of the risk-level
         // assessment below (a different signal entirely: how long this has been

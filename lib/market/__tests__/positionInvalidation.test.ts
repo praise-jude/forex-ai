@@ -79,3 +79,28 @@ describe("findInvalidatedTrades", () => {
     expect(findInvalidatedTrades(signal, [longTrade, shortTrade])).toEqual([longTrade]);
   });
 });
+
+describe("findInvalidatedTrades -- breakout trades", () => {
+  it("never closes a breakout trade early, whatever opposite signal appears", async () => {
+    const { buildSignal } = await import("./fixtures");
+    const signal = buildSignal({ pair: "EUR/USD", timeframe: "15m", direction: "short" });
+    const trade = {
+      id: "t1",
+      signalId: "breakout-abc",
+      account: "live" as const,
+      pair: "EUR/USD" as const,
+      timeframe: "15m" as const,
+      direction: "long" as const,
+      requestedLots: 0.01,
+      requestedEntry: 1.1,
+      stopLoss: 1.09,
+      takeProfit: 1.115,
+      takeProfit2: 1.115,
+      status: "filled" as const,
+      brokerPositionId: "999",
+      riskPct: 1,
+      attemptedAt: 0,
+    };
+    expect(findInvalidatedTrades(signal, [trade])).toEqual([]);
+  });
+});

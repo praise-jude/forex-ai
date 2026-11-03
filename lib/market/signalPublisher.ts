@@ -5,6 +5,7 @@ import { sendNotification } from "./pushNotifier";
 import { formatPrice } from "./format";
 import { isFromDisabledEngine } from "./signalVisibility";
 import { getExecutionPolicy, isWatchTierExecutable } from "./executionPolicy";
+import { loadExecutionConfig } from "./executionConfig";
 import { MANUAL_IDEA_CHANNEL, MANUAL_IDEA_SOUND } from "./manualIdeaAlerts";
 
 /**
@@ -24,6 +25,10 @@ export function publishSignal(signal: Signal): void {
   if (signal.tier === "watch" && !isWatchTierExecutable(signal, getExecutionPolicy())) return;
   // An engine the operator switched off never pings the phone/Telegram -- see signalVisibility.ts.
   if (isFromDisabledEngine(signal)) return;
+  // With AUTOPILOT_SOURCES set (2026-11-03) no "place a trade" alarm goes out: the engines in
+  // it trade by themselves (the operator hears about it as "Position opened"), and the ones
+  // left out lost money in the honest backtests, so they must not tempt a manual trade.
+  if (loadExecutionConfig("live").autopilotSources.length > 0) return;
 
   const directionLabel = signal.direction === "long" ? "BUY" : "SELL";
   void sendNotification({

@@ -5,6 +5,7 @@ import { closePosition } from "./metaApiConnection";
 import { mark as markInvalidation } from "./invalidationMarker";
 import { markPending, clearPending } from "./pendingInvalidationClose";
 import { loadExecutionConfig } from "./executionConfig";
+import { BREAKOUT_SIGNAL_ID_PREFIX } from "./strategies/candidates";
 
 /**
  * Pure matching logic: which currently-open trades does this fresh signal invalidate?
@@ -22,6 +23,8 @@ export function findInvalidatedTrades(signal: Signal, openTrades: ExecutedTrade[
     (trade) =>
       trade.status === "filled" &&
       trade.brokerPositionId !== undefined &&
+      // A breakout trade only ever ends at its own stop or target, as tested (breakoutEngine.ts).
+      !trade.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) &&
       trade.pair === signal.pair &&
       trade.timeframe === signal.timeframe &&
       trade.direction === oppositeDirection
@@ -59,6 +62,9 @@ export function startPositionInvalidation(): void {
     for (const trade of invalidated) {
       if (event.signal.source === "mean_reversion" && !loadExecutionConfig(trade.account).rangeEngineEnabled) continue;
       if (event.signal.source === "trend_continuation" && !loadExecutionConfig(trade.account).trendContinuationEnabled) continue;
+      // An engine kept out of the autopilot (AUTOPILOT_SOURCES) can't close real trades either.
+      const sources = loadExecutionConfig(trade.account).autopilotSources;
+      if (sources.length > 0 && !sources.includes(event.signal.source)) continue;
 
       const brokerPositionId = trade.brokerPositionId;
       if (!brokerPositionId) continue;
