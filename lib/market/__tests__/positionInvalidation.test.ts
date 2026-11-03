@@ -78,29 +78,4 @@ describe("findInvalidatedTrades", () => {
     const shortTrade = buildTrade({ direction: "short", brokerPositionId: "pos-short" });
     expect(findInvalidatedTrades(signal, [longTrade, shortTrade])).toEqual([longTrade]);
   });
-
-  it("a range-engine signal never closes an SMC/Trend position (2026-11-03 coexistence fix)", () => {
-    const signal = buildSignal({ pair: "EUR/USD", timeframe: "15m", direction: "short", source: "mean_reversion" });
-    const trendTrade = buildTrade({ direction: "long", signalId: "trend-signal" });
-    expect(findInvalidatedTrades(signal, [trendTrade], () => "trend_continuation")).toEqual([]);
-    expect(findInvalidatedTrades(signal, [trendTrade], () => "smc")).toEqual([]);
-  });
-
-  it("a range-engine signal leaves a trade alone when that trade's engine can't be resolved", () => {
-    const signal = buildSignal({ pair: "EUR/USD", timeframe: "15m", direction: "short", source: "mean_reversion" });
-    const trade = buildTrade({ direction: "long" });
-    expect(findInvalidatedTrades(signal, [trade], () => undefined)).toEqual([]);
-  });
-
-  it("a range-engine signal still closes its own opposite range position", () => {
-    const signal = buildSignal({ pair: "EUR/USD", timeframe: "15m", direction: "short", source: "mean_reversion" });
-    const rangeTrade = buildTrade({ direction: "long" });
-    expect(findInvalidatedTrades(signal, [rangeTrade], () => "mean_reversion")).toEqual([rangeTrade]);
-  });
-
-  it("an SMC/Trend signal still closes an opposite range position (the range broke)", () => {
-    const signal = buildSignal({ pair: "EUR/USD", timeframe: "15m", direction: "long", source: "trend_continuation" });
-    const rangeTrade = buildTrade({ direction: "short" });
-    expect(findInvalidatedTrades(signal, [rangeTrade], () => "mean_reversion")).toEqual([rangeTrade]);
-  });
 });

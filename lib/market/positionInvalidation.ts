@@ -1,7 +1,6 @@
-import type { ExecutedTrade, Signal, SignalSource } from "./types";
+import type { ExecutedTrade, Signal } from "./types";
 import { eventBus } from "./eventBus";
 import { positionStore } from "./positionStore";
-import { signalStore } from "./signalStore";
 import { closePosition } from "./metaApiConnection";
 import { mark as markInvalidation } from "./invalidationMarker";
 import { markPending, clearPending } from "./pendingInvalidationClose";
@@ -17,11 +16,7 @@ import { loadExecutionConfig } from "./executionConfig";
  * gating) -- this function doesn't re-check that, since it operates purely on
  * already-filtered inputs.
  */
-export function findInvalidatedTrades(
-  signal: Signal,
-  openTrades: ExecutedTrade[],
-  sourceOfTrade: (trade: ExecutedTrade) => SignalSource | undefined = () => undefined
-): ExecutedTrade[] {
+export function findInvalidatedTrades(signal: Signal, openTrades: ExecutedTrade[]): ExecutedTrade[] {
   const oppositeDirection = signal.direction === "long" ? "short" : "long";
   return openTrades.filter(
     (trade) =>
@@ -29,16 +24,7 @@ export function findInvalidatedTrades(
       trade.brokerPositionId !== undefined &&
       trade.pair === signal.pair &&
       trade.timeframe === signal.timeframe &&
-      trade.direction === oppositeDirection &&
-      // Range Engine (mean_reversion) may only close its OWN positions (2026-11-03,
-      // operator report: range conflicts with SMC/Trend). A range bounce is a small,
-      // short-lived counter-move inside a sideways market -- it is not evidence that a
-      // trend/SMC trade's thesis is broken, so it must never early-close one. The
-      // reverse still applies: a fresh SMC/Trend signal against an open range trade
-      // means the range is breaking, which is exactly when that range trade should go.
-      // A trade whose engine can't be resolved (signal pruned from memory) is treated
-      // as NOT a range trade, so the range engine errs on the side of leaving it alone.
-      (signal.source !== "mean_reversion" || sourceOfTrade(trade) === "mean_reversion")
+      trade.direction === oppositeDirection
   );
 }
 
@@ -68,7 +54,7 @@ export function startPositionInvalidation(): void {
     if (event.signal.source !== "smc" && event.signal.source !== "mean_reversion" && event.signal.source !== "trend_continuation") return;
 
     const openTrades = positionStore.all().filter((t) => t.status === "filled");
-    const invalidated = findInvalidatedTrades(event.signal, openTrades, (trade) => signalStore.get(trade.signalId)?.source);
+    const invalidated = findInvalidatedTrades(event.signal, openTrades);
 
     for (const trade of invalidated) {
       if (event.signal.source === "mean_reversion" && !loadExecutionConfig(trade.account).rangeEngineEnabled) continue;

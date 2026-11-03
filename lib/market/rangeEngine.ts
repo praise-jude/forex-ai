@@ -5,7 +5,6 @@ import { detectMarketRegime } from "./marketRegime";
 import { calculateAdx } from "./indicators/adx";
 import { calculateAtr } from "./indicators/atr";
 import { calculateRsi } from "./indicators/rsi";
-import { emaTrendDirection } from "./indicators/emaTrend";
 import { getActiveSession } from "./sessions";
 import { checkNews, type NewsStatus } from "./newsFilter";
 import { isWithinWeekendCloseWindow, nyWeekdayAndHour } from "./marketHours";
@@ -87,13 +86,7 @@ function noTrade(reason: NoTradeReason): SignalEvaluation {
  * backtest history yet, unlike SMC's hours of validation, so it ships visible-but-inert
  * by default.
  */
-export function evaluateRangeSignal(
-  candles: Candle[],
-  pair: Pair,
-  timeframe: Timeframe,
-  overrides?: { newsStatus?: NewsStatus },
-  higherTimeframes?: HigherTimeframeCandles
-): SignalEvaluation {
+export function evaluateRangeSignal(candles: Candle[], pair: Pair, timeframe: Timeframe, overrides?: { newsStatus?: NewsStatus }): SignalEvaluation {
   if (candles.length < MIN_CANDLES) return noTrade({ code: "no_range_detected" });
 
   const lastIndex = candles.length - 1;
@@ -136,25 +129,6 @@ export function evaluateRangeSignal(
 
   const wantsBullish = touchedSupport; // bounced off support -> expect a move back up
   const direction: "long" | "short" = wantsBullish ? "long" : "short";
-
-  // Sideways-only coexistence gate (2026-11-03, operator report: "the Range Engine
-  // conflicts with SMC/Trend most of the time"). A range bounce that fades a big trend
-  // where BOTH D1 and H4 point the other way is exactly the trade that ends up opposing
-  // SMC/Trend -- those engines are built to trade WITH that D1/H4 picture, so a range
-  // short under a bullish D1+H4 (or a long under a bearish one) is the engine-vs-engine
-  // conflict by construction, and also the bounce most likely to fail as the range
-  // breaks in the trend's direction. Only a FULL D1+H4 agreement against the trade
-  // blocks it: mixed big charts (the normal sideways state, e.g. D1 down / H4 up) and
-  // missing higher-timeframe data ("neutral") both pass, so this never stops the engine
-  // working in the genuinely sideways markets it exists for.
-  if (higherTimeframes) {
-    const against = wantsBullish ? "bearish" : "bullish";
-    const d1 = emaTrendDirection(higherTimeframes.d1);
-    const h4 = emaTrendDirection(higherTimeframes.h4);
-    if (d1 === against && h4 === against) {
-      return noTrade({ code: "range_against_big_trend", impliedDirection: direction });
-    }
-  }
 
   // A decisive hold, same shape/reasoning as signalEngine.ts's own weekend_close_blackout
   // -- a genuine boundary touch was just found, but opening now would sit through the
@@ -308,18 +282,17 @@ export function evaluateRangeSignal(
 }
 
 /**
- * Same call signature as signalEngine.ts's evaluateSignal (`usdStrength` accepted but
- * unused) purely so lib/market/backtest/backtestEngine.ts's runBacktest can take this as
- * its `evaluate` override and reuse its exact window-walking/outcome-simulation
- * scaffolding, instead of forking it for this engine. `higherTimeframes` IS passed
- * through, so a backtest replays the same D1/H4 coexistence gate the live engine runs.
+ * Same call signature as signalEngine.ts's evaluateSignal (`higherTimeframes`/
+ * `usdStrength` accepted but unused) purely so lib/market/backtest/backtestEngine.ts's
+ * runBacktest can take this as its `evaluate` override and reuse its exact
+ * window-walking/outcome-simulation scaffolding, instead of forking it for this engine.
  */
 export function evaluateRangeSignalForBacktest(
   candles: Candle[],
   pair: Pair,
   timeframe: Timeframe,
-  higherTimeframes: HigherTimeframeCandles,
+  _higherTimeframes: HigherTimeframeCandles,
   overrides?: { newsStatus?: NewsStatus }
 ): SignalEvaluation {
-  return evaluateRangeSignal(candles, pair, timeframe, overrides, higherTimeframes);
+  return evaluateRangeSignal(candles, pair, timeframe, overrides);
 }

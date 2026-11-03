@@ -808,10 +808,7 @@ async function ingestCandle(pair: Pair, timeframe: Timeframe, candle: Candle): P
   // closed into the journal with context: null, same as a context-less TradingView
   // entry, and were invisible to every context-based breakdown.
   if (barJustClosed && timeframe === "15m") {
-    // Same real h1/h4/d1 series SMC/Trend read, so the range engine's D1/H4
-    // coexistence gate (see rangeEngine.ts) sees exactly what they see.
-    const rangeHigherTimeframes = { h1: candleStore.get(pair, "1h"), h4: candleStore.get(pair, "4h"), d1: candleStore.get(pair, "1d") };
-    const rangeEvaluation = evaluateRangeSignal(priorSeries, pair, timeframe, undefined, rangeHigherTimeframes);
+    const rangeEvaluation = evaluateRangeSignal(priorSeries, pair, timeframe);
     const rangeTime = Date.now();
     const rangeLastClosed = priorSeries[priorSeries.length - 1];
     const rangeRegime = detectMarketRegime(priorSeries, calculateAdx(priorSeries), calculateAtr(priorSeries), checkNews(pair, rangeLastClosed.time));

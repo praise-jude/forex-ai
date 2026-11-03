@@ -61,8 +61,6 @@ export function rankNoTradeCloseness(reason: NoTradeReason): NoTradeCloseness {
       return { tier: 3, label: `Volatility below its recent average (ATR ${reason.atr.toFixed(5)} vs ${reason.atrAverage.toFixed(5)})` };
     case "no_boundary_touch":
       return { tier: 3, label: "A real range exists -- no boundary touch yet" };
-    case "range_against_big_trend":
-      return { tier: 4, label: "Range bounce found, but daily and 4-hour trend both point the other way" };
     case "trend_disagreement":
       return { tier: 4, label: "Daily and 4-hour trend don't yet agree" };
     case "no_setup":

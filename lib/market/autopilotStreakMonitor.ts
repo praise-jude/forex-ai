@@ -22,10 +22,6 @@ const OPERATOR_CHOICE_RESULTS = new Set([
   "blocked: autopilot_locked",
   "blocked: range_engine_disabled",
   "blocked: trend_continuation_disabled",
-  // Range Engine's own by-design "stay out while another trade on this pair is open"
-  // rule (see autoExecutionListener.ts's rangeEngineBlockedByOpenPosition) -- expected
-  // coexistence behaviour, not a fault worth a streak alert.
-  "blocked: range_pair_busy",
 ]);
 
 interface StreakState {

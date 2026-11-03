@@ -409,10 +409,6 @@ export type NoTradeReason =
   // shape, since this engine scores one combined dimension, not direction+entry
   // separately.
   | { code: "range_below_threshold"; total: number; impliedDirection: "long" | "short" }
-  // A genuine boundary touch happened, but BOTH the daily and 4-hour trend point against
-  // the bounce -- the trade SMC/Trend would be on the other side of (see rangeEngine.ts's
-  // own coexistence-gate comment). Mixed or missing big-chart reads never produce this.
-  | { code: "range_against_big_trend"; impliedDirection: "long" | "short" }
   // --- trendContinuationEngine.ts reasons below -- neither SMC nor Range Engine
   // produces these. Real, evidence-backed strategy (2026-09-09): validated via a
   // 120-day/5-pair backtest against the app's own real live position-management system

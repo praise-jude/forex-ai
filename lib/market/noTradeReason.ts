@@ -120,11 +120,6 @@ function describeReason(reason: NoTradeReason): string {
       const directionWord = reason.impliedDirection === "long" ? "bullish" : "bearish";
       return `A ${directionWord} boundary touch happened, but the combined confidence (${reason.total.toFixed(0)}%) didn't clear the threshold -- not enough RSI extremity, rejection strength, or range cleanliness together.`;
     }
-    case "range_against_big_trend": {
-      const directionWord = reason.impliedDirection === "long" ? "bullish" : "bearish";
-      const trendWord = reason.impliedDirection === "long" ? "down" : "up";
-      return `A ${directionWord} boundary touch happened, but both the daily and 4-hour trend point ${trendWord} -- the range engine won't fade a big trend that SMC/Trend would be trading the other way.`;
-    }
     case "not_trending":
       return `Market regime is ${REGIME_LABEL[reason.regime]} -- the trend-continuation engine only looks for setups in a genuine strong uptrend or downtrend.`;
     case "no_higher_timeframe_confluence": {
@@ -167,7 +162,6 @@ const RANGE_STAGES: { label: string; codes: NoTradeReason["code"][] }[] = [
   { label: "Range detected", codes: ["no_range_detected"] },
   { label: "Ranging regime", codes: ["not_ranging"] },
   { label: "Boundary touch", codes: ["no_boundary_touch"] },
-  { label: "Not fighting the big trend", codes: ["range_against_big_trend"] },
   { label: "Weekend gap", codes: ["weekend_close_blackout"] },
   { label: "Confidence score", codes: ["range_below_threshold"] },
 ];
@@ -239,8 +233,6 @@ export function beginnerNoTradeReason(reason: NoTradeReason): string {
       return "Price is in a range but hasn't reached the floor or ceiling yet, so there's no good entry.";
     case "range_below_threshold":
       return `A possible range ${side(reason.impliedDirection)} was found, but it wasn't strong enough.`;
-    case "range_against_big_trend":
-      return `A possible range ${side(reason.impliedDirection)} was found, but the daily and 4-hour charts both point the other way, so it was skipped to avoid fighting the other robots.`;
     case "not_trending":
       return "The trend robot only trades in a clear trend, and there isn't one right now.";
     case "no_higher_timeframe_confluence":

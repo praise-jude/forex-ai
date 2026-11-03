@@ -310,7 +310,7 @@ async function runAnalysisJob(job: AnalysisJob): Promise<void> {
   // executionConfig.rangeEngineEnabled (that flag gates whether the LIVE/AUTO pipeline
   // can act on a range signal; showing its real verdict during a manual, non-executing
   // check is a different, safe concern -- see this file's own module doc). ---
-  const rangeEvaluation = evaluateRangeSignal(closedSeries, pair, timeframe, { newsStatus }, higherTimeframes);
+  const rangeEvaluation = evaluateRangeSignal(closedSeries, pair, timeframe, { newsStatus });
   const rangeEngineEnabled = loadExecutionConfig("live").rangeEngineEnabled;
   Object.assign(job.result!, { rangeEvaluation, rangeEngineEnabled });
   await advanceStage(job, "multi_timeframe");

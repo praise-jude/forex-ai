@@ -56,7 +56,7 @@ export function primePredictionsFromHistory(pairs: readonly Pair[], signalTimefr
       try {
         store("smc", evaluateSignalDualDirection(closed, pair, timeframe, higherTimeframes));
         if (timeframe === "15m") {
-          store("mean_reversion", evaluateRangeSignal(closed, pair, timeframe, undefined, higherTimeframes));
+          store("mean_reversion", evaluateRangeSignal(closed, pair, timeframe));
           store("trend_continuation", evaluateTrendContinuation(closed, pair, timeframe, higherTimeframes));
         }
       } catch (error) {
