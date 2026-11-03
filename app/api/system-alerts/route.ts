@@ -76,7 +76,8 @@ export async function GET() {
       title: "Restoring LIVE after a restart",
       detail: `Auto-trade will switch back on once the connection is stable — waiting on ${recovery.waitingOn ?? "a stable connection"}.`,
     });
-  } else if (recovery.phase === "loop_blocked") {
+  } else if (recovery.phase === "loop_blocked" && mode !== "live") {
+    // The note is from boot: once the operator switches LIVE back on by hand it no longer applies.
     alerts.push({
       id: "live_recovery_loop",
       severity: "warning",

@@ -43,14 +43,14 @@ export function HandsOffGate({ children }: { children: ReactNode }) {
       <>
         <section className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3.5">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-sky-300">🔒 Hands-off lock</h2>
-          <p className="mt-1.5 text-sm text-zinc-300">Let autopilot trade alone. Manual trading pauses on web and phone, and unlocking early takes 24 hours.</p>
+          <p className="mt-1.5 text-sm text-zinc-300">Let autopilot trade alone. Manual trading pauses on web and phone until you unlock it.</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {DAY_CHOICES.map((days) => (
               <button
                 key={days}
                 type="button"
                 disabled={busy}
-                onClick={() => void send({ action: "start", days }, `Lock manual trading for ${days} days? Autopilot keeps trading. Unlocking early takes 24 hours.`)}
+                onClick={() => void send({ action: "start", days }, `Lock manual trading for ${days} days? Autopilot keeps trading. You can unlock any time.`)}
                 className="rounded border border-sky-500/40 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-200 disabled:opacity-50"
               >
                 Lock for {days} days
@@ -85,10 +85,10 @@ export function HandsOffGate({ children }: { children: ReactNode }) {
         <button
           type="button"
           disabled={busy}
-          onClick={() => void send({ action: "request_unlock" }, "Ask to unlock? Manual trading opens again in 24 hours, and you can cancel before then.")}
+          onClick={() => void send({ action: "request_unlock" })}
           className="mt-3 rounded border border-white/15 bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-zinc-300 disabled:opacity-50"
         >
-          Ask to unlock (takes 24 hours)
+          Unlock manual trading
         </button>
       )}
     </section>

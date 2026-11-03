@@ -47,6 +47,10 @@ import { combineSigners } from "./decisionMatrix";
  * of one quiet night; this is the actual way to answer that with real historical data
  * instead of a guess, without ever touching the live gates until a backtest confirms it.
  */
+/** "h1_only" and "off" exist to backtest a short-trade focus (operator request 2026-11-03):
+ * only the 1-hour chart has to agree, or no bigger chart at all. */
+export type TrendAgreementMode = "d1_only" | "d1_or_h4" | "h1_only" | "off";
+
 export interface SignalEvaluationOverrides {
   usdStrength?: UsdStrength;
   newsStatus?: NewsStatus;
@@ -64,7 +68,7 @@ export interface SignalEvaluationOverrides {
    * implied direction, full stop. "d1_or_h4" passes if EITHER D1 or H4 agrees. Defaults
    * to TREND_AGREEMENT_MODE_DEFAULT (see that constant's own doc comment for the
    * backtest evidence and why it was shipped live despite a mixed signal) when unset. */
-  trendAgreementMode?: "d1_only" | "d1_or_h4";
+  trendAgreementMode?: TrendAgreementMode;
   /** Skips (true) or keeps (false) the outside_killzone gate, overriding live's
    * SMC_ALL_HOURS setting (sessions.ts). Backtests set it to compare both. */
   ignoreKillzone?: boolean;
@@ -141,6 +145,20 @@ export const ADX_HARD_MIN = 15;
 // Performance by engine, "smc") don't track the win-rate gain within a couple of weeks,
 // revert this constant back to "d1_only".
 export const TREND_AGREEMENT_MODE_DEFAULT: "d1_only" | "d1_or_h4" = "d1_or_h4";
+
+const TREND_AGREEMENT_MODES: readonly TrendAgreementMode[] = ["d1_only", "d1_or_h4", "h1_only", "off"];
+
+/**
+ * SMC's live trend-agreement gate: SMC_TREND_AGREEMENT on Railway, else
+ * TREND_AGREEMENT_MODE_DEFAULT. Operator request 2026-11-03 (short 15m/30m trades, the
+ * D1/H4 gate being the top blocker): "off" took about 45% more 15m trades with more total R
+ * in both the 90 and 180-day backtests and the same 26.6R worst drawdown
+ * (_backtest-trend-agreement-comparison.ts). Manual trades keep TREND_AGREEMENT_MODE_DEFAULT.
+ */
+export function smcTrendAgreementMode(): TrendAgreementMode {
+  const raw = typeof process === "undefined" ? undefined : process.env.SMC_TREND_AGREEMENT;
+  return TREND_AGREEMENT_MODES.includes(raw as TrendAgreementMode) ? (raw as TrendAgreementMode) : TREND_AGREEMENT_MODE_DEFAULT;
+}
 const ATR_AVERAGE_PERIOD = 20;
 // How many hours before the Friday 5pm New York weekly close a NEW entry is refused --
 // see marketHours.ts's isWithinWeekendCloseWindow for the reasoning. Env-configurable
@@ -334,8 +352,15 @@ export function evaluateDirectionalCandidate(ctx: SharedGateContext, sweep: Liqu
   // either mode directly against real historical data.
   const d1Agrees = ctx.d1Trend === zoneDirection;
   const h4Agrees = ctx.h4Trend === zoneDirection;
-  const trendAgreementMode = overrides?.trendAgreementMode ?? TREND_AGREEMENT_MODE_DEFAULT;
-  const trendAgrees = trendAgreementMode === "d1_or_h4" ? d1Agrees || h4Agrees : d1Agrees;
+  const trendAgreementMode = overrides?.trendAgreementMode ?? smcTrendAgreementMode();
+  const trendAgrees =
+    trendAgreementMode === "off"
+      ? true
+      : trendAgreementMode === "h1_only"
+        ? ctx.h1Trend === zoneDirection
+        : trendAgreementMode === "d1_or_h4"
+          ? d1Agrees || h4Agrees
+          : d1Agrees;
   if (!trendAgrees) {
     return noTrade({ code: "trend_disagreement", impliedDirection: direction, d1: ctx.d1Trend, h4: ctx.h4Trend, h1: ctx.h1Trend });
   }

@@ -189,7 +189,9 @@ export function computeLotSize(
     if (minLotRiskCapPct !== undefined && minLotRiskCapPct > 0) {
       const minLotRisk = pips * pipValue * spec.volumeMin;
       const cap = equity * (minLotRiskCapPct / 100);
-      if (minLotRisk <= cap) return { lots: spec.volumeMin };
+      // A cent of slack: 0.002 x 100,000 x 0.01 is 2.0000000000000018 in floating point,
+      // which a strict <= called over a $2.00 cap.
+      if (minLotRisk <= cap + 0.005) return { lots: spec.volumeMin };
       return {
         skipped: true,
         reason: `minimum lot ${spec.volumeMin} would risk $${minLotRisk.toFixed(2)}, above the ${minLotRiskCapPct}% cap ($${cap.toFixed(2)})`,

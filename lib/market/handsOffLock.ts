@@ -7,14 +7,14 @@ import { engineModeState } from "../db/tradingSchema";
  * manual trading and let the autopilot work): for a chosen number of days the server
  * refuses every operator-placed trade -- hand-entered ones and Buy taps on signal cards
  * alike, since both go through /api/signals/{id}/execute. The autopilot calls
- * attemptExecution directly, so it is never affected. Unlocking early takes a full
- * UNLOCK_WAIT_MS, so a frustrated moment can't undo the decision. Kept as an extra
+ * attemptExecution directly, so it is never affected. Unlocking is immediate (operator
+ * request 2026-11-03: "let it be free"; it first took 24 hours). Kept as an extra
  * engine_mode_state row, the same as beginnerTools.ts, so no migration is needed.
  */
 
 export const HANDS_OFF_MIN_DAYS = 1;
 export const HANDS_OFF_MAX_DAYS = 90;
-export const UNLOCK_WAIT_MS = 24 * 60 * 60 * 1000;
+export const UNLOCK_WAIT_MS = 0;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ROW_ID = "hands_off_lock";
 const HYDRATE_RETRY_DELAYS_MS = [1_000, 3_000, 10_000, 30_000, 60_000];
@@ -85,7 +85,7 @@ export function startHandsOff(days: number, now = Date.now()): HandsOffStatus {
   return handsOffStatus(state, now);
 }
 
-/** Starts the UNLOCK_WAIT_MS countdown; asking again doesn't restart it. */
+/** Ends the lock (after UNLOCK_WAIT_MS, now zero); asking again doesn't restart it. */
 export function requestHandsOffUnlock(now = Date.now()): HandsOffStatus {
   if (handsOffStatus(state, now).locked && state.unlockRequestedAt === null) {
     state.unlockRequestedAt = now;

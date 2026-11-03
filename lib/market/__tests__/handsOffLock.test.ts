@@ -13,15 +13,16 @@ describe("hands-off lock", () => {
     expect(handsOffStatus(state, NOW + 7 * DAY)).toEqual({ locked: false, lockedUntil: null, unlockAt: null });
   });
 
-  it("an early unlock only takes effect after the full wait", () => {
+  it("unlocking ends the lock straight away", () => {
+    expect(UNLOCK_WAIT_MS).toBe(0);
     const state = { ...startedLock(off, 30, NOW), unlockRequestedAt: NOW + DAY };
-    expect(handsOffStatus(state, NOW + DAY + UNLOCK_WAIT_MS - 1)).toMatchObject({ locked: true, unlockAt: NOW + DAY + UNLOCK_WAIT_MS });
-    expect(handsOffStatus(state, NOW + DAY + UNLOCK_WAIT_MS).locked).toBe(false);
+    expect(handsOffStatus(state, NOW + DAY - 1).locked).toBe(true);
+    expect(handsOffStatus(state, NOW + DAY).locked).toBe(false);
   });
 
   it("a new lock can only lengthen a running one, and cancels a pending unlock", () => {
     const thirty = startedLock(off, 30, NOW);
-    const asked = { ...thirty, unlockRequestedAt: NOW + DAY / 2 };
+    const asked = { ...thirty, unlockRequestedAt: NOW + 2 * DAY };
     const again = startedLock(asked, 7, NOW + DAY);
     expect(again.lockedUntil).toBe(thirty.lockedUntil);
     expect(again.unlockRequestedAt).toBeNull();
