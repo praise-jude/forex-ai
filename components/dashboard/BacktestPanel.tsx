@@ -9,7 +9,7 @@ import {
   BACKTEST_TIMEFRAMES,
   DEFAULT_LOOKBACK_DAYS,
   MAX_LOOKBACK_DAYS,
-  TREND_BACKTEST_TIMEFRAME,
+  BACKTEST_ENGINE_TIMEFRAME,
   type BacktestEngine,
 } from "@/lib/market/backtest/constants";
 import { TIMEFRAME_MS } from "@/lib/market/timeframes";
@@ -134,7 +134,7 @@ function RunForm({ onStart, busy, disabled }: { onStart: (request: BacktestReque
   // first. Every real run this session has been "all 9 pairs" anyway.
   const [allPairs, setAllPairs] = useState(true);
   const [chosenTimeframe, setTimeframe] = useState<Timeframe>("15m");
-  const [engine, setEngine] = useState<BacktestEngine>("smc");
+  const [engine, setEngine] = useState<BacktestEngine>("london_breakout");
   const [lookbackDays, setLookbackDays] = useState(DEFAULT_LOOKBACK_DAYS);
   const [realistic, setRealistic] = useState(false);
 
@@ -142,8 +142,8 @@ function RunForm({ onStart, busy, disabled }: { onStart: (request: BacktestReque
     setSelectedPairs((prev) => (prev.includes(pair) ? prev.filter((p) => p !== pair) : [...prev, pair]));
   }
 
-  const trendOnly = engine === "trend_continuation";
-  const timeframe = trendOnly ? TREND_BACKTEST_TIMEFRAME : chosenTimeframe;
+  const fixedTimeframe = BACKTEST_ENGINE_TIMEFRAME[engine];
+  const timeframe = fixedTimeframe ?? chosenTimeframe;
   const effectivePairs = allPairs ? PAIRS : selectedPairs;
   const barsPerDay = DAY_MS / TIMEFRAME_MS[timeframe];
   const estimatedBars = Math.round(effectivePairs.length * (lookbackDays + PRIMARY_LEAD_IN_DAYS) * barsPerDay);
@@ -203,7 +203,7 @@ function RunForm({ onStart, busy, disabled }: { onStart: (request: BacktestReque
           Timeframe
           <select
             value={timeframe}
-            disabled={trendOnly}
+            disabled={fixedTimeframe !== undefined}
             onChange={(e) => setTimeframe(e.target.value as Timeframe)}
             className="rounded border border-white/10 bg-zinc-800 px-2 py-1 text-sm text-zinc-100 outline-none focus:border-zinc-500 disabled:opacity-50"
           >

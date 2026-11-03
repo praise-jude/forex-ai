@@ -9,9 +9,10 @@ import { getBacktestAccount, loadHistoricalRange, loadSymbolSpecs } from "./hist
 import { runBacktest, type BacktestBarResult, type RealisticSimConfig } from "./backtestEngine";
 import { evaluateRangeSignalForBacktest } from "../rangeEngine";
 import { evaluateTrendContinuationForBacktest } from "../trendContinuationEngine";
+import { evaluateBreakout4h, evaluateLondonBreakout, LONDON_REWARD_RISK } from "../strategies/candidates";
 import { applyEarlyInvalidation } from "./backtestInvalidation";
 import { fetchHistoricalEconomicEvents, type EconomicEvent } from "../newsFilter";
-import { BACKTEST_TIMEFRAMES, DEFAULT_REALISTIC_SPREAD_FRACTION, MAX_LOOKBACK_DAYS, TREND_BACKTEST_TIMEFRAME, type BacktestEngine } from "./constants";
+import { BACKTEST_ENGINE_LABEL, BACKTEST_ENGINE_TIMEFRAME, BACKTEST_TIMEFRAMES, DEFAULT_REALISTIC_SPREAD_FRACTION, MAX_LOOKBACK_DAYS, TREND_BACKTEST_TIMEFRAME, type BacktestEngine } from "./constants";
 import {
   computeProfitFactor,
   computeScoreRangeBreakdown,
@@ -220,6 +221,10 @@ class BacktestRunner {
     if (!BACKTEST_TIMEFRAMES.includes(request.timeframe)) {
       return { error: `timeframe must be one of ${BACKTEST_TIMEFRAMES.join(", ")}` };
     }
+    const fixedTimeframe = request.engine ? BACKTEST_ENGINE_TIMEFRAME[request.engine] : undefined;
+    if (fixedTimeframe && request.timeframe !== fixedTimeframe) {
+      return { error: `${BACKTEST_ENGINE_LABEL[request.engine!]} only trades ${fixedTimeframe}, so it can only be backtested on ${fixedTimeframe}` };
+    }
     if (request.engine === "trend_continuation" && request.timeframe !== TREND_BACKTEST_TIMEFRAME) {
       return { error: `the Trend engine only trades ${TREND_BACKTEST_TIMEFRAME}, so it can only be backtested on ${TREND_BACKTEST_TIMEFRAME}` };
     }
@@ -291,20 +296,25 @@ class BacktestRunner {
       // Fetched once for the whole run, not per pair -- a single short-lived RPC
       // connection (see historyLoader.ts's loadSymbolSpecs) covering every requested
       // pair, rather than opening/closing one per pair.
+      // Honest entries for every engine (2026-11-03): the old backtest filled every signal at
+      // its planned entry, which made SMC look strong while it lost live. SMC and Trend now
+      // enter only where live's drift rule would let them; the breakouts enter at the bar
+      // close with a plain stop and target, the spread always charged, exactly as they trade.
+      const breakout = job.request.engine === "london_breakout" || job.request.engine === "breakout_4h";
       let realisticSim: RealisticSimConfig | undefined;
       let realisticSizing: RealisticSizingConfig | undefined;
-      if (job.request.realistic) {
+      if (job.request.realistic || breakout) {
         const liveConfig = loadExecutionConfig("live");
         const specs = await loadSymbolSpecs(account, job.request.pairs);
         realisticSim = {
           positionManagement: {
-            breakEvenTriggerR: liveConfig.breakEvenTriggerR,
-            trailingArmTriggerR: liveConfig.trailingArmTriggerR,
+            breakEvenTriggerR: breakout ? Number.POSITIVE_INFINITY : liveConfig.breakEvenTriggerR,
+            trailingArmTriggerR: breakout ? Number.POSITIVE_INFINITY : liveConfig.trailingArmTriggerR,
             trailingDistanceFractionOfStop: liveConfig.trailingDistanceFractionOfStop,
             // Now reflects the account's real setting -- see backtestEngine.ts's
             // simulateRealisticOutcome for the actual blended-two-leg simulation this
             // now drives.
-            partialCloseEnabled: liveConfig.partialCloseEnabled,
+            partialCloseEnabled: breakout ? false : liveConfig.partialCloseEnabled,
           },
           partialCloseFraction: liveConfig.partialCloseFraction,
           spreadFractionOfStop: DEFAULT_REALISTIC_SPREAD_FRACTION,
@@ -347,7 +357,14 @@ class BacktestRunner {
               ? evaluateRangeSignalForBacktest
               : job.request.engine === "trend_continuation"
                 ? evaluateTrendContinuationForBacktest
-                : undefined,
+                : job.request.engine === "london_breakout"
+                  ? evaluateLondonBreakout
+                  : job.request.engine === "breakout_4h"
+                    ? evaluateBreakout4h
+                    : undefined,
+          entryModel: breakout ? "market_close" : "live_drift",
+          marketCloseRewardRisk: job.request.engine === "london_breakout" ? LONDON_REWARD_RISK : 2,
+          maxSpreadFractionOfStop: loadExecutionConfig("live").maxSpreadFractionOfStop,
           onBar: (done, total) => {
             job.progress.barsEvaluated = done;
             job.progress.barsTotal = total;
