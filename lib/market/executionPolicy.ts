@@ -1,5 +1,6 @@
 import type { ConfidenceTier, Signal } from "./types";
 import type { ConfidenceCalibrationBucket } from "./tradeJournal";
+import { WATCH_THRESHOLD } from "./confidenceScore";
 
 export interface ExecutionPolicyState {
   /** Floor is "buy" -- watch-tier signals are already hard-blocked in executionEngine.ts
@@ -18,7 +19,7 @@ export interface ExecutionPolicyState {
    * signals at that tier are held entirely until performance recovers, the same "policy
    * floor on top of an already-computed signal" shape minTier/minRiskReward already are. */
   calibratedGateEnabled: boolean;
-  /** Lowest confidence a watch-tier (70-79) signal may have and still be executed. 80 (the
+  /** Lowest confidence a watch-tier (60-79) signal may have and still be executed. 80 (the
    * default) means no watch-tier signal ever executes -- exactly the behavior before this
    * existed. Added 2026-10-27 (operator request, set to 75 via EXEC_MIN_CONFIDENCE): the
    * two-window SMC backtest showed the 75-79 band performing in line with 80+ (90d: 56
@@ -45,10 +46,11 @@ function envRRDefault(): number {
   return Number.isFinite(raw) && raw >= 0 ? raw : 0;
 }
 
-/** Clamped to [70, 80]: below 70 isn't a signal at all, and 80+ is already buy tier. */
+/** Clamped to [WATCH_THRESHOLD, 80]: below WATCH_THRESHOLD (60) isn't a signal at all,
+ * and 80+ is already buy tier. */
 function envWatchMinConfidenceDefault(): number {
   const raw = Number(process.env.EXEC_MIN_CONFIDENCE);
-  return Number.isFinite(raw) && raw > 0 ? Math.min(80, Math.max(70, raw)) : 80;
+  return Number.isFinite(raw) && raw > 0 ? Math.min(80, Math.max(WATCH_THRESHOLD, raw)) : 80;
 }
 
 function envCalibratedGateDefault(): boolean {

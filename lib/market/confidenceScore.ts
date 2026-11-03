@@ -57,7 +57,12 @@ export interface ScoreBreakdown {
 // score still gates (auto-execution, and the Buy/Strong Buy split shown on-screen).
 export const STRONG_BUY_THRESHOLD = 90;
 export const BUY_THRESHOLD = 80;
-export const WATCH_THRESHOLD = 70;
+// WATCH_THRESHOLD lowered 70 -> 60 on 2026-11-03 at the operator's explicit request:
+// the autopilot had gone weeks without firing, and 60-69 setups were being discarded as
+// no_trade before the execution floor (EXEC_MIN_CONFIDENCE) could even see them. Note the
+// earlier 85/70/60 experiment above was net-losing -- watch the trade journal and raise
+// EXEC_MIN_CONFIDENCE back to 70 if the 60-69 band loses money in practice.
+export const WATCH_THRESHOLD = 60;
 
 const ADX_STRONG = 25;
 const ADX_ADEQUATE = 20;

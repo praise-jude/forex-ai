@@ -24,8 +24,8 @@ describe("tierOf", () => {
     expect(tierOf(89.9)).toBe("buy");
     expect(tierOf(80)).toBe("buy");
     expect(tierOf(79.9)).toBe("watch");
-    expect(tierOf(70)).toBe("watch");
-    expect(tierOf(69.9)).toBe("no_trade");
+    expect(tierOf(60)).toBe("watch");
+    expect(tierOf(59.9)).toBe("no_trade");
     expect(tierOf(0)).toBe("no_trade");
   });
 });
