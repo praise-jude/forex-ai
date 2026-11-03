@@ -65,7 +65,7 @@ const FRESH_MS = 45 * 60_000;
 const SEEN_KEEP_MS = 48 * 60 * 60_000;
 const MAX_HEADLINES = 60;
 
-const PAUSE_MS = 30 * 60_000;
+const PAUSE_MS = 15 * 60_000;
 // Every pair but oil contains USD, so one USD story pauses nearly everything. The cap stops
 // a noisy news day from silently stopping the autopilot; alerts continue past it.
 const MAX_HEADLINE_PAUSES_PER_DAY = 4;
