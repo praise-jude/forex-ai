@@ -120,7 +120,9 @@ export function computeTradingReadiness(now: number = Date.now()): TradingReadin
     },
     {
       ok: true,
-      label: smcAllHours()
+      label: !config.autopilotSources.includes("smc") && config.autopilotSources.length > 0
+        ? `London/New York hours: ${inSession ? "OPEN" : "closed"} — SMC only shows signals; it doesn't trade`
+        : smcAllHours()
         ? `SMC trades at every hour (London/New York: ${inSession ? "OPEN" : "closed"})`
         : inSession
           ? "London/New York hours: OPEN — SMC is watching"
