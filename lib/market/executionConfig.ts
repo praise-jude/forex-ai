@@ -9,6 +9,15 @@ export interface ExecutionConfig {
   /** Autopilot only: when the risk-correct lot is below the broker minimum, place the
    * minimum lot anyway if its real risk is at most this % of equity. 0 disables. */
   autopilotMinLotMaxRiskPct: number;
+  /** Autopilot only: a signal whose price ran past its entry becomes a limit order at the
+   * entry instead of a stale_price block (executionEngine.ts). Off unless LIMIT_ENTRY_ENABLED. */
+  limitEntryEnabled: boolean;
+  /** How many of the signal's own bars a limit order waits before it expires. */
+  limitEntryBars: number;
+  /** The engines the autopilot may trade, from AUTOPILOT_SOURCES (comma-separated signal
+   * sources); empty means every engine, as before 2026-11-03. Set to "breakout_4h" once the
+   * honest backtests showed SMC and Trend losing and the 4h breakout making money. */
+  autopilotSources: string[];
   maxConcurrentPositions: number;
   /** See riskManager.ts's checkCorrelatedExposure / pairCorrelation.ts -- how many
    * already-open positions may share the same implied directional bet (e.g. EUR/USD
@@ -172,6 +181,12 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     // 2026-11-03, operator request: default ON at 2% in code (operator manages from a
     // phone, can't reach Railway env). Set AUTOPILOT_MIN_LOT_MAX_RISK_PCT=0 to disable.
     autopilotMinLotMaxRiskPct: envNumber(`${prefix}AUTOPILOT_MIN_LOT_MAX_RISK_PCT`, 2),
+    limitEntryEnabled: envBoolean(`${prefix}LIMIT_ENTRY_ENABLED`, false),
+    limitEntryBars: envNumber(`${prefix}LIMIT_ENTRY_BARS`, 2),
+    autopilotSources: (process.env[`${prefix}AUTOPILOT_SOURCES`] ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
     maxConcurrentPositions: envNumber(`${prefix}MAX_CONCURRENT_POSITIONS`, 3),
     maxCorrelatedPositions: envNumber(`${prefix}MAX_CORRELATED_POSITIONS`, 1),
     maxDailyLossPct: envNumber(`${prefix}MAX_DAILY_LOSS_PCT`, 1),

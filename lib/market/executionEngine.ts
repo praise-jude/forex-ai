@@ -3,7 +3,8 @@ import type { AccountKey, ExecutedTrade, Signal } from "./types";
 import { positionStore } from "./positionStore";
 import { priceStore } from "./priceStore";
 import { riskState } from "./riskState";
-import { checkCorrelatedExposure, checkPriceDrift, checkRiskLimits, checkSpread, isKillSwitchActive, positionsCountedFor, type RiskBlockCode } from "./riskManager";
+import { checkCorrelatedExposure, checkPriceDrift, checkRiskLimits, checkSpread, isKillSwitchActive, limitEntryApplies, positionsCountedFor, type RiskBlockCode } from "./riskManager";
+import { TIMEFRAME_MS } from "./timeframes";
 import { checkExecutionPolicy, getExecutionPolicy, isWatchTierExecutable, type ExecutionPolicyBlockCode } from "./executionPolicy";
 import { loadExecutionConfig } from "./executionConfig";
 import { computeLotSize, confidenceAdjustedRiskPct, confluenceAdjustedMultiplier, roundToTick } from "./positionSizing";
@@ -17,7 +18,9 @@ import {
   getOpenPositionIds,
   getOpenPositions,
   getSymbolSpecification,
+  hasPendingLimitOrder,
   isAccountConfigured,
+  placeLimitOrder,
   placeMarketOrder,
 } from "./metaApiConnection";
 import { sendNotification } from "./pushNotifier";
@@ -194,9 +197,26 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
     currentBid: currentPrice?.bid,
     currentAsk: currentPrice?.ask,
   });
-  if (!priceDriftCheck.allowed) {
+  // Limit entry (operator request 2026-11-03): an SMC entry is the zone's own level, and by
+  // the bar close price has usually run past it -- 15 of 28 autopilot attempts in a week
+  // died here. When it ran past on the side a limit can wait from, place a limit order at
+  // the entry instead; it fills only if price comes back, so the trade keeps its planned
+  // stop and target. Manual trades and a price that moved toward the stop still block.
+  const referencePrice = signal.direction === "long" ? currentPrice?.ask : currentPrice?.bid;
+  const useLimitEntry =
+    !priceDriftCheck.allowed &&
+    config.limitEntryEnabled &&
+    signal.source !== "manual" &&
+    referencePrice !== undefined &&
+    limitEntryApplies(signal.direction, signal.entry, referencePrice);
+  if (!priceDriftCheck.allowed && !useLimitEntry) {
     console.log(`[execution] skip ${signal.pair} ${signal.id} (${accountKey}): ${priceDriftCheck.reason}`);
     return { status: "blocked", code: priceDriftCheck.code, reason: priceDriftCheck.reason };
+  }
+  if (useLimitEntry && hasPendingLimitOrder(signal.pair, signal.direction, accountKey)) {
+    const reason = `a ${signal.direction} limit order is already waiting on ${signal.pair}`;
+    console.log(`[execution] skip ${signal.pair} ${signal.id} (${accountKey}): ${reason}`);
+    return { status: "blocked", code: "limit_order_waiting", reason };
   }
 
   // Same currentPrice already fetched above for the drift check -- a wide spread most
@@ -348,7 +368,10 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
     attemptedAt: now,
   });
 
-  const result = await placeMarketOrder(signal.pair, signal.direction, sizing.lots, stopLoss, takeProfit, entry, accountKey);
+  const limitExpiresAt = new Date(now + config.limitEntryBars * TIMEFRAME_MS[signal.timeframe]);
+  const result = useLimitEntry
+    ? await placeLimitOrder(signal.pair, signal.direction, sizing.lots, entry, stopLoss, takeProfit, limitExpiresAt, accountKey)
+    : await placeMarketOrder(signal.pair, signal.direction, sizing.lots, stopLoss, takeProfit, entry, accountKey);
 
   if (!result.success) {
     positionStore.markRejected(signal.id, result.message, accountKey);
@@ -383,8 +406,10 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   );
   void sendNotification({
     category: "trade_opened",
-    title: `JUDE AI — Position opened: ${signal.pair}`,
-    body: `${signal.direction === "long" ? "LONG" : "SHORT"} ${sizing.lots} lots @ ${formatPrice(signal.pair, result.filledEntry)} (${accountKey})`,
+    title: useLimitEntry ? `JUDE AI — Limit order placed: ${signal.pair}` : `JUDE AI — Position opened: ${signal.pair}`,
+    body: useLimitEntry
+      ? `${signal.direction === "long" ? "BUY" : "SELL"} ${sizing.lots} lots fills at ${formatPrice(signal.pair, entry)} if price comes back, or cancels by ${limitExpiresAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" })} (${accountKey})`
+      : `${signal.direction === "long" ? "LONG" : "SHORT"} ${sizing.lots} lots @ ${formatPrice(signal.pair, result.filledEntry)} (${accountKey})`,
     data: { signalId: signal.id, pair: signal.pair, account: accountKey },
   });
   return {

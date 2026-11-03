@@ -43,7 +43,7 @@ export interface TradingReadiness {
   checkedAt: number;
 }
 
-const ENGINE_LABEL: Partial<Record<SignalSource, string>> = { smc: "SMC", trend_continuation: "Trend", mean_reversion: "Range" };
+const ENGINE_LABEL: Partial<Record<SignalSource, string>> = { smc: "SMC", trend_continuation: "Trend", mean_reversion: "Range", breakout_4h: "4-hour breakout", london_breakout: "London breakout" };
 
 function pairLines(pair: Pair, engines: SignalSource[]): string[] {
   return engines.map((source) => {
@@ -112,7 +112,10 @@ export function computeTradingReadiness(now: number = Date.now()): TradingReadin
     },
     {
       ok: true,
-      label: `Engines on: SMC${config.trendContinuationEnabled ? ", Trend" : ""}${config.rangeEngineEnabled ? ", Range" : ""} · fires at ${floor}`,
+      label:
+        config.autopilotSources.length > 0
+          ? `Autopilot trades: ${config.autopilotSources.map((source) => ENGINE_LABEL[source as SignalSource] ?? source).join(", ")} · fires at ${floor}`
+          : `Engines on: SMC${config.trendContinuationEnabled ? ", Trend" : ""}${config.rangeEngineEnabled ? ", Range" : ""} · fires at ${floor}`,
       fix: null,
     },
     {

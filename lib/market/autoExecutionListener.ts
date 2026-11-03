@@ -154,7 +154,14 @@ export function startAutoExecutionListener(): void {
 
   eventBus.subscribe((event) => {
     if (event.type !== "signal") return;
-    if (event.signal.source !== "smc" && event.signal.source !== "mean_reversion" && event.signal.source !== "trend_continuation") return;
+    if (
+      event.signal.source !== "smc" &&
+      event.signal.source !== "mean_reversion" &&
+      event.signal.source !== "trend_continuation" &&
+      event.signal.source !== "breakout_4h" &&
+      event.signal.source !== "london_breakout"
+    )
+      return;
 
     // The direct answer to "is the listener even receiving signals at all" -- recorded
     // for every signal it looks at, before any gate below has a chance to stop it. See
@@ -185,6 +192,13 @@ export function startAutoExecutionListener(): void {
 
     if (event.signal.source === "mean_reversion" && !loadExecutionConfig(accountKey).rangeEngineEnabled) {
       recordHiddenOutcome(event.signal, accountKey, "blocked: range_engine_disabled");
+      return;
+    }
+    // AUTOPILOT_SOURCES (executionConfig.ts): an engine left out still finds signals for the
+    // dashboard, it just never trades them.
+    const sources = loadExecutionConfig(accountKey).autopilotSources;
+    if (sources.length > 0 && !sources.includes(event.signal.source)) {
+      recordOutcome(event.signal, accountKey, "blocked: engine_not_in_autopilot");
       return;
     }
     if (event.signal.source === "trend_continuation" && !loadExecutionConfig(accountKey).trendContinuationEnabled) {

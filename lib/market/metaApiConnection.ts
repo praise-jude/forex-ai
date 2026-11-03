@@ -1732,6 +1732,53 @@ export async function placeMarketOrder(
   };
 }
 
+/**
+ * A pending limit order at the signal's own entry, expiring at `expiresAt` (operator request
+ * 2026-11-03 -- see executionEngine.ts's limit-entry branch). MetaTrader gives the position
+ * that a filled order opens the order's own ticket, so the order id doubles as the
+ * brokerPositionId every later lookup (autopilot slots, the journal) matches on. MetaApi
+ * only; the MT5 bridge has no pending-order call, so it refuses rather than market-fills.
+ */
+export async function placeLimitOrder(
+  pair: Pair,
+  direction: "long" | "short",
+  lots: number,
+  entry: number,
+  stopLoss: number,
+  takeProfit: number,
+  expiresAt: Date,
+  accountKey: AccountKey = "live"
+): Promise<PlaceOrderResult> {
+  if (usesMt5Bridge()) return { success: false, message: "limit orders aren't supported over the MT5 bridge" };
+  const connection = stateFor(accountKey).connection;
+  if (!connection) return { success: false, message: `no active MetaApi connection (${accountKey})` };
+  const symbol = brokerSymbol(pair);
+  const options = { comment: direction === "long" ? "JUDE" : "OMINI", expiration: { type: "ORDER_TIME_SPECIFIED", time: expiresAt } };
+  let response: MetatraderTradeResponse;
+  try {
+    response =
+      direction === "long"
+        ? await connection.createLimitBuyOrder(symbol, lots, entry, stopLoss, takeProfit, options)
+        : await connection.createLimitSellOrder(symbol, lots, entry, stopLoss, takeProfit, options);
+  } catch (error) {
+    console.error(`[metaapi] createLimit${direction === "long" ? "Buy" : "Sell"}Order threw for ${symbol} (${accountKey}):`, error);
+    return { success: false, message: error instanceof Error ? error.message : String(error) };
+  }
+  if (!TRADE_SUCCESS_CODES.has(response.numericCode)) {
+    return { success: false, numericCode: response.numericCode, stringCode: response.stringCode, message: response.message };
+  }
+  return { success: true, filledEntry: entry, brokerPositionId: response.orderId, brokerOrderId: response.orderId };
+}
+
+/** Whether a limit order already waits on this pair and side, so a repeat signal from the
+ * same zone can't stack a second one. */
+export function hasPendingLimitOrder(pair: Pair, direction: "long" | "short", accountKey: AccountKey = "live"): boolean {
+  if (usesMt5Bridge()) return false;
+  const orders = stateFor(accountKey).connection?.terminalState.orders ?? [];
+  const type = direction === "long" ? "ORDER_TYPE_BUY_LIMIT" : "ORDER_TYPE_SELL_LIMIT";
+  return orders.some((order) => order.symbol === brokerSymbol(pair) && order.type === type);
+}
+
 /** placeMarketOrder's bridge path. MT5's order_send reports the real fill price directly
  * (result.price), so there's no terminal-sync wait like MetaApi's waitForOpenedPosition. */
 async function placeMarketOrderViaBridge(

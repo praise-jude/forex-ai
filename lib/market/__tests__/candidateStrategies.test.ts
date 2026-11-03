@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { evaluateBreakout4h, evaluateLondonBreakout, evaluatePullback1h } from "../strategies/candidates";
+import type { Candle } from "../types";
+
+const MIN = 60_000;
+const day = Date.UTC(2026, 10, 2);
+const c = (time: number, open: number, high: number, low: number, close: number): Candle => ({ time, open, high, low, close, tickVolume: 1 });
+
+describe("evaluateLondonBreakout", () => {
+  // Asian range 1.1000-1.1020, 00:00-06:45 UTC on 15m bars.
+  const asian = Array.from({ length: 28 }, (_, i) => c(day + i * 15 * MIN, 1.101, 1.102, 1.1, 1.101));
+
+  it("buys the first close above the Asian high, stop at the Asian low", () => {
+    const result = evaluateLondonBreakout([...asian, c(day + 7 * 60 * MIN, 1.101, 1.1025, 1.1005, 1.1024)], "EUR/USD", "15m");
+    expect(result.status).toBe("signal");
+    if (result.status === "signal") expect(result.signal).toMatchObject({ direction: "long", entry: 1.1024, stopLoss: 1.1 });
+  });
+
+  it("trades only the first break of the day", () => {
+    const first = c(day + 7 * 60 * MIN, 1.101, 1.1025, 1.1005, 1.1024);
+    expect(evaluateLondonBreakout([...asian, first, c(day + 7 * 60 * MIN + 15 * MIN, 1.1024, 1.103, 1.102, 1.1028)], "EUR/USD", "15m").status).toBe("no_trade");
+  });
+
+  it("does nothing inside the range or outside the London window", () => {
+    expect(evaluateLondonBreakout([...asian, c(day + 7 * 60 * MIN, 1.101, 1.1015, 1.1005, 1.101)], "EUR/USD", "15m").status).toBe("no_trade");
+    expect(evaluateLondonBreakout([...asian, c(day + 12 * 60 * MIN, 1.101, 1.103, 1.1005, 1.1028)], "EUR/USD", "15m").status).toBe("no_trade");
+  });
+});
+
+describe("evaluateBreakout4h", () => {
+  const flat = Array.from({ length: 40 }, (_, i) => c(day + i * 240 * MIN, 1.1, 1.101, 1.099, 1.1));
+
+  it("buys the first close above the 20-bar high, stop 2 ATR back", () => {
+    const result = evaluateBreakout4h([...flat, c(day + 40 * 240 * MIN, 1.1, 1.103, 1.0995, 1.1025)], "EUR/USD", "4h");
+    expect(result.status).toBe("signal");
+    if (result.status === "signal") {
+      expect(result.signal.direction).toBe("long");
+      expect(result.signal.stopLoss).toBeLessThan(1.1025);
+    }
+  });
+
+  it("does nothing without a break", () => {
+    expect(evaluateBreakout4h([...flat, c(day + 40 * 240 * MIN, 1.1, 1.1008, 1.0995, 1.1005)], "EUR/USD", "4h").status).toBe("no_trade");
+  });
+});
+
+describe("evaluatePullback1h", () => {
+  // A steady 4h uptrend, and 1h bars rising so the EMA20 trails below price.
+  const h4 = Array.from({ length: 260 }, (_, i) => c(day + i * 240 * MIN, 1 + i * 0.001, 1 + i * 0.001 + 0.0006, 1 + i * 0.001 - 0.0004, 1 + i * 0.001 + 0.0005));
+  const rising = Array.from({ length: 60 }, (_, i) => c(day + i * 60 * MIN, 1.1 + i * 0.0005, 1.1 + i * 0.0005 + 0.0004, 1.1 + i * 0.0005 - 0.0002, 1.1 + i * 0.0005 + 0.0003));
+  const higher = { h1: [], h4, d1: [] };
+
+  it("does nothing while price never comes back to the EMA", () => {
+    expect(evaluatePullback1h(rising, "EUR/USD", "1h", higher).status).toBe("no_trade");
+  });
+
+  it("buys a green close back above the EMA after a dip to it, in a 4h uptrend", () => {
+    const lastClose = rising[rising.length - 1].close;
+    const dip = c(day + 60 * 60 * MIN, lastClose, lastClose, lastClose - 0.01, lastClose - 0.005);
+    const bounce = c(day + 61 * 60 * MIN, lastClose - 0.005, lastClose + 0.001, lastClose - 0.006, lastClose + 0.0008);
+    const result = evaluatePullback1h([...rising, dip, bounce], "EUR/USD", "1h", higher);
+    expect(result.status).toBe("signal");
+    if (result.status === "signal") {
+      expect(result.signal.direction).toBe("long");
+      expect(result.signal.stopLoss).toBeLessThan(dip.low);
+    }
+  });
+});

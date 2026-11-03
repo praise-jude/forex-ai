@@ -7,6 +7,7 @@ import { calculateAtr } from "../indicators/atr";
 import { evaluatePositionForManagement, type PositionManagementConfig, type PositionManagementState } from "../positionManager";
 import { computeHistoricalUsdStrength } from "../currencyStrength";
 import { checkHistoricalNews, type EconomicEvent } from "../newsFilter";
+import { limitEntryApplies, STALE_PRICE_FRACTION_OF_STOP } from "../riskManager";
 
 export interface OutcomeSim {
   exitPrice: number;
@@ -145,9 +146,7 @@ export function simulateRealisticOutcome(
   const isLong = signal.direction === "long";
   const stopDistance = Math.abs(signal.entry - signal.stopLoss);
 
-  const point = config.specs?.get(signal.pair)?.point;
-  const spreadCost =
-    realSpreadPoints && realSpreadPoints > 0 && point ? realSpreadPoints * point : config.spreadFractionOfStop * stopDistance;
+  const spreadCost = spreadCostFor(signal, config, realSpreadPoints);
   const effectiveEntry = isLong ? signal.entry + spreadCost : signal.entry - spreadCost;
 
   const pseudoTrade: ExecutedTrade = {
@@ -310,6 +309,68 @@ export interface RunBacktestInput {
    * adapter) can reuse this exact same window-walking/outcome-simulation scaffolding
    * instead of forking it. */
   evaluate?: typeof evaluateSignalDualDirection;
+  /** How a fired signal is entered (2026-11-03: live SMC kept dying on stale_price while this
+   * backtest filled every signal at its entry). "assume_fill" (default) is that original
+   * behaviour; "live_drift" drops what the live drift check refuses at the bar close;
+   * "limit" does too, except a signal whose price ran away from its entry becomes a limit
+   * order that fills only if price returns to the entry within `limitBars` bars. */
+  entryModel?: EntryModel;
+  limitBars?: number;
+  /** "market_close" only: the take profit as a multiple of the re-measured stop distance. */
+  marketCloseRewardRisk?: number;
+  /** Realistic runs only: skip a trade whose spread cost is more than this fraction of its
+   * stop distance, the same idea as live's maxSpreadFractionOfStop. Unset never skips. */
+  maxSpreadFractionOfStop?: number;
+}
+
+/** Pure. The spread cost simulateRealisticOutcome charges this signal: the candle's real
+ * spread when it and the pair's point size are known, else the configured estimate. */
+export function spreadCostFor(signal: Pick<Signal, "pair" | "entry" | "stopLoss">, config: RealisticSimConfig, spreadPoints: number | undefined): number {
+  const point = config.specs?.get(signal.pair)?.point;
+  return spreadPoints && spreadPoints > 0 && point ? spreadPoints * point : config.spreadFractionOfStop * Math.abs(signal.entry - signal.stopLoss);
+}
+
+/** "market_close" (2026-11-03) enters at the signal bar's close, the price a live market order
+ * really gets, keeping the signal's stop and setting the target at `marketCloseRewardRisk`
+ * times the new stop distance -- an honest test of the setup without a zone fill. */
+export type EntryModel = "assume_fill" | "live_drift" | "limit" | "market_close";
+
+/** Pure. The signal re-based to a market entry at `close`, or null when the close is already
+ * at or past the stop (nothing left to trade). */
+export function marketCloseSignal<S extends Pick<Signal, "direction" | "entry" | "stopLoss" | "takeProfit" | "takeProfit2">>(
+  signal: S,
+  close: number,
+  rewardRisk: number
+): S | null {
+  const risk = signal.direction === "long" ? close - signal.stopLoss : signal.stopLoss - close;
+  if (!(risk > 0)) return null;
+  const target = signal.direction === "long" ? close + rewardRisk * risk : close - rewardRisk * risk;
+  return { ...signal, entry: close, takeProfit: target, takeProfit2: target };
+}
+
+/**
+ * Pure. Where a fired signal's backtested trade starts, or null when it never enters.
+ * Mirrors executionEngine.ts: within STALE_PRICE_FRACTION_OF_STOP of the entry at the bar
+ * close fills straight away; beyond it, only a price that has moved past the entry in the
+ * trade's favour of a limit (above a long's entry, below a short's) can wait for a return.
+ */
+export function entryStartIndex(
+  signal: Pick<Signal, "direction" | "entry" | "stopLoss">,
+  primary: Candle[],
+  signalIndex: number,
+  model: EntryModel,
+  limitBars: number
+): number | null {
+  if (model === "assume_fill" || model === "market_close") return signalIndex + 1;
+  const close = primary[signalIndex].close;
+  const tolerance = STALE_PRICE_FRACTION_OF_STOP * Math.abs(signal.entry - signal.stopLoss);
+  if (Math.abs(close - signal.entry) <= tolerance) return signalIndex + 1;
+  if (model === "live_drift" || !limitEntryApplies(signal.direction, signal.entry, close)) return null;
+  for (let j = signalIndex + 1; j <= Math.min(signalIndex + limitBars, primary.length - 1); j++) {
+    const bar = primary[j];
+    if (signal.direction === "long" ? bar.low <= signal.entry : bar.high >= signal.entry) return j;
+  }
+  return null;
 }
 
 /**
@@ -367,13 +428,33 @@ export function runBacktest(input: RunBacktestInput): BacktestBarResult[] {
     const evaluation = evaluate(priorSeries, pair, timeframe, higherTimeframes, { usdStrength, newsStatus });
     const regime = detectMarketRegime(priorSeries, calculateAdx(priorSeries), calculateAtr(priorSeries), newsStatus);
 
-    const outcome =
-      evaluation.status === "signal"
-        ? input.realistic
-          ? simulateRealisticOutcome(evaluation.signal, primary.slice(i + 1), input.realistic, bar.spread)
-          : simulateOutcome(evaluation.signal, primary.slice(i + 1))
+    // A fill bar is included in its own outcome scan, so a bar that touches the entry and
+    // the stop counts as a loss -- the same pessimistic same-bar rule as simulateOutcome.
+    const start =
+      evaluation.status === "signal" ? entryStartIndex(evaluation.signal, primary, i, input.entryModel ?? "assume_fill", input.limitBars ?? 2) : null;
+    const rebased =
+      evaluation.status === "signal" && input.entryModel === "market_close"
+        ? marketCloseSignal(evaluation.signal, bar.close, input.marketCloseRewardRisk ?? 1.5)
         : null;
-    results.push({ barTime: bar.time, evaluation, outcome, regime });
+    const candidate = rebased ?? (evaluation.status === "signal" ? evaluation.signal : null);
+    const spreadTooWide =
+      candidate !== null &&
+      input.realistic !== undefined &&
+      input.maxSpreadFractionOfStop !== undefined &&
+      spreadCostFor(candidate, input.realistic, bar.spread) > input.maxSpreadFractionOfStop * Math.abs(candidate.entry - candidate.stopLoss);
+    const entered: SignalEvaluation =
+      evaluation.status === "signal" && (spreadTooWide || start === null || (input.entryModel === "market_close" && rebased === null))
+        ? { status: "no_trade", reason: { code: "no_setup" } }
+        : rebased
+          ? { status: "signal", signal: rebased }
+          : evaluation;
+    const outcome =
+      entered.status === "signal" && start !== null
+        ? input.realistic
+          ? simulateRealisticOutcome(entered.signal, primary.slice(start), input.realistic, bar.spread)
+          : simulateOutcome(entered.signal, primary.slice(start))
+        : null;
+    results.push({ barTime: bar.time, evaluation: entered, outcome, regime });
 
     done++;
     input.onBar?.(done, total);

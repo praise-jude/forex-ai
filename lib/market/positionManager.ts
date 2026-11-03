@@ -1,4 +1,5 @@
 import type { AccountKey, ExecutedTrade } from "./types";
+import { BREAKOUT_SIGNAL_ID_PREFIX } from "./strategies/candidates";
 import { loadExecutionConfig } from "./executionConfig";
 import { closePositionPartially, getOpenPositions, getSymbolSpecification, isAccountConfigured, modifyPosition } from "./metaApiConnection";
 import { roundDownToStep } from "./positionSizing";
@@ -116,6 +117,9 @@ async function runAccountCycle(accountKey: AccountKey): Promise<void> {
     if (!brokerPositionId) continue;
     const live = openById.get(brokerPositionId);
     if (!live) continue; // already closed naturally -- onDealAdded/recordJournalOutcome already handled it
+    // The 4h breakout only makes money with a plain stop and target (breakoutEngine.ts), so
+    // no break-even, trailing or partial close ever touches its trades.
+    if (trade.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX)) continue;
 
     const stateKey = stateKeyFor(accountKey, brokerPositionId);
     const positionState = globalState.positionStates.get(stateKey) ?? { breakEvenApplied: false, trailingArmed: false, partialCloseApplied: false };

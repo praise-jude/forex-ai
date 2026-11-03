@@ -1,4 +1,5 @@
 import { ensureMetaApiConnection, isAccountConfigured } from "./metaApiConnection";
+import { startBreakoutEngine } from "./breakoutEngine";
 import { checkEngineModeAfterRestart, getEngineMode, setEngineMode, startEngineModeReminder } from "./engineMode";
 import { isLiveAccountPaused } from "./livePause";
 import { startLiveModeRecovery } from "./liveModeRecovery";
@@ -167,6 +168,7 @@ export function startMarketEngine(): void {
   });
 
   startConnectionWatcher();
+  startBreakoutEngine();
   startConnectionWatchdog();
   startNewsFilter();
   startCurrencyStrength();

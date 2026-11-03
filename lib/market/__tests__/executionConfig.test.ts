@@ -70,6 +70,9 @@ describe("loadExecutionConfig", () => {
     expect(loadExecutionConfig("live")).toEqual({
       riskPerTradePct: 0.25,
       autopilotMinLotMaxRiskPct: 2,
+      limitEntryEnabled: false,
+      limitEntryBars: 2,
+      autopilotSources: [],
       maxConcurrentPositions: 3,
       maxCorrelatedPositions: 1,
       maxDailyLossPct: 1,
@@ -103,6 +106,9 @@ describe("loadExecutionConfig", () => {
     expect(loadExecutionConfig("demo")).toEqual({
       riskPerTradePct: 0.25,
       autopilotMinLotMaxRiskPct: 2,
+      limitEntryEnabled: false,
+      limitEntryBars: 2,
+      autopilotSources: [],
       maxConcurrentPositions: 3,
       maxCorrelatedPositions: 1,
       maxDailyLossPct: 1,

@@ -259,7 +259,7 @@ export const CONFLUENCES: Confluence[] = [
 
 export type ConfidenceTier = "strong_buy" | "buy" | "watch";
 
-export type SignalSource = "smc" | "tradingview" | "mean_reversion" | "trend_continuation" | "manual_test" | "manual";
+export type SignalSource = "smc" | "tradingview" | "mean_reversion" | "trend_continuation" | "breakout_4h" | "london_breakout" | "manual_test" | "manual";
 
 /** Sources whose `confidence`/`directionScore`/`entryScore` are placeholders rather than
  * a real weighted score -- TradingView hardcodes tier "buy" by design (see

@@ -12,7 +12,7 @@ vi.mock("../engineMode", () => ({ getEngineMode: () => mode.value }));
 vi.mock("../metaApiConnection", () => ({ getConnectionStatus: () => ({ status: conn.value, lastUpdateAt: null }) }));
 vi.mock("../autopilotLock", () => ({ isAutopilotLocked: () => locked.value }));
 vi.mock("../riskManager", () => ({ isKillSwitchActive: () => kill.value }));
-vi.mock("../executionConfig", () => ({ loadExecutionConfig: () => ({ killSwitchFile: "x", trendContinuationEnabled: true, rangeEngineEnabled: false }) }));
+vi.mock("../executionConfig", () => ({ loadExecutionConfig: () => ({ killSwitchFile: "x", trendContinuationEnabled: true, rangeEngineEnabled: false, autopilotSources: [] }) }));
 vi.mock("../executionPolicy", () => ({ getExecutionPolicy: () => ({ minTier: "buy", watchMinConfidence: 70 }) }));
 vi.mock("../riskState", () => ({ riskState: { peek: (...a: unknown[]) => peek(...(a as [])), current: (...a: unknown[]) => current(...(a as [])) } }));
 vi.mock("../sessions", () => ({ isKillzone: () => false, smcAllHours: () => false }));

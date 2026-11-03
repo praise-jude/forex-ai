@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildSignal } from "./fixtures";
 import type { AccountInfo } from "../types";
 
@@ -36,6 +36,11 @@ function accountInfo(equity: number): AccountInfo {
 }
 
 describe("attemptExecution -- daily_loss halt (real riskState, real checkRiskLimits)", () => {
+  // The engine's first import is slow on a busy machine; done once here so the test doesn't time out on it.
+  beforeAll(async () => {
+    await import("../executionEngine");
+  }, 60_000);
+
   beforeEach(() => {
     vi.useFakeTimers();
     mockGetAccountInformation.mockReset();

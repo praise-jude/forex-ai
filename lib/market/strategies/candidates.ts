@@ -1,0 +1,151 @@
+import { randomUUID } from "node:crypto";
+import { calculateAtr } from "../indicators/atr";
+import { calculateEma } from "../indicators/ema";
+import { emaTrendDirection } from "../indicators/emaTrend";
+import type { HigherTimeframeCandles } from "../signalEngine";
+import type { Candle, Pair, Signal, SignalEvaluation, Timeframe } from "../types";
+
+/**
+ * Candidate strategies (operator request 2026-11-03), built for honest backtesting after SMC
+ * and Trend failed it: entered at the bar close, plain stop and target, and stops wide
+ * enough that the broker's spread stays small next to them. Each matches runBacktest's
+ * `evaluate` signature. Backtest only for now -- nothing here is wired to live trading.
+ */
+
+/** Live breakout signals carry this id prefix, so positionManager.ts leaves them unmanaged. */
+export const BREAKOUT_SIGNAL_ID_PREFIX = "breakout-";
+
+const NO_SETUP: SignalEvaluation = { status: "no_trade", reason: { code: "no_setup" } };
+const ATR_PERIOD = 14;
+
+function signal(pair: Pair, timeframe: Timeframe, direction: "long" | "short", entry: number, stopLoss: number, time: number, rewardRisk = 2): Signal {
+  const risk = Math.abs(entry - stopLoss);
+  const target = direction === "long" ? entry + rewardRisk * risk : entry - rewardRisk * risk;
+  return {
+    id: randomUUID(),
+    // A placeholder source: the backtest never reads it, and a live engine gets its own.
+    source: "trend_continuation",
+    pair,
+    direction,
+    entry,
+    stopLoss,
+    takeProfit: target,
+    takeProfit2: target,
+    riskReward: rewardRisk,
+    confidence: 80,
+    directionScore: 80,
+    entryScore: 80,
+    adx: 0,
+    rsi: 50,
+    tier: "buy",
+    confluences: [],
+    session: "off-session",
+    timeframe,
+    createdAt: time,
+    signerBDirection: "unavailable",
+    signerBConfidence: 0,
+    signerBEmaTrend: "unavailable",
+    rsiDivergence: "unavailable",
+    supertrendTrend: "unavailable",
+    usdStrengthStatus: "unavailable",
+    newsStatus: "clear",
+  };
+}
+
+const utcHour = (ms: number) => new Date(ms).getUTCHours();
+const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+export const LONDON_RANGE_END_HOUR_UTC = 7;
+export const LONDON_TRADE_END_HOUR_UTC = 11;
+/** The target that tested best live-style: 1.5x had the smallest 180-day drawdown (21R). */
+export const LONDON_REWARD_RISK = 1.5;
+
+/**
+ * A. London breakout, on 15m candles. The Asian range is the high and low of the day's bars
+ * opening 00:00-06:59 UTC. Between 07:00 and 10:59 UTC, the first close beyond the range
+ * trades the break, with the stop on the far side of the range.
+ */
+export function evaluateLondonBreakout(candles: Candle[], pair: Pair, timeframe: Timeframe): SignalEvaluation {
+  const last = candles[candles.length - 1];
+  if (!last) return NO_SETUP;
+  const hour = utcHour(last.time);
+  if (hour < LONDON_RANGE_END_HOUR_UTC || hour >= LONDON_TRADE_END_HOUR_UTC) return NO_SETUP;
+
+  const day = utcDay(last.time);
+  const today = candles.filter((c) => utcDay(c.time) === day);
+  const asian = today.filter((c) => utcHour(c.time) < LONDON_RANGE_END_HOUR_UTC);
+  if (asian.length < 20) return NO_SETUP;
+  const high = Math.max(...asian.map((c) => c.high));
+  const low = Math.min(...asian.map((c) => c.low));
+
+  const sessionSoFar = today.filter((c) => utcHour(c.time) >= LONDON_RANGE_END_HOUR_UTC && c.time < last.time);
+  const brokeUp = sessionSoFar.some((c) => c.close > high);
+  const brokeDown = sessionSoFar.some((c) => c.close < low);
+  if (last.close > high && !brokeUp) return { status: "signal", signal: signal(pair, timeframe, "long", last.close, low, last.time, LONDON_REWARD_RISK) };
+  if (last.close < low && !brokeDown) return { status: "signal", signal: signal(pair, timeframe, "short", last.close, high, last.time, LONDON_REWARD_RISK) };
+  return NO_SETUP;
+}
+
+export const BREAKOUT_LOOKBACK_BARS = 20;
+export const BREAKOUT_STOP_ATR = 2;
+
+/**
+ * B. Trend breakout, on 4h candles: a close above the highest high (or below the lowest low)
+ * of the previous BREAKOUT_LOOKBACK_BARS bars, the first bar to do so. Stop BREAKOUT_STOP_ATR
+ * ATRs back from the close.
+ */
+export function evaluateBreakout4h(candles: Candle[], pair: Pair, timeframe: Timeframe): SignalEvaluation {
+  const n = candles.length;
+  if (n < BREAKOUT_LOOKBACK_BARS + ATR_PERIOD + 2) return NO_SETUP;
+  const last = candles[n - 1];
+  const prev = candles[n - 2];
+  const window = candles.slice(n - 1 - BREAKOUT_LOOKBACK_BARS, n - 1);
+  const prevWindow = candles.slice(n - 2 - BREAKOUT_LOOKBACK_BARS, n - 2);
+  const atr = calculateAtr(candles, ATR_PERIOD)[n - 1];
+  if (!(atr > 0)) return NO_SETUP;
+
+  const high = Math.max(...window.map((c) => c.high));
+  const low = Math.min(...window.map((c) => c.low));
+  const prevHigh = Math.max(...prevWindow.map((c) => c.high));
+  const prevLow = Math.min(...prevWindow.map((c) => c.low));
+  if (last.close > high && prev.close <= prevHigh) {
+    return { status: "signal", signal: signal(pair, timeframe, "long", last.close, last.close - BREAKOUT_STOP_ATR * atr, last.time) };
+  }
+  if (last.close < low && prev.close >= prevLow) {
+    return { status: "signal", signal: signal(pair, timeframe, "short", last.close, last.close + BREAKOUT_STOP_ATR * atr, last.time) };
+  }
+  return NO_SETUP;
+}
+
+export const PULLBACK_EMA = 20;
+export const PULLBACK_SWING_BARS = 3;
+export const PULLBACK_STOP_BUFFER_ATR = 0.25;
+
+/**
+ * C. Pullback in a 4h trend, on 1h candles. With the 4h trend up (emaTrendDirection), the
+ * previous bar dipped to the 1h EMA20 and this bar closed back above it as a green candle;
+ * the stop goes below the last PULLBACK_SWING_BARS bars' low plus a small ATR buffer.
+ * Mirrored for a downtrend.
+ */
+export function evaluatePullback1h(candles: Candle[], pair: Pair, timeframe: Timeframe, higher: HigherTimeframeCandles): SignalEvaluation {
+  const n = candles.length;
+  if (n < PULLBACK_EMA + ATR_PERIOD + 2) return NO_SETUP;
+  const trend = emaTrendDirection(higher.h4);
+  if (trend === "neutral") return NO_SETUP;
+  const ema = calculateEma(candles.map((c) => c.close), PULLBACK_EMA);
+  const atr = calculateAtr(candles, ATR_PERIOD)[n - 1];
+  const last = candles[n - 1];
+  const prev = candles[n - 2];
+  if (!(atr > 0) || !Number.isFinite(ema[n - 1]) || !Number.isFinite(ema[n - 2])) return NO_SETUP;
+  const recent = candles.slice(n - PULLBACK_SWING_BARS, n);
+
+  if (trend === "bullish" && prev.low <= ema[n - 2] && last.close > ema[n - 1] && last.close > last.open) {
+    const stop = Math.min(...recent.map((c) => c.low)) - PULLBACK_STOP_BUFFER_ATR * atr;
+    return { status: "signal", signal: signal(pair, timeframe, "long", last.close, stop, last.time) };
+  }
+  if (trend === "bearish" && prev.high >= ema[n - 2] && last.close < ema[n - 1] && last.close < last.open) {
+    const stop = Math.max(...recent.map((c) => c.high)) + PULLBACK_STOP_BUFFER_ATR * atr;
+    return { status: "signal", signal: signal(pair, timeframe, "short", last.close, stop, last.time) };
+  }
+  return NO_SETUP;
+}

@@ -44,6 +44,7 @@ export type RiskBlockCode =
   | "max_trades"
   | "daily_loss"
   | "stale_price"
+  | "limit_order_waiting"
   | "wide_spread"
   | "correlated_exposure";
 
@@ -203,6 +204,15 @@ export interface PriceDriftInput {
 // placeMarketOrder's fill-price fix has built up enough real drift data to calibrate
 // this properly instead of guessing.
 export const STALE_PRICE_FRACTION_OF_STOP = 0.15;
+
+/**
+ * Pure. True when price has moved past a signal's entry on the side a limit order can wait
+ * from: above a long's entry (a buy limit below the market) or below a short's (a sell limit
+ * above it). The other side means price already ran toward the stop -- never chased.
+ */
+export function limitEntryApplies(direction: "long" | "short", entry: number, referencePrice: number): boolean {
+  return direction === "long" ? referencePrice > entry : referencePrice < entry;
+}
 
 /**
  * Blocks execution if the market has moved too far from the signal's entry since it was
