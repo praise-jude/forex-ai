@@ -70,6 +70,21 @@ describe("computeLotSize", () => {
     expect(result).toEqual({ lots: 0.01 });
   });
 
+  it("rounds up to the broker minimum when its real risk is within the autopilot cap", () => {
+    // 20 pips x $10/pip/lot x 0.01 lot = $2 risk; 1% of $100 is $1 (too small), cap 2% = $2.
+    const signal = buildSignal({ entry: 1.105, stopLoss: 1.103 });
+    const result = computeLotSize(signal, 100, 1, buildSpec({ volumeMin: 0.01 }), undefined, false, 2);
+
+    expect(result).toEqual({ lots: 0.01 });
+  });
+
+  it("still skips when the minimum lot's real risk is above the autopilot cap", () => {
+    const signal = buildSignal({ entry: 1.105, stopLoss: 1.103 });
+    const result = computeLotSize(signal, 100, 1, buildSpec({ volumeMin: 0.01 }), undefined, false, 1.5);
+
+    expect(result).toEqual({ skipped: true, reason: expect.stringContaining("above the 1.5% cap") });
+  });
+
   it("still skips a zero pip distance even with floorToBrokerMinimum -- that's a different, unfixable problem", () => {
     const signal = buildSignal({ entry: 1.105, stopLoss: 1.105 });
     const result = computeLotSize(signal, 10000, 1, buildSpec(), undefined, true);

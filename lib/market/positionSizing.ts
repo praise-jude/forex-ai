@@ -164,7 +164,8 @@ export function computeLotSize(
   riskPct: number,
   spec: SymbolSpec,
   pipValueOverride?: number,
-  floorToBrokerMinimum = false
+  floorToBrokerMinimum = false,
+  minLotRiskCapPct?: number
 ): LotSizeResult {
   const riskAmount = equity * (riskPct / 100);
   const pips = Math.abs(signal.entry - signal.stopLoss) / pipSize(signal.pair);
@@ -180,6 +181,20 @@ export function computeLotSize(
 
   if (lots < spec.volumeMin) {
     if (floorToBrokerMinimum) return { lots: spec.volumeMin };
+    // Autopilot's capped round-up (operator request 2026-11-03): on a small balance the
+    // risk-correct size for a wide-pip instrument (USOIL at 0.01 lot = $0.10/cent) is
+    // often just under the broker minimum, so every such signal was skipped. Take the
+    // minimum lot instead, but ONLY if its real dollar risk stays within
+    // minLotRiskCapPct of equity -- never an unbounded round-up.
+    if (minLotRiskCapPct !== undefined && minLotRiskCapPct > 0) {
+      const minLotRisk = pips * pipValue * spec.volumeMin;
+      const cap = equity * (minLotRiskCapPct / 100);
+      if (minLotRisk <= cap) return { lots: spec.volumeMin };
+      return {
+        skipped: true,
+        reason: `minimum lot ${spec.volumeMin} would risk $${minLotRisk.toFixed(2)}, above the ${minLotRiskCapPct}% cap ($${cap.toFixed(2)})`,
+      };
+    }
     return {
       skipped: true,
       reason: `computed lot size ${lots} is below the broker minimum ${spec.volumeMin} for this risk %`,

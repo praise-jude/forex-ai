@@ -69,6 +69,7 @@ describe("loadExecutionConfig", () => {
   it("defaults to the same values for live and demo when nothing is set", () => {
     expect(loadExecutionConfig("live")).toEqual({
       riskPerTradePct: 0.25,
+      autopilotMinLotMaxRiskPct: 2,
       maxConcurrentPositions: 3,
       maxCorrelatedPositions: 1,
       maxDailyLossPct: 1,
@@ -101,6 +102,7 @@ describe("loadExecutionConfig", () => {
     });
     expect(loadExecutionConfig("demo")).toEqual({
       riskPerTradePct: 0.25,
+      autopilotMinLotMaxRiskPct: 2,
       maxConcurrentPositions: 3,
       maxCorrelatedPositions: 1,
       maxDailyLossPct: 1,

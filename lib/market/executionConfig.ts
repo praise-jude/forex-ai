@@ -6,6 +6,9 @@ export interface ExecutionConfig {
   /** Manual approvals may bypass account-level circuit breakers when explicitly enabled. */
   unrestrictedManualTrading: boolean;
   riskPerTradePct: number;
+  /** Autopilot only: when the risk-correct lot is below the broker minimum, place the
+   * minimum lot anyway if its real risk is at most this % of equity. 0 disables. */
+  autopilotMinLotMaxRiskPct: number;
   maxConcurrentPositions: number;
   /** See riskManager.ts's checkCorrelatedExposure / pairCorrelation.ts -- how many
    * already-open positions may share the same implied directional bet (e.g. EUR/USD
@@ -166,6 +169,9 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     // 0.25%/1% is somehow "correct" for every account size or risk tolerance.
     // A dashboard choice (riskSetting.ts) overrides Railway's RISK_PER_TRADE_PCT -- live only.
     riskPerTradePct: (account === "live" ? getRiskPctOverride() : null) ?? envNumber(`${prefix}RISK_PER_TRADE_PCT`, 0.25),
+    // 2026-11-03, operator request: default ON at 2% in code (operator manages from a
+    // phone, can't reach Railway env). Set AUTOPILOT_MIN_LOT_MAX_RISK_PCT=0 to disable.
+    autopilotMinLotMaxRiskPct: envNumber(`${prefix}AUTOPILOT_MIN_LOT_MAX_RISK_PCT`, 2),
     maxConcurrentPositions: envNumber(`${prefix}MAX_CONCURRENT_POSITIONS`, 3),
     maxCorrelatedPositions: envNumber(`${prefix}MAX_CORRELATED_POSITIONS`, 1),
     maxDailyLossPct: envNumber(`${prefix}MAX_DAILY_LOSS_PCT`, 1),

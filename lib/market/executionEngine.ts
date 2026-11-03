@@ -302,7 +302,17 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   // -- flooring it back up here would silently trade at (or above) full unshrunk risk exactly
   // when those systems said not to.
   const manualSizingUnshrunk = deEscalation.sizeMultiplier === 1 && engineEdge.sizeMultiplier === 1 && sessionEdge.sizeMultiplier === 1;
-  const sizing = computeLotSize(signal, account.equity, riskPct, spec, undefined, signal.source === "manual" && manualSizingUnshrunk);
+  // Autopilot counterpart of the manual floor above: same "never undo a safety shrink"
+  // rule (only when de-escalation/adaptive sizing are inactive and no explicit override),
+  // but bounded by config.autopilotMinLotMaxRiskPct instead of unbounded.
+  const autopilotMinLotCap =
+    signal.source !== "manual" && manualSizingUnshrunk && riskPctOverride === undefined && config.autopilotMinLotMaxRiskPct > 0
+      ? config.autopilotMinLotMaxRiskPct
+      : undefined;
+  const sizing = computeLotSize(signal, account.equity, riskPct, spec, undefined, signal.source === "manual" && manualSizingUnshrunk, autopilotMinLotCap);
+  if (!("skipped" in sizing) && autopilotMinLotCap !== undefined) {
+    console.log(`[execution] ${signal.pair} ${signal.id} (${accountKey}): sized ${sizing.lots} lots (min-lot round-up allowed up to ${autopilotMinLotCap}% risk)`);
+  }
   if ("skipped" in sizing) {
     console.log(`[execution] skip ${signal.pair} ${signal.id} (${accountKey}): ${sizing.reason}`);
     return { status: "skipped_sizing", reason: sizing.reason };
