@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasAdverseOpenPosition, isTransientConnectionError } from "../autoExecutionListener";
+import { hasAdverseOpenPosition, isTransientConnectionError, rangeEngineBlockedByOpenPosition } from "../autoExecutionListener";
 import type { ExecutedTrade, OpenPosition } from "../types";
 
 function buildTrade(overrides: Partial<ExecutedTrade> = {}): ExecutedTrade {
@@ -110,5 +110,25 @@ describe("isTransientConnectionError", () => {
     expect(isTransientConnectionError(new Error("Invalid symbol"))).toBe(false);
     expect(isTransientConnectionError(new Error("Unauthorized"))).toBe(false);
     expect(isTransientConnectionError(new Error("Insufficient margin"))).toBe(false);
+  });
+});
+
+describe("rangeEngineBlockedByOpenPosition", () => {
+  it("blocks a range signal while any trade on the same pair is open, either direction", () => {
+    expect(rangeEngineBlockedByOpenPosition({ source: "mean_reversion", pair: "EUR/USD" }, [buildTrade({ direction: "long" })])).toBe(true);
+    expect(rangeEngineBlockedByOpenPosition({ source: "mean_reversion", pair: "EUR/USD" }, [buildTrade({ direction: "short", timeframe: "1h" })])).toBe(true);
+  });
+
+  it("lets a range signal through when only other pairs have open trades", () => {
+    expect(rangeEngineBlockedByOpenPosition({ source: "mean_reversion", pair: "GBP/USD" }, [buildTrade({ pair: "EUR/USD" })])).toBe(false);
+  });
+
+  it("ignores trades that aren't actually filled at the broker", () => {
+    expect(rangeEngineBlockedByOpenPosition({ source: "mean_reversion", pair: "EUR/USD" }, [buildTrade({ status: "rejected", brokerPositionId: undefined })])).toBe(false);
+  });
+
+  it("never restricts SMC or Trend signals", () => {
+    expect(rangeEngineBlockedByOpenPosition({ source: "smc", pair: "EUR/USD" }, [buildTrade()])).toBe(false);
+    expect(rangeEngineBlockedByOpenPosition({ source: "trend_continuation", pair: "EUR/USD" }, [buildTrade()])).toBe(false);
   });
 });
