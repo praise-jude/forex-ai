@@ -48,9 +48,16 @@ function envRRDefault(): number {
 
 /** Clamped to [WATCH_THRESHOLD, 80]: below WATCH_THRESHOLD (60) isn't a signal at all,
  * and 80+ is already buy tier. */
+// 2026-11-03, operator request: the autopilot floor is pinned to 60 in code so it no
+// longer depends on the Railway EXEC_MIN_CONFIDENCE variable (which the operator could
+// not reach from their phone). EXEC_MIN_CONFIDENCE can still RAISE the floor, never
+// lower it below WATCH_THRESHOLD; any value at or below 60 (or unset) means 60.
+const AUTOPILOT_MIN_CONFIDENCE = WATCH_THRESHOLD;
+
 function envWatchMinConfidenceDefault(): number {
   const raw = Number(process.env.EXEC_MIN_CONFIDENCE);
-  return Number.isFinite(raw) && raw > 0 ? Math.min(80, Math.max(WATCH_THRESHOLD, raw)) : 80;
+  if (!Number.isFinite(raw) || raw <= AUTOPILOT_MIN_CONFIDENCE) return AUTOPILOT_MIN_CONFIDENCE;
+  return Math.min(80, raw);
 }
 
 function envCalibratedGateDefault(): boolean {
