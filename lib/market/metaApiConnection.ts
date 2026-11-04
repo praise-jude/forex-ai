@@ -155,8 +155,14 @@ const LIVE_MARKET_DATA_SUBSCRIPTIONS: MarketDataSubscription[] = [
 // 24 live streams. Their 15m/30m candles still arrive via refreshStaleLivePairsOnce's
 // REST safety net (which covers every PAIR x SIGNAL_TIMEFRAME), so both engines keep
 // working on them -- just from polled rather than streamed candles.
-const QUOTE_ONLY_PAIRS = new Set<Pair>([]);
-const REDUCED_CANDLE_PAIRS = new Set<Pair>(["USD/CAD", "XAG/USD"]);
+// 2026-11-04, during London: silver's downgrades ran at ~100/min and froze GBP/USD, EUR/USD
+// and gold quotes for 8+ minutes. Gold and silver can't be traded on the operator's ~$587
+// account (a 0.01 lot over their Asian range risks 19-25%), so they drop to quotes only,
+// and USOIL joins USD/CAD on quotes + 1h -- freeing 6 more live streams for GBP/USD and
+// EUR/USD, the pairs the London breakout actually trades. Every pair's 15m/30m candles
+// still arrive by REST (refreshStaleLivePairsOnce / refreshDowngradedPairsOnce).
+const QUOTE_ONLY_PAIRS = new Set<Pair>(["XAU/USD", "XAG/USD"]);
+const REDUCED_CANDLE_PAIRS = new Set<Pair>(["USD/CAD", "USOIL"]);
 
 function liveSubscriptionsForPair(pair: Pair): MarketDataSubscription[] {
   if (QUOTE_ONLY_PAIRS.has(pair)) return [{ type: "quotes" }];
