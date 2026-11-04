@@ -5,6 +5,7 @@ import { getLiveRecoveryStatus } from "@/lib/market/liveModeRecovery";
 import { signalStore } from "@/lib/market/signalStore";
 import { positionStore } from "@/lib/market/positionStore";
 import { isFromDisabledEngine } from "@/lib/market/signalVisibility";
+import { livePricesFrozen } from "@/lib/market/connectionWatchdog";
 
 export const runtime = "nodejs";
 
@@ -103,6 +104,16 @@ export async function GET() {
         conn.status === "disconnected"
           ? "No live MT5 connection. Signal detection and execution are affected until it recovers."
           : "The MT5 connection is re-syncing. Live data may be briefly stale.",
+    });
+  }
+
+  // 2b. Connected but no prices -- the 2026-11-04 rate-limit freeze (connectionWatchdog.ts)
+  if (conn.status === "live" && livePricesFrozen()) {
+    alerts.push({
+      id: "prices_frozen",
+      severity: "critical",
+      title: "Prices frozen",
+      detail: "MT5 reports connected, but GBP/USD and EUR/USD haven't updated for 2 minutes, so autopilot can't see the market. It's reconnecting by itself.",
     });
   }
 

@@ -1,7 +1,9 @@
 import { getConnectionStatus, forceReconnect, isAccountConfigured } from "./metaApiConnection";
 import { isLiveAccountPaused } from "./livePause";
 import { sendNotification } from "./pushNotifier";
-import type { AccountKey } from "./types";
+import { isMarketClosed } from "./marketHours";
+import { priceStore } from "./priceStore";
+import type { AccountKey, Pair } from "./types";
 
 const POLL_INTERVAL_MS = 30_000;
 // Long enough that ordinary transient reconnects (self-resolve within seconds, per
@@ -18,6 +20,29 @@ const STUCK_THRESHOLD_MS = 3 * 60 * 1000;
 // has reliably fixed a truly stuck connection tonight: a full manual redeploy.
 const MAX_SOFT_ATTEMPTS = 2;
 
+/**
+ * A real gap (2026-11-04, during London): a MetaApi rate-limit storm froze GBP/USD and
+ * EUR/USD quotes for 8+ minutes while the connection still reported "live", so nothing
+ * here reacted. These two majors tick every few seconds whenever their market is open, so
+ * both going quiet for FROZEN_PRICE_MS means the feed is stuck, not the market.
+ */
+export const FROZEN_PRICE_MS = 120_000;
+const FROZEN_WATCH_PAIRS: Pair[] = ["GBP/USD", "EUR/USD"];
+
+/** Pure. True when every watched pair's market is open and its last tick is older than FROZEN_PRICE_MS. */
+export function arePricesFrozen(lastTickAt: (pair: Pair) => number | undefined, now: number): boolean {
+  return FROZEN_WATCH_PAIRS.every((pair) => {
+    if (isMarketClosed(pair, now)) return false;
+    const last = lastTickAt(pair);
+    return last !== undefined && now - last > FROZEN_PRICE_MS;
+  });
+}
+
+/** For the system alerts: whether live prices are frozen right now. */
+export function livePricesFrozen(now = Date.now()): boolean {
+  return arePricesFrozen((pair) => priceStore.get(pair)?.time, now);
+}
+
 const globalKey = Symbol.for("forex-ai.connectionWatchdog");
 type GlobalWithState = typeof globalThis & {
   [globalKey]?: { unhealthySince: Map<AccountKey, number>; consecutiveEscalations: Map<AccountKey, number>; started: boolean };
@@ -33,7 +58,9 @@ export function resetConnectionWatchdogForTests(): void {
 
 /** Exported for tests -- exercises exactly one poll tick's worth of escalation logic. */
 export async function checkOnce(accountKey: AccountKey): Promise<void> {
-  const { status } = getConnectionStatus(accountKey);
+  const { status: reported } = getConnectionStatus(accountKey);
+  const frozen = accountKey === "live" && reported === "live" && livePricesFrozen();
+  const status = frozen ? "frozen" : reported;
   if (status === "live") {
     state.unhealthySince.delete(accountKey);
     // A real, observed "live" tick is the only thing that counts as genuine recovery --
@@ -55,6 +82,13 @@ export async function checkOnce(accountKey: AccountKey): Promise<void> {
     // whether the automatic recovery below ever kicks in or succeeds. Scoped to
     // "disconnected" only (not "reconnecting", which is usually a brief, self-resolving
     // blip the header status dot already covers without needing to alarm anyone).
+    if (status === "frozen") {
+      void sendNotification({
+        category: "connection_alert",
+        title: "JUDE AI — Prices frozen",
+        body: "MetaApi says it's connected, but no new prices have arrived for 2 minutes, so autopilot can't see the market. Reconnecting automatically.",
+      });
+    }
     if (status === "disconnected") {
       void sendNotification({
         category: "connection_alert",

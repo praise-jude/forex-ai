@@ -33,6 +33,24 @@ describe("connectionWatchdog", () => {
     exitSpy.mockRestore();
   });
 
+  it("treats frozen prices as a fault even while MetaApi reports live, and reconnects", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 10, 4, 10, 30)); // Wednesday, London open
+    const { checkOnce, resetConnectionWatchdogForTests } = await import("../connectionWatchdog");
+    const { priceStore } = await import("../priceStore");
+    resetConnectionWatchdogForTests();
+    getConnectionStatus.mockReturnValue({ status: "live", lastUpdateAt: Date.now() });
+    forceReconnect.mockResolvedValue(undefined);
+    for (const pair of ["GBP/USD", "EUR/USD"] as const) priceStore.set({ pair, bid: 1.1, ask: 1.1001, time: Date.now() - 3 * 60_000 });
+
+    await checkOnce("live");
+    expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: "JUDE AI — Prices frozen" }));
+    vi.setSystemTime(Date.now() + 3 * 60_000 + 1_000);
+    await checkOnce("live");
+    expect(forceReconnect).toHaveBeenCalledWith("live");
+    vi.useRealTimers();
+  });
+
   it("does nothing while the connection is live", async () => {
     const { checkOnce, resetConnectionWatchdogForTests } = await import("../connectionWatchdog");
     resetConnectionWatchdogForTests();
