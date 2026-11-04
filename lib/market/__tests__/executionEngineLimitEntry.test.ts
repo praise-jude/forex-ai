@@ -1,9 +1,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildSignal, buildSpec } from "./fixtures";
 
-// The limit-entry branch (2026-11-03): an autopilot signal whose price ran past its entry
-// becomes a limit order at the entry instead of a stale_price block -- only when
-// LIMIT_ENTRY_ENABLED is on, never for a manual trade, never when price moved toward the stop.
+// Breakout sizing (2026-11-04): a breakout signal is sized at the plain configured risk and
+// rounded up to the broker minimum within the cap, never shrunk by journal-driven sizing --
+// this morning's London GBP/USD signal was, and got skipped.
 
 const mockPlaceLimitOrder = vi.fn();
 const mockPlaceMarketOrder = vi.fn();
@@ -13,7 +13,7 @@ vi.mock("../metaApiConnection", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../metaApiConnection")>();
   return {
     ...actual,
-    getAccountInformation: () => ({ balance: 10_000, equity: 10_000, freeMargin: 10_000, margin: 0, tradeAllowed: true }),
+    getAccountInformation: () => ({ balance: 587, equity: 587, freeMargin: 587, margin: 0, tradeAllowed: true }),
     getOpenPositionIds: () => [],
     getOpenPositions: () => [],
     getSymbolSpecification: () => buildSpec(),
@@ -28,6 +28,34 @@ vi.mock("../pushNotifier", () => ({ sendNotification: vi.fn().mockResolvedValue(
 const ranAway = { bid: 1.1059, ask: 1.106 };
 let n = 0;
 const signal = (overrides = {}) => buildSignal({ id: `limit-${++n}`, ...overrides });
+
+describe("attemptExecution -- breakout sizing", () => {
+  beforeAll(async () => {
+    await import("../executionEngine");
+  }, 60_000);
+  beforeEach(() => {
+    vi.stubEnv("KILL_SWITCH_FILE", "./__no_kill_switch_here__");
+    vi.stubEnv("RISK_PER_TRADE_PCT", "0.5");
+    vi.stubEnv("CONFIDENCE_SIZING_ENABLED", "true");
+    vi.stubEnv("RISK_MULTIPLIER_BUY", "0.5");
+    mockPlaceMarketOrder.mockReset().mockResolvedValue({ success: true, filledEntry: 1.34816, brokerPositionId: "888", brokerOrderId: "888" });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  // This morning's GBP/USD: entry 1.34816, stop 1.34263 -- 0.01 lot risks $5.53 (0.94%).
+  async function runGbp(id: string) {
+    const { priceStore } = await import("../priceStore");
+    const { attemptExecution } = await import("../executionEngine");
+    priceStore.set({ pair: "GBP/USD", time: Date.now(), bid: 1.34812, ask: 1.34816 });
+    return attemptExecution(buildSignal({ id, pair: "GBP/USD", entry: 1.34816, stopLoss: 1.34263, takeProfit: 1.35646, takeProfit2: 1.35646 }), "live");
+  }
+
+  it("places a breakout at the broker minimum when plain risk is a little under it", async () => {
+    const result = await runGbp("breakout-gbp-1");
+    expect(result.status).toBe("filled");
+    expect(mockPlaceMarketOrder.mock.calls[0][2]).toBe(0.01);
+  });
+});
 
 describe("attemptExecution -- limit entry", () => {
   // The engine's first import is slow on a busy machine; done once here so no test times out on it.

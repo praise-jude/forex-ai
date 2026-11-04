@@ -5,6 +5,7 @@ import { priceStore } from "./priceStore";
 import { riskState } from "./riskState";
 import { checkCorrelatedExposure, checkPriceDrift, checkRiskLimits, checkSpread, isKillSwitchActive, limitEntryApplies, positionsCountedFor, type RiskBlockCode } from "./riskManager";
 import { TIMEFRAME_MS } from "./timeframes";
+import { BREAKOUT_SIGNAL_ID_PREFIX } from "./strategies/candidates";
 import { checkExecutionPolicy, getExecutionPolicy, isWatchTierExecutable, type ExecutionPolicyBlockCode } from "./executionPolicy";
 import { loadExecutionConfig } from "./executionConfig";
 import { computeLotSize, confidenceAdjustedRiskPct, confluenceAdjustedMultiplier, roundToTick } from "./positionSizing";
@@ -297,10 +298,16 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
     console.log(`[execution] session edge sizing: ${sessionEdge.reason}`);
   }
 
+  // A breakout trade is sized at the plain configured risk, as the honest backtest was
+  // (2026-11-04: on its first morning a London GBP/USD signal was shrunk below the broker
+  // minimum by journal-driven sizing learned from old manual trades, then skipped).
+  const plainSizing = signal.id.startsWith(BREAKOUT_SIGNAL_ID_PREFIX);
   const riskPct =
     riskPctOverride !== undefined && Number.isFinite(riskPctOverride) && riskPctOverride > 0
       ? riskPctOverride
-      : confidenceAdjustedRiskPct(config.riskPerTradePct, signal.tier, config, calibration) *
+      : plainSizing
+        ? config.riskPerTradePct
+        : confidenceAdjustedRiskPct(config.riskPerTradePct, signal.tier, config, calibration) *
         correlationCheck.sizeMultiplier *
         confluenceAdjustedMultiplier(signal.confluences, config, confluenceBreakdown) *
         deEscalation.sizeMultiplier *
@@ -326,7 +333,7 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   // rule (only when de-escalation/adaptive sizing are inactive and no explicit override),
   // but bounded by config.autopilotMinLotMaxRiskPct instead of unbounded.
   const autopilotMinLotCap =
-    signal.source !== "manual" && manualSizingUnshrunk && riskPctOverride === undefined && config.autopilotMinLotMaxRiskPct > 0
+    signal.source !== "manual" && (manualSizingUnshrunk || plainSizing) && riskPctOverride === undefined && config.autopilotMinLotMaxRiskPct > 0
       ? config.autopilotMinLotMaxRiskPct
       : undefined;
   const sizing = computeLotSize(signal, account.equity, riskPct, spec, undefined, signal.source === "manual" && manualSizingUnshrunk, autopilotMinLotCap);
