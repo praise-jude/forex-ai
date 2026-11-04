@@ -12,6 +12,7 @@ import { checkNews } from "@/lib/market/newsFilter";
 import { emaTrendDirection } from "@/lib/market/indicators/emaTrend";
 import { TREND_AGREEMENT_MODE_DEFAULT } from "@/lib/market/signalEngine";
 import { getHandsOffStatus, handsOffRefusal } from "@/lib/market/handsOffLock";
+import { recordHiddenAttempt } from "@/lib/market/autoExecutionActivity";
 
 export const runtime = "nodejs";
 
@@ -68,6 +69,16 @@ export async function POST(request: Request) {
   const h4Agrees = h4Trend === zoneDirection;
   const trendAgrees = TREND_AGREEMENT_MODE_DEFAULT === "d1_or_h4" ? d1Agrees || h4Agrees : d1Agrees;
   if (!trendAgrees) {
+    // Saved like an execution refusal (see /api/signals/[id]/execute), so it can be found later.
+    recordHiddenAttempt({
+      signalId: "manual-refused",
+      pair,
+      tier: "buy",
+      source: "manual",
+      direction,
+      account: "live",
+      result: `manual blocked: trend_disagreement -- D1 ${d1Trend}, H4 ${h4Trend}`,
+    });
     return Response.json(
       {
         error: "trend_disagreement",

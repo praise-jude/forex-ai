@@ -11,6 +11,13 @@ vi.mock("../metaApiConnection", () => ({
   isAccountConfigured: (...args: unknown[]) => isAccountConfigured(...(args as [])),
 }));
 
+// The real priceStore is a globalThis singleton that survives vi.resetModules, so each test
+// sets exactly the ticks it means to (none by default: never frozen).
+const ticks = new Map<string, number>();
+vi.mock("../priceStore", () => ({
+  priceStore: { get: (pair: string) => (ticks.has(pair) ? { pair, bid: 1.1, ask: 1.1001, time: ticks.get(pair) } : undefined) },
+}));
+
 vi.mock("../pushNotifier", () => ({
   sendNotification: (...args: unknown[]) => sendNotification(...(args as [])),
 }));
@@ -22,6 +29,7 @@ describe("connectionWatchdog", () => {
     vi.resetModules();
     getConnectionStatus.mockReset();
     forceReconnect.mockReset();
+    ticks.clear();
     sendNotification.mockReset().mockResolvedValue(undefined);
     // Never actually kill the test process -- just record that the escalation reached
     // for the exit, same as every other "assert the dangerous call was requested"
@@ -37,11 +45,10 @@ describe("connectionWatchdog", () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 10, 4, 10, 30)); // Wednesday, London open
     const { checkOnce, resetConnectionWatchdogForTests } = await import("../connectionWatchdog");
-    const { priceStore } = await import("../priceStore");
     resetConnectionWatchdogForTests();
     getConnectionStatus.mockReturnValue({ status: "live", lastUpdateAt: Date.now() });
     forceReconnect.mockResolvedValue(undefined);
-    for (const pair of ["GBP/USD", "EUR/USD"] as const) priceStore.set({ pair, bid: 1.1, ask: 1.1001, time: Date.now() - 3 * 60_000 });
+    for (const pair of ["GBP/USD", "EUR/USD"]) ticks.set(pair, Date.now() - 3 * 60_000);
 
     await checkOnce("live");
     expect(sendNotification).toHaveBeenCalledWith(expect.objectContaining({ title: "JUDE AI — Prices frozen" }));

@@ -5,6 +5,7 @@ import { getConfirmationMode, isProposalExpired } from "@/lib/market/confirmatio
 import { buildConfirmPhrase, normalize } from "@/lib/voice/grammar";
 import { tradeJournal } from "@/lib/market/tradeJournal";
 import { getHandsOffStatus, handsOffRefusal } from "@/lib/market/handsOffLock";
+import { recordHiddenAttempt } from "@/lib/market/autoExecutionActivity";
 
 export const runtime = "nodejs";
 
@@ -85,7 +86,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // the connection down with it -- which is what surfaces client-side as the browser's
   // "This page couldn't load" network-error page when the process drops the request.
   try {
-    const result = await attemptExecution(signal, manualExecutionAccount(getEngineMode()), riskPctOverride);
+    const accountKey = manualExecutionAccount(getEngineMode());
+    const result = await attemptExecution(signal, accountKey, riskPctOverride);
+    // A refused manual trade used to leave no record (2026-11-04: four approvals were refused
+    // and nobody could say why), so the reason goes to the durable attempt log too, readable
+    // on /api/autopilot-attempts.
+    if (result.status === "blocked" || result.status === "skipped_sizing") {
+      recordHiddenAttempt({
+        signalId: signal.id,
+        pair: signal.pair,
+        tier: signal.tier,
+        source: signal.source,
+        direction: signal.direction,
+        account: accountKey,
+        result: result.status === "blocked" ? `manual blocked: ${result.code} -- ${result.reason}` : `manual skipped_sizing -- ${result.reason}`,
+      });
+    }
     return Response.json(result);
   } catch (error) {
     console.error(`[execute] signal ${signal.id} (${signal.pair}) execution threw:`, error);
