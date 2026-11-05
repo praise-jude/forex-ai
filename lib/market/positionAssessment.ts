@@ -1,4 +1,5 @@
 import { candleStore } from "./candleStore";
+import { BREAKOUT_SIGNAL_ID_PREFIX } from "./strategies/candidates";
 import { assessPositionRisk, assessSetupValidity } from "./positionRiskNarration";
 import { positionStore } from "./positionStore";
 import { predictionStore } from "./predictionStore";
@@ -17,6 +18,9 @@ import type { OpenPosition, PositionRiskAssessment, SetupValidity } from "./type
 export function assessOpenPositions(positions: Pick<OpenPosition, "id" | "pair" | "direction">[]): Record<string, PositionRiskAssessment> {
   const risk: Record<string, PositionRiskAssessment> = {};
   for (const position of positions) {
+    // A breakout trade is judged only by its own stop and target, as tested: SMC's read of it
+    // showed "STOP: BAD TRADE" on the London breakout's first live trade (2026-11-05).
+    if (positionStore.signalIdForBrokerPosition(position.id)?.startsWith(BREAKOUT_SIGNAL_ID_PREFIX)) continue;
     const prediction = predictionStore.get(position.pair, "15m", "smc");
     if (!prediction) continue;
 
