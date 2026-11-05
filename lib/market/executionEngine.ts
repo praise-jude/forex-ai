@@ -171,7 +171,12 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   // configured cap), just per-correlation-group instead of whole-account -- see
   // pairCorrelation.ts. Separate from checkRiskLimits since it needs per-position
   // pair+direction, not just a count.
-  const correlationCheck = manualOverride
+  // Breakout trades follow the honest backtest, which had no correlation cap (operator choice
+  // 2026-11-05, after a London EUR/USD short was blocked beside a GBP/USD short). Turn the cap
+  // back on for them with BREAKOUT_CORRELATION_CAP_ENABLED.
+  const breakoutUncapped = signal.id.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) && !config.breakoutCorrelationCapEnabled;
+  const correlationCheck =
+    manualOverride || breakoutUncapped
     ? { allowed: true as const, sizeMultiplier: 1, tier: "none" as const, reason: null }
     : checkCorrelatedExposure({
         pair: signal.pair,

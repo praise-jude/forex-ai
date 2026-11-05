@@ -18,6 +18,8 @@ export interface ExecutionConfig {
    * sources); empty means every engine, as before 2026-11-03. Set to "breakout_4h" once the
    * honest backtests showed SMC and Trend losing and the 4h breakout making money. */
   autopilotSources: string[];
+  /** Off by default: breakout trades skip the correlation cap, as the backtest did. */
+  breakoutCorrelationCapEnabled: boolean;
   maxConcurrentPositions: number;
   /** See riskManager.ts's checkCorrelatedExposure / pairCorrelation.ts -- how many
    * already-open positions may share the same implied directional bet (e.g. EUR/USD
@@ -183,6 +185,7 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     autopilotMinLotMaxRiskPct: envNumber(`${prefix}AUTOPILOT_MIN_LOT_MAX_RISK_PCT`, 2),
     limitEntryEnabled: envBoolean(`${prefix}LIMIT_ENTRY_ENABLED`, false),
     limitEntryBars: envNumber(`${prefix}LIMIT_ENTRY_BARS`, 2),
+    breakoutCorrelationCapEnabled: envBoolean(`${prefix}BREAKOUT_CORRELATION_CAP_ENABLED`, false),
     autopilotSources: (process.env[`${prefix}AUTOPILOT_SOURCES`] ?? "")
       .split(",")
       .map((s) => s.trim())

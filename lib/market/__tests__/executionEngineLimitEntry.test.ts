@@ -8,6 +8,7 @@ import { buildSignal, buildSpec } from "./fixtures";
 const mockPlaceLimitOrder = vi.fn();
 const mockPlaceMarketOrder = vi.fn();
 const mockHasPendingLimitOrder = vi.fn<() => boolean>();
+let openPositions: unknown[] = [];
 
 vi.mock("../metaApiConnection", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../metaApiConnection")>();
@@ -15,7 +16,7 @@ vi.mock("../metaApiConnection", async (importOriginal) => {
     ...actual,
     getAccountInformation: () => ({ balance: 587, equity: 587, freeMargin: 587, margin: 0, tradeAllowed: true }),
     getOpenPositionIds: () => [],
-    getOpenPositions: () => [],
+    getOpenPositions: () => openPositions,
     getSymbolSpecification: () => buildSpec(),
     hasPendingLimitOrder: () => mockHasPendingLimitOrder(),
     placeLimitOrder: (...args: unknown[]) => mockPlaceLimitOrder(...args),
@@ -49,6 +50,19 @@ describe("attemptExecution -- breakout sizing", () => {
     priceStore.set({ pair: "GBP/USD", time: Date.now(), bid: 1.34812, ask: 1.34816 });
     return attemptExecution(buildSignal({ id, pair: "GBP/USD", entry: 1.34816, stopLoss: 1.34263, takeProfit: 1.35646, takeProfit2: 1.35646 }), "live");
   }
+
+  it("lets a breakout through the correlation cap, as the backtest did, unless switched back on", async () => {
+    const { priceStore } = await import("../priceStore");
+    const { attemptExecution } = await import("../executionEngine");
+    vi.stubEnv("MAX_CORRELATED_POSITIONS", "1");
+    openPositions = [{ id: "1", pair: "GBP/USD", direction: "short", lots: 0.02, openPrice: 1.347, currentPrice: 1.346, profit: 1 }];
+    priceStore.set({ pair: "EUR/USD", time: Date.now(), bid: 1.1233, ask: 1.12334 });
+    const eurShort = (id: string) => buildSignal({ id, pair: "EUR/USD", direction: "short", entry: 1.1233, stopLoss: 1.12677, takeProfit: 1.1181, takeProfit2: 1.1181 });
+    expect((await attemptExecution(eurShort("breakout-eur-1"), "live")).status).toBe("filled");
+    vi.stubEnv("BREAKOUT_CORRELATION_CAP_ENABLED", "true");
+    expect(await attemptExecution(eurShort("breakout-eur-2"), "live")).toMatchObject({ status: "blocked", code: "correlated_exposure" });
+    openPositions = [];
+  });
 
   it("places a breakout at the broker minimum when plain risk is a little under it", async () => {
     const result = await runGbp("breakout-gbp-1");
