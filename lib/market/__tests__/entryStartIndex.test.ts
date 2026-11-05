@@ -57,3 +57,13 @@ describe("marketCloseSignal", () => {
     expect(marketCloseSignal({ ...signal, direction: "short", stopLoss: 1.102 }, 1.103, 1.5)).toBeNull();
   });
 });
+
+describe("barsUntilUtcHour", () => {
+  it("counts bars to the next bar opening at the cut-off hour", async () => {
+    const { barsUntilUtcHour } = await import("../backtest/backtestEngine");
+    const t = Date.UTC(2026, 10, 5, 19, 0);
+    const series = Array.from({ length: 12 }, (_, i) => ({ time: t + i * 15 * 60_000, open: 1, high: 1, low: 1, close: 1, tickVolume: 1 }));
+    expect(barsUntilUtcHour(series, 0, 21)).toBe(8);
+    expect(barsUntilUtcHour(series, 0, 23)).toBe(12);
+  });
+});

@@ -66,3 +66,29 @@ describe("evaluatePullback1h", () => {
     }
   });
 });
+
+describe("londonBreakoutVariant", () => {
+  const asian = Array.from({ length: 28 }, (_, i) => c(day + i * 15 * MIN, 1.101, 1.102, 1.1, 1.101));
+  const breakUp = c(day + 7 * 60 * MIN, 1.101, 1.1025, 1.1005, 1.1024);
+  const trendingDays = (dir: 1 | -1) => Array.from({ length: 260 }, (_, i) => c(day - (260 - i) * 1440 * MIN, 1 + dir * i * 0.001, 1 + dir * i * 0.001 + 0.004, 1 + dir * i * 0.001 - 0.004, 1 + dir * i * 0.001));
+
+  it("with no options trades exactly like the live London breakout", async () => {
+    const { londonBreakoutVariant } = await import("../strategies/candidates");
+    expect(londonBreakoutVariant({})([...asian, breakUp], "EUR/USD", "15m", { h1: [], h4: [], d1: [] }).status).toBe("signal");
+  });
+
+  it("the trend filter drops a break against the daily trend", async () => {
+    const { londonBreakoutVariant } = await import("../strategies/candidates");
+    const evaluate = londonBreakoutVariant({ trendFilter: true });
+    expect(evaluate([...asian, breakUp], "EUR/USD", "15m", { h1: [], h4: [], d1: trendingDays(-1) }).status).toBe("no_trade");
+    expect(evaluate([...asian, breakUp], "EUR/USD", "15m", { h1: [], h4: [], d1: trendingDays(1) }).status).toBe("signal");
+  });
+
+  it("two targets put the first at 1x and the second at 2x the stop", async () => {
+    const { londonBreakoutVariant } = await import("../strategies/candidates");
+    const result = londonBreakoutVariant({ twoTargets: true })([...asian, breakUp], "EUR/USD", "15m", { h1: [], h4: [], d1: [] });
+    if (result.status !== "signal") throw new Error("expected a signal");
+    expect(result.signal.takeProfit).toBeCloseTo(1.1048, 10);
+    expect(result.signal.takeProfit2).toBeCloseTo(1.1072, 10);
+  });
+});

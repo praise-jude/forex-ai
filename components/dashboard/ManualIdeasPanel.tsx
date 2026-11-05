@@ -11,6 +11,9 @@ export const MANUAL_PREFILL_EVENT = "forex-ai:manual-prefill";
 export interface ManualPrefillDetail {
   pair: Pair;
   direction: "long" | "short";
+  /** The London card's tested plan pins these instead of the usual suggestion. */
+  stopLoss?: number;
+  takeProfit?: number;
 }
 
 const POLICY_POLL_MS = 30_000;

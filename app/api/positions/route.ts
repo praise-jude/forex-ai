@@ -33,7 +33,10 @@ export async function GET() {
   const positions = rawPositions.map((position) => {
     const openedAt = filledByBrokerPositionId.get(position.id);
     const contractSize = getSymbolSpecification(position.pair, accountKey)?.contractSize;
-    return { ...position, ...(openedAt !== undefined ? { openedAt } : {}), ...(contractSize !== undefined ? { contractSize } : {}) };
+    // Who placed it, for the dashboards' exit reminder (2026-11-05). "outside" = straight in MT5.
+    const signalId = positionStore.signalIdForBrokerPosition(position.id);
+    const placedBy = signalId === undefined ? "outside" : signalId.startsWith("manual-") ? "manual" : "autopilot";
+    return { ...position, placedBy, ...(openedAt !== undefined ? { openedAt } : {}), ...(contractSize !== undefined ? { contractSize } : {}) };
   });
 
   const risk = accountKey === "live" ? assessOpenPositions(positions) : {};

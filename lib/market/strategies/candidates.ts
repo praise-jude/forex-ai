@@ -86,6 +86,40 @@ export function evaluateLondonBreakout(candles: Candle[], pair: Pair, timeframe:
   return NO_SETUP;
 }
 
+/** Backtest-only variants of the London breakout, for the improvement tests (2026-11-05):
+ * none is live until it beats the plain version in both the 90 and 180-day windows. */
+export interface LondonVariant {
+  /** Skip a range outside these fractions of the daily ATR(14). */
+  rangeAtr?: { min: number; max: number };
+  /** Only trade a break in the daily EMA trend's direction. */
+  trendFilter?: boolean;
+  /** Take half at 1x the stop and run the rest to 2x (set takeProfit/takeProfit2 that way). */
+  twoTargets?: boolean;
+}
+
+/** evaluateLondonBreakout with a LondonVariant's filters applied on top. */
+export function londonBreakoutVariant(variant: LondonVariant) {
+  return (candles: Candle[], pair: Pair, timeframe: Timeframe, higher: HigherTimeframeCandles): SignalEvaluation => {
+    const evaluation = evaluateLondonBreakout(candles, pair, timeframe);
+    if (evaluation.status !== "signal") return evaluation;
+    const s = evaluation.signal;
+    const range = Math.abs(s.entry - s.stopLoss);
+    if (variant.rangeAtr) {
+      const dailyAtr = calculateAtr(higher.d1, ATR_PERIOD)[higher.d1.length - 1];
+      if (!(dailyAtr > 0) || range < variant.rangeAtr.min * dailyAtr || range > variant.rangeAtr.max * dailyAtr) return NO_SETUP;
+    }
+    if (variant.trendFilter) {
+      const trend = emaTrendDirection(higher.d1);
+      if ((s.direction === "long" && trend !== "bullish") || (s.direction === "short" && trend !== "bearish")) return NO_SETUP;
+    }
+    if (variant.twoTargets) {
+      const sign = s.direction === "long" ? 1 : -1;
+      return { status: "signal", signal: { ...s, takeProfit: s.entry + sign * range, takeProfit2: s.entry + sign * 2 * range } };
+    }
+    return evaluation;
+  };
+}
+
 export const BREAKOUT_LOOKBACK_BARS = 20;
 export const BREAKOUT_STOP_ATR = 2;
 

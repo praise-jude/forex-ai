@@ -249,6 +249,11 @@ function PositionRow({ position, risk, showLight, now }: { position: OpenPositio
         </span>
       </div>
       {showLight && risk && <TradeLightBadge risk={risk} />}
+      {position.stopLoss !== undefined && position.takeProfit !== undefined && (
+        <p className="mt-1 text-[11px] text-zinc-500">
+          {position.placedBy === "autopilot" ? "Autopilot's tested plan" : "Tested plan"}: let it reach its stop or its target. Closing early is what cut wins short before.
+        </p>
+      )}
       <div className="mt-1 flex items-center justify-between text-zinc-500">
         <span>{position.lots} lots</span>
         <span className="tabular-nums">

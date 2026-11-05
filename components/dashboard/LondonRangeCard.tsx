@@ -1,0 +1,89 @@
+"use client";
+
+import { usePolledResource } from "@/lib/hooks/usePolledResource";
+import { formatPrice } from "@/lib/market/format";
+import type { LondonPlan, LondonStatus } from "@/lib/market/londonRange";
+import type { Pair } from "@/lib/market/types";
+import { MANUAL_PREFILL_EVENT, type ManualPrefillDetail } from "./ManualIdeasPanel";
+
+interface LondonPair {
+  pair: Pair;
+  status: LondonStatus;
+  high: number | null;
+  low: number | null;
+  breakoutAt: number | null;
+  autopilotTook: boolean;
+  plan: LondonPlan | null;
+  lots: number | null;
+  sizingNote: string | null;
+}
+
+const POLL_MS = 30_000;
+const fetchLondon = async (): Promise<{ pairs: LondonPair[]; riskPct: number }> => (await fetch("/api/london-range", { cache: "no-store" })).json();
+const time = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+
+const STATUS_TEXT: Record<LondonStatus, string> = {
+  building: "Range still forming (until 8am)",
+  waiting: "Waiting for a break",
+  broke_up: "Broke UP",
+  broke_down: "Broke DOWN",
+  closed: "No break today",
+};
+
+/**
+ * The London breakout for manual trading (lib/market/londonRange.ts): each pair's Asian range,
+ * its break, and the tested plan -- stop at the far side of the range, target 1.5x -- loaded
+ * into Manual trade in one tap. Says plainly when the autopilot already took the break, so the
+ * same trade isn't doubled by hand.
+ */
+export function LondonRangeCard() {
+  const { data } = usePolledResource("london-range", fetchLondon, POLL_MS);
+  if (!data) return null;
+
+  function loadTestedPlan(row: LondonPair) {
+    if (!row.plan) return;
+    window.dispatchEvent(
+      new CustomEvent<ManualPrefillDetail>(MANUAL_PREFILL_EVENT, {
+        detail: { pair: row.pair, direction: row.plan.direction, stopLoss: row.plan.stopLoss, takeProfit: row.plan.takeProfit },
+      })
+    );
+  }
+
+  return (
+    <section className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3.5">
+      <h2 className="text-xs font-semibold uppercase tracking-wide text-sky-300">🇬🇧 London breakout · tested plan</h2>
+      <p className="mt-1 text-xs text-zinc-400">The overnight range, and the first break of it from 8am to noon. Stop at the other side, target 1.5× the stop, {data.riskPct}% risk.</p>
+      <div className="mt-2 flex flex-col gap-1.5">
+        {data.pairs.map((row) => (
+          <div key={row.pair} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-zinc-900/60 px-2.5 py-1.5 text-sm">
+            <div className="flex flex-col">
+              <span className="font-semibold text-zinc-100">
+                {row.pair}{" "}
+                <span className={row.status === "broke_up" ? "text-emerald-400" : row.status === "broke_down" ? "text-rose-400" : "text-zinc-400"}>
+                  {STATUS_TEXT[row.status]}
+                  {row.breakoutAt !== null ? ` at ${time(row.breakoutAt + 15 * 60_000)}` : ""}
+                </span>
+              </span>
+              {row.high !== null && row.low !== null && (
+                <span className="text-xs text-zinc-500">
+                  Range {formatPrice(row.pair, row.low)} – {formatPrice(row.pair, row.high)}
+                </span>
+              )}
+              {row.autopilotTook && <span className="text-xs font-semibold text-sky-300">✓ Autopilot already took this break — don&apos;t double it by hand</span>}
+              {!row.autopilotTook && row.plan && row.sizingNote && <span className="text-xs text-amber-300">Too big for your account: {row.sizingNote}</span>}
+            </div>
+            {!row.autopilotTook && row.plan && !row.sizingNote && (
+              <button
+                type="button"
+                onClick={() => loadTestedPlan(row)}
+                className="rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-200"
+              >
+                Use tested plan ({row.plan.direction === "long" ? "BUY" : "SELL"} {row.lots} lots)
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}

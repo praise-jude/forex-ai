@@ -321,6 +321,17 @@ export interface RunBacktestInput {
   /** Realistic runs only: skip a trade whose spread cost is more than this fraction of its
    * stop distance, the same idea as live's maxSpreadFractionOfStop. Unset never skips. */
   maxSpreadFractionOfStop?: number;
+  /** Realistic runs only: close a trade still open at the first bar opening at or after this
+   * UTC hour (on its entry day, else the next day), at that bar's close. */
+  exitAtUtcHour?: number;
+}
+
+/** Pure. How many bars from `start` a trade may run before the exitAtUtcHour cut-off. */
+export function barsUntilUtcHour(primary: Candle[], start: number, hour: number): number {
+  for (let j = start; j < primary.length; j++) {
+    if (new Date(primary[j].time).getUTCHours() === hour && j > start) return j - start;
+  }
+  return primary.length - start;
 }
 
 /** Pure. The spread cost simulateRealisticOutcome charges this signal: the candle's real
@@ -448,12 +459,29 @@ export function runBacktest(input: RunBacktestInput): BacktestBarResult[] {
         : rebased
           ? { status: "signal", signal: rebased }
           : evaluation;
-    const outcome =
+    let outcome =
       entered.status === "signal" && start !== null
         ? input.realistic
-          ? simulateRealisticOutcome(entered.signal, primary.slice(start), input.realistic, bar.spread)
+          ? simulateRealisticOutcome(
+              entered.signal,
+              input.exitAtUtcHour === undefined ? primary.slice(start) : primary.slice(start, start + barsUntilUtcHour(primary, start, input.exitAtUtcHour)),
+              input.realistic,
+              bar.spread
+            )
           : simulateOutcome(entered.signal, primary.slice(start))
         : null;
+    // A trade cut off by exitAtUtcHour closes at that last bar's close, spread charged; filed
+    // as "invalidation", the existing early-exit reason, since it is neither stop nor target.
+    if (outcome && outcome.reason === "still_open_at_end" && input.exitAtUtcHour !== undefined && input.realistic && entered.status === "signal" && start !== null) {
+      const cutoff = Math.min(start + barsUntilUtcHour(primary, start, input.exitAtUtcHour), primary.length) - 1;
+      if (cutoff < primary.length - 1) {
+        const s = entered.signal;
+        const sign = s.direction === "long" ? 1 : -1;
+        const effectiveEntry = s.entry + sign * spreadCostFor(s, input.realistic, bar.spread);
+        const exitPrice = primary[cutoff].close;
+        outcome = { ...outcome, exitPrice, exitTime: primary[cutoff].time, reason: "invalidation", rMultiple: (sign * (exitPrice - effectiveEntry)) / Math.abs(s.entry - s.stopLoss) };
+      }
+    }
     results.push({ barTime: bar.time, evaluation: entered, outcome, regime });
 
     done++;

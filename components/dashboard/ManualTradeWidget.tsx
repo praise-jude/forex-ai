@@ -143,15 +143,24 @@ export function ManualTradeWidget() {
   const [manualPerformance, setManualPerformance] = useState<ManualPerformance | null>(null);
   const [defaultRiskPct, setDefaultRiskPct] = useState<number | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  // Levels pinned by the London card's tested plan: the SL/TP suggestion below leaves them alone.
+  const pinnedLevels = useRef<{ pair: Pair; direction: "long" | "short"; stopLoss: number; takeProfit: number } | null>(null);
 
   // ManualIdeasPanel's "Load in Manual trade" -- fills pair/direction (which re-runs the SL/TP
   // suggestion below) and brings this panel into view. Never places anything by itself.
   useEffect(() => {
     function onPrefill(event: Event) {
-      const { pair: nextPair, direction: nextDirection } = (event as CustomEvent<ManualPrefillDetail>).detail;
+      const { pair: nextPair, direction: nextDirection, stopLoss: pinnedStop, takeProfit: pinnedTarget } = (event as CustomEvent<ManualPrefillDetail>).detail;
       if (!PAIRS.includes(nextPair)) return;
       setPair(nextPair);
       setDirection(nextDirection);
+      if (pinnedStop !== undefined && pinnedTarget !== undefined) {
+        pinnedLevels.current = { pair: nextPair, direction: nextDirection, stopLoss: pinnedStop, takeProfit: pinnedTarget };
+        setStopLoss(pinnedStop.toFixed(decimals(nextPair)));
+        setTakeProfit(pinnedTarget.toFixed(decimals(nextPair)));
+      } else {
+        pinnedLevels.current = null;
+      }
       setError(null);
       setPlaceResult(null);
       rootRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -216,6 +225,8 @@ export function ManualTradeWidget() {
         setRegime(body.regime);
         setConfidence(typeof body.confidence === "number" ? body.confidence : null);
         setSuggestionSource(body.suggestionSource ?? null);
+        const pinned = pinnedLevels.current;
+        if (pinned && pinned.pair === pair && pinned.direction === direction) return;
         if (typeof body.stopLoss === "number" && typeof body.takeProfit === "number") {
           const dp = decimals(pair);
           setStopLoss(body.stopLoss.toFixed(dp));
