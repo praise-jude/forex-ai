@@ -161,8 +161,10 @@ const LIVE_MARKET_DATA_SUBSCRIPTIONS: MarketDataSubscription[] = [
 // and USOIL joins USD/CAD on quotes + 1h -- freeing 6 more live streams for GBP/USD and
 // EUR/USD, the pairs the London breakout actually trades. Every pair's 15m/30m candles
 // still arrive by REST (refreshStaleLivePairsOnce / refreshDowngradedPairsOnce).
-const QUOTE_ONLY_PAIRS = new Set<Pair>(["XAU/USD", "XAG/USD"]);
-const REDUCED_CANDLE_PAIRS = new Set<Pair>(["USD/CAD", "USOIL"]);
+// 2026-11-07: gold and silver left PAIRS for AUD/USD and AUD/JPY, which join USD/CAD and USOIL on
+// quotes + 1h -- 16 live streams in all, down from 24 before the 11-04 storm.
+const QUOTE_ONLY_PAIRS = new Set<Pair>([]);
+const REDUCED_CANDLE_PAIRS = new Set<Pair>(["USD/CAD", "USOIL", "AUD/USD", "AUD/JPY"]);
 
 function liveSubscriptionsForPair(pair: Pair): MarketDataSubscription[] {
   if (QUOTE_ONLY_PAIRS.has(pair)) return [{ type: "quotes" }];

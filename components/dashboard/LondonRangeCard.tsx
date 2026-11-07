@@ -16,6 +16,8 @@ interface LondonPair {
   plan: LondonPlan | null;
   lots: number | null;
   sizingNote: string | null;
+  /** Set when the plan is too big: the broker minimum, and what it would risk. */
+  minLot: { lots: number; riskUsd: number; riskPct: number } | null;
 }
 
 const POLL_MS = 30_000;
@@ -40,8 +42,9 @@ export function LondonRangeCard() {
   const { data } = usePolledResource("london-range", fetchLondon, POLL_MS);
   if (!data) return null;
 
-  function loadTestedPlan(row: LondonPair) {
+  function loadTestedPlan(row: LondonPair, confirmText?: string) {
     if (!row.plan) return;
+    if (confirmText && !window.confirm(confirmText)) return;
     window.dispatchEvent(
       new CustomEvent<ManualPrefillDetail>(MANUAL_PREFILL_EVENT, {
         detail: { pair: row.pair, direction: row.plan.direction, stopLoss: row.plan.stopLoss, takeProfit: row.plan.takeProfit },
@@ -70,7 +73,7 @@ export function LondonRangeCard() {
                 </span>
               )}
               {row.autopilotTook && <span className="text-xs font-semibold text-sky-300">✓ Autopilot already took this break — don&apos;t double it by hand</span>}
-              {!row.autopilotTook && row.plan && row.sizingNote && <span className="text-xs text-amber-300">Too big for your account: {row.sizingNote}</span>}
+              {!row.autopilotTook && row.plan && row.sizingNote && <span className="text-xs text-amber-300">Too big for autopilot: {row.sizingNote}</span>}
             </div>
             {!row.autopilotTook && row.plan && !row.sizingNote && (
               <button
@@ -79,6 +82,20 @@ export function LondonRangeCard() {
                 className="rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-200"
               >
                 Use tested plan ({row.plan.direction === "long" ? "BUY" : "SELL"} {row.lots} lots)
+              </button>
+            )}
+            {!row.autopilotTook && row.plan && row.sizingNote && row.minLot && (
+              <button
+                type="button"
+                onClick={() =>
+                  loadTestedPlan(
+                    row,
+                    `This trade is too big for your account: even ${row.minLot!.lots} lots risks $${row.minLot!.riskUsd.toFixed(2)} (${row.minLot!.riskPct.toFixed(1)}% of your account) if the stop is hit. Load it anyway?`
+                  )
+                }
+                className="rounded border border-amber-500/50 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-200"
+              >
+                ⚠ Use anyway ({row.plan.direction === "long" ? "BUY" : "SELL"} {row.minLot.lots} lots · risks {row.minLot.riskPct.toFixed(1)}%)
               </button>
             )}
           </div>

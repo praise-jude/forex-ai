@@ -2,7 +2,7 @@ import { candleStore } from "@/lib/market/candleStore";
 import { loadExecutionConfig } from "@/lib/market/executionConfig";
 import { londonPlan, londonRange } from "@/lib/market/londonRange";
 import { getAccountInformation, getSymbolSpecification } from "@/lib/market/metaApiConnection";
-import { computeLotSize } from "@/lib/market/positionSizing";
+import { computeLotSize, minLotRiskUsd } from "@/lib/market/positionSizing";
 import { positionStore } from "@/lib/market/positionStore";
 import { priceStore } from "@/lib/market/priceStore";
 import { BREAKOUT_SIGNAL_ID_PREFIX } from "@/lib/market/strategies/candidates";
@@ -31,12 +31,18 @@ export async function GET() {
     const spec = getSymbolSpecification(pair, "live");
     let lots: number | null = null;
     let sizingNote: string | null = null;
+    // When the plan is too big for the account: the broker minimum it would take, and what
+    // that risks -- the card still offers it, behind a warning (operator request 2026-11-05).
+    let minLot: { lots: number; riskUsd: number; riskPct: number } | null = null;
     if (plan && spec && equity !== null) {
       const sized = computeLotSize({ ...plan, pair } as Signal, equity, config.riskPerTradePct, spec, undefined, false, config.autopilotMinLotMaxRiskPct);
-      if ("skipped" in sized) sizingNote = sized.reason;
-      else lots = sized.lots;
+      if ("skipped" in sized) {
+        sizingNote = sized.reason;
+        const riskUsd = minLotRiskUsd({ ...plan, pair }, spec);
+        if (riskUsd !== null) minLot = { lots: spec.volumeMin, riskUsd, riskPct: (riskUsd / equity) * 100 };
+      } else lots = sized.lots;
     }
-    return { pair, ...range, autopilotTook, plan, lots, sizingNote };
+    return { pair, ...range, autopilotTook, plan, lots, sizingNote, minLot };
   });
   return Response.json({ asOf: now, riskPct: config.riskPerTradePct, pairs });
 }

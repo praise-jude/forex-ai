@@ -114,7 +114,13 @@ export type Pair =
 // largest-sample of EUR/USD, USD/CHF, NZD/USD, AUD/USD, USD/JPY (all five passed both windows). Shares
 // the "usd_quote" group with GBP/USD in pairCorrelation.ts, so the correlation cap applies between them.
 // Back to six symbols, the same count as before BTC/USD's removal.
-export const PAIRS: Pair[] = ["GBP/USD", "EUR/USD", "XAU/USD", "USOIL", "USD/CAD", "XAG/USD"];
+// GOLD AND SILVER SWAPPED FOR AUD/USD AND AUD/JPY 2026-11-07 (operator request), from a pair-by-pair
+// London breakout backtest (entry at the bar close, real spread, plain stop and 1.5x target): AUD/USD
+// PF 1.30 / 1.03 and AUD/JPY 1.23 / 1.04 over 90 / 180 days, the only two candidates to pass both
+// (USD/JPY, USD/CHF, EUR/JPY lost; NZD/USD failed 90 days). Gold and silver almost never fit a ~$600
+// account, and silver drove the 2026-11-04 downgrade storm. USOIL stays watched but out of autopilot
+// (AUTO_EXECUTION_EXCLUDED_PAIRS): it lost over 180 days (PF 0.92).
+export const PAIRS: Pair[] = ["GBP/USD", "EUR/USD", "AUD/USD", "AUD/JPY", "USD/CAD", "USOIL"];
 
 // Pairs excluded from LIVE auto-execution specifically (see autoExecutionListener.ts's
 // own gate using this, scoped to accountKey === "live" only) -- DEMO auto-execution on
@@ -126,7 +132,7 @@ export const PAIRS: Pair[] = ["GBP/USD", "EUR/USD", "XAU/USD", "USOIL", "USD/CAD
 // BCH/USD is currently inert -- it was removed from PAIRS above 2026-09-24 after a real
 // subscription-downgrade storm. Left in place: if it's ever re-added, the same "no track
 // record yet" reasoning still applies immediately.
-export const AUTO_EXECUTION_EXCLUDED_PAIRS: ReadonlySet<Pair> = new Set(["BCH/USD"]);
+export const AUTO_EXECUTION_EXCLUDED_PAIRS: ReadonlySet<Pair> = new Set(["BCH/USD", "USOIL"]);
 
 export function isAutoExecutionEligible(pair: Pair): boolean {
   return !AUTO_EXECUTION_EXCLUDED_PAIRS.has(pair);

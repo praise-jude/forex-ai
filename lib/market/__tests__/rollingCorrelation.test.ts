@@ -47,7 +47,7 @@ function seedDaily(pair: Pair, closes: number[]): void {
   candleStore.seed(pair, "1d", candles);
 }
 
-const ALL_PAIRS: Pair[] = ["EUR/USD", "GBP/USD", "USD/CAD", "USD/JPY", "AUD/USD", "XAU/USD", "XAG/USD", "USOIL", "USOIL"];
+const ALL_PAIRS: Pair[] = ["EUR/USD", "GBP/USD", "USD/CAD", "USD/JPY", "AUD/USD", "AUD/JPY", "XAU/USD", "XAG/USD", "USOIL"];
 
 function clearAllCandles(): void {
   for (const pair of ALL_PAIRS) candleStore.seed(pair, "1d", []);
@@ -58,11 +58,11 @@ describe("recomputeCorrelationMatrix / getCorrelation", () => {
 
   it("reports a near-perfect positive correlation for two series with identical returns", () => {
     const returns = sampleReturns(20);
-    seedDaily("XAU/USD", closesFromReturns(1, returns));
+    seedDaily("AUD/JPY", closesFromReturns(1, returns));
     seedDaily("GBP/USD", closesFromReturns(1, returns));
 
     recomputeCorrelationMatrix();
-    const entry = getCorrelation("XAU/USD", "GBP/USD");
+    const entry = getCorrelation("AUD/JPY", "GBP/USD");
     expect(entry).not.toBeNull();
     expect(entry!.correlation).toBeGreaterThan(0.99);
     expect(entry!.sampleSize).toBeGreaterThanOrEqual(15);
@@ -70,40 +70,40 @@ describe("recomputeCorrelationMatrix / getCorrelation", () => {
 
   it("reports a near-perfect negative correlation for two series with exactly negated returns", () => {
     const returns = sampleReturns(20);
-    seedDaily("XAU/USD", closesFromReturns(1, returns));
+    seedDaily("AUD/JPY", closesFromReturns(1, returns));
     seedDaily("USOIL", closesFromReturns(1, returns.map((r) => -r)));
 
     recomputeCorrelationMatrix();
-    const entry = getCorrelation("XAU/USD", "USOIL");
+    const entry = getCorrelation("AUD/JPY", "USOIL");
     expect(entry!.correlation).toBeLessThan(-0.99);
   });
 
   it("returns null (not zero) below the minimum sample size, an honest 'no data' rather than a fabricated number", () => {
     const returns = sampleReturns(3);
-    seedDaily("XAU/USD", closesFromReturns(1, returns));
+    seedDaily("AUD/JPY", closesFromReturns(1, returns));
     seedDaily("GBP/USD", closesFromReturns(1, returns));
 
     recomputeCorrelationMatrix();
-    expect(getCorrelation("XAU/USD", "GBP/USD")).toBeNull();
+    expect(getCorrelation("AUD/JPY", "GBP/USD")).toBeNull();
   });
 
   it("returns null for a pair against itself", () => {
-    seedDaily("XAU/USD", closesFromReturns(1, sampleReturns(20)));
+    seedDaily("AUD/JPY", closesFromReturns(1, sampleReturns(20)));
     recomputeCorrelationMatrix();
-    expect(getCorrelation("XAU/USD", "XAU/USD")).toBeNull();
+    expect(getCorrelation("AUD/JPY", "AUD/JPY")).toBeNull();
   });
 
   it("returns null when a series has zero variance (a flat price series has nothing to correlate)", () => {
-    seedDaily("XAU/USD", closesFromReturns(1, sampleReturns(20)));
+    seedDaily("AUD/JPY", closesFromReturns(1, sampleReturns(20)));
     seedDaily("GBP/USD", Array.from({ length: 21 }, () => 1)); // perfectly flat -- zero variance
     recomputeCorrelationMatrix();
-    expect(getCorrelation("XAU/USD", "GBP/USD")).toBeNull();
+    expect(getCorrelation("AUD/JPY", "GBP/USD")).toBeNull();
   });
 
   it("lists computed entries sorted by correlation magnitude, most-correlated-first", () => {
     const returns = sampleReturns(20);
-    seedDaily("XAU/USD", closesFromReturns(1, returns));
-    seedDaily("GBP/USD", closesFromReturns(1, returns)); // matches XAU/USD exactly
+    seedDaily("AUD/JPY", closesFromReturns(1, returns));
+    seedDaily("GBP/USD", closesFromReturns(1, returns)); // matches AUD/JPY exactly
     seedDaily("USOIL", closesFromReturns(1, sampleReturns(20).reverse())); // unrelated shape
 
     recomputeCorrelationMatrix();
@@ -133,38 +133,38 @@ describe("isCorrelated", () => {
   });
 
   it("never flags a pair the static model says is uncorrelated when real data is unavailable", () => {
-    expect(isCorrelated("USOIL", "long", "XAU/USD", "long")).toBe(false);
+    expect(isCorrelated("USOIL", "long", "AUD/JPY", "long")).toBe(false);
   });
 
   it("catches a real correlation the static model has no concept of, same direction on positive correlation", () => {
     const returns = sampleReturns(20);
-    seedDaily("XAU/USD", closesFromReturns(1, returns));
+    seedDaily("AUD/JPY", closesFromReturns(1, returns));
     seedDaily("USOIL", closesFromReturns(1, returns)); // static model never links oil with gold
     recomputeCorrelationMatrix();
 
-    expect(isCorrelated("XAU/USD", "long", "USOIL", "long")).toBe(true);
-    expect(isCorrelated("XAU/USD", "long", "USOIL", "short")).toBe(false); // opposite side is a hedge, not a stacked bet
+    expect(isCorrelated("AUD/JPY", "long", "USOIL", "long")).toBe(true);
+    expect(isCorrelated("AUD/JPY", "long", "USOIL", "short")).toBe(false); // opposite side is a hedge, not a stacked bet
   });
 
   it("catches a real negative correlation as correlated only on OPPOSITE directions", () => {
     const returns = sampleReturns(20);
-    seedDaily("XAU/USD", closesFromReturns(1, returns));
+    seedDaily("AUD/JPY", closesFromReturns(1, returns));
     seedDaily("USOIL", closesFromReturns(1, returns.map((r) => -r)));
     recomputeCorrelationMatrix();
 
-    expect(isCorrelated("XAU/USD", "long", "USOIL", "short")).toBe(true);
-    expect(isCorrelated("XAU/USD", "long", "USOIL", "long")).toBe(false);
+    expect(isCorrelated("AUD/JPY", "long", "USOIL", "short")).toBe(true);
+    expect(isCorrelated("AUD/JPY", "long", "USOIL", "long")).toBe(false);
   });
 
   it("does not flag two pairs whose real correlation is below the threshold", () => {
     const returns = sampleReturns(20);
-    seedDaily("XAU/USD", closesFromReturns(1, returns));
+    seedDaily("AUD/JPY", closesFromReturns(1, returns));
     seedDaily("USOIL", closesFromReturns(1, sampleReturns(20).reverse()));
     recomputeCorrelationMatrix();
 
-    const entry = getCorrelation("XAU/USD", "USOIL");
+    const entry = getCorrelation("AUD/JPY", "USOIL");
     if (entry) expect(Math.abs(entry.correlation)).toBeLessThan(CORRELATION_THRESHOLD);
-    expect(isCorrelated("XAU/USD", "long", "USOIL", "long")).toBe(false);
+    expect(isCorrelated("AUD/JPY", "long", "USOIL", "long")).toBe(false);
   });
 });
 
@@ -184,46 +184,46 @@ describe("correlationTier", () => {
 
   it("is 'none' below the base threshold, even on a compounding direction", () => {
     const returns = sampleReturns(60);
-    seedDaily("XAU/USD", closesFromReturns(1, returns));
+    seedDaily("AUD/JPY", closesFromReturns(1, returns));
     seedDaily("USOIL", closesFromReturns(1, blend(returns, independent(60), 0.3))); // ~0.38 real correlation
     recomputeCorrelationMatrix();
 
-    expect(correlationTier("XAU/USD", "long", "USOIL", "long")).toBe("none");
+    expect(correlationTier("AUD/JPY", "long", "USOIL", "long")).toBe("none");
   });
 
   it("is 'moderate' in the 0.70-0.79 band", () => {
     const returns = sampleReturns(60);
-    seedDaily("XAU/USD", closesFromReturns(1, returns));
+    seedDaily("AUD/JPY", closesFromReturns(1, returns));
     seedDaily("USOIL", closesFromReturns(1, blend(returns, independent(60), 0.55))); // ~0.76 real correlation
     recomputeCorrelationMatrix();
 
-    const entry = getCorrelation("XAU/USD", "USOIL")!;
+    const entry = getCorrelation("AUD/JPY", "USOIL")!;
     expect(entry.correlation).toBeGreaterThanOrEqual(0.7);
     expect(entry.correlation).toBeLessThan(0.8);
-    expect(correlationTier("XAU/USD", "long", "USOIL", "long")).toBe("moderate");
+    expect(correlationTier("AUD/JPY", "long", "USOIL", "long")).toBe("moderate");
   });
 
   it("is 'strong' in the 0.80-0.89 band", () => {
     const returns = sampleReturns(60);
-    seedDaily("XAU/USD", closesFromReturns(1, returns));
+    seedDaily("AUD/JPY", closesFromReturns(1, returns));
     seedDaily("USOIL", closesFromReturns(1, blend(returns, independent(60), 0.65))); // ~0.85 real correlation (compounded through price levels)
     recomputeCorrelationMatrix();
 
-    const entry = getCorrelation("XAU/USD", "USOIL")!;
+    const entry = getCorrelation("AUD/JPY", "USOIL")!;
     expect(entry.correlation).toBeGreaterThanOrEqual(0.8);
     expect(entry.correlation).toBeLessThan(0.9);
-    expect(correlationTier("XAU/USD", "long", "USOIL", "long")).toBe("strong");
+    expect(correlationTier("AUD/JPY", "long", "USOIL", "long")).toBe("strong");
   });
 
   it("is 'extreme' at 0.90+ real correlation, same as a static-model match", () => {
     const returns = sampleReturns(60);
-    seedDaily("XAU/USD", closesFromReturns(1, returns));
+    seedDaily("AUD/JPY", closesFromReturns(1, returns));
     seedDaily("USOIL", closesFromReturns(1, blend(returns, independent(60), 0.75))); // ~0.94 real correlation
     recomputeCorrelationMatrix();
 
-    const entry = getCorrelation("XAU/USD", "USOIL")!;
+    const entry = getCorrelation("AUD/JPY", "USOIL")!;
     expect(entry.correlation).toBeGreaterThanOrEqual(0.9);
-    expect(correlationTier("XAU/USD", "long", "USOIL", "long")).toBe("extreme");
+    expect(correlationTier("AUD/JPY", "long", "USOIL", "long")).toBe("extreme");
   });
 
   it("a static-model match is always 'extreme', even with zero real data", () => {
@@ -232,10 +232,10 @@ describe("correlationTier", () => {
 
   it("the opposite direction on a positive real correlation is a hedge, not a compounding bet -- 'none'", () => {
     const returns = sampleReturns(60);
-    seedDaily("XAU/USD", closesFromReturns(1, returns));
+    seedDaily("AUD/JPY", closesFromReturns(1, returns));
     seedDaily("USOIL", closesFromReturns(1, blend(returns, independent(60), 0.75))); // ~0.94 real correlation
     recomputeCorrelationMatrix();
 
-    expect(correlationTier("XAU/USD", "long", "USOIL", "short")).toBe("none");
+    expect(correlationTier("AUD/JPY", "long", "USOIL", "short")).toBe("none");
   });
 });

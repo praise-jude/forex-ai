@@ -247,7 +247,7 @@ describe("manual trade protection", () => {
   });
 
   it("stays quiet about currencies you don't trade", () => {
-    setNewsFilterStateForTests([{ ...payrolls, currency: "JPY" }], true);
+    setNewsFilterStateForTests([{ ...payrolls, currency: "CHF" }], true);
     checkUpcomingEvents(NOW);
     expect(sendNotification).not.toHaveBeenCalled();
   });

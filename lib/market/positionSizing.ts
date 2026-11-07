@@ -158,6 +158,14 @@ export function confluenceAdjustedMultiplier(
  * keep the protective skip behavior unchanged, since those fire without a human
  * reviewing each one first.
  */
+/** The dollar risk of the broker's smallest lot on this signal's stop, or null without a live
+ * price for the pip value -- what the London card warns about when a plan is too big. */
+export function minLotRiskUsd(signal: Pick<Signal, "pair" | "entry" | "stopLoss">, spec: SymbolSpec): number | null {
+  const pipValue = pipValuePerLot(signal.pair, spec.contractSize);
+  if (pipValue === undefined || pipValue <= 0) return null;
+  return (Math.abs(signal.entry - signal.stopLoss) / pipSize(signal.pair)) * pipValue * spec.volumeMin;
+}
+
 export function computeLotSize(
   signal: Signal,
   equity: number,
