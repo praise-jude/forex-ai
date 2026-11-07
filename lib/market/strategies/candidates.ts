@@ -86,6 +86,63 @@ export function evaluateLondonBreakout(candles: Candle[], pair: Pair, timeframe:
   return NO_SETUP;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** New York's UTC offset in hours: -4 in US summer time (second Sunday of March to the first
+ * Sunday of November, from 2am local), -5 otherwise. */
+export function newYorkOffsetHours(ms: number): number {
+  const year = new Date(ms).getUTCFullYear();
+  const march1 = new Date(Date.UTC(year, 2, 1)).getUTCDay();
+  const nov1 = new Date(Date.UTC(year, 10, 1)).getUTCDay();
+  const start = Date.UTC(year, 2, 1 + ((7 - march1) % 7) + 7, 7);
+  const end = Date.UTC(year, 10, 1 + ((7 - nov1) % 7), 6);
+  return ms >= start && ms < end ? -4 : -5;
+}
+
+const nyShifted = (ms: number) => ms + newYorkOffsetHours(ms) * 60 * 60 * 1000;
+/** Minutes since New York midnight. */
+const nyMinutes = (ms: number) => Math.floor((nyShifted(ms) % DAY_MS) / 60_000);
+const nyDay = (ms: number) => Math.floor(nyShifted(ms) / DAY_MS);
+
+/** A New York open breakout, in New York local minutes (backtest only, 2026-11-07): the range
+ * is the high and low of the bars opening rangeStartMin..rangeEndMin, and the first close
+ * beyond it before tradeEndMin trades the break, stop on the far side, as the London breakout. */
+export interface NewYorkVariant {
+  rangeStartMin: number;
+  rangeEndMin: number;
+  tradeEndMin: number;
+  rewardRisk?: number;
+}
+
+export function newYorkBreakoutVariant(variant: NewYorkVariant) {
+  const rewardRisk = variant.rewardRisk ?? LONDON_REWARD_RISK;
+  // At least 70% of the range's 15m bars, so a gap in the data doesn't make a fake range.
+  const minRangeBars = Math.floor(((variant.rangeEndMin - variant.rangeStartMin) / 15) * 0.7);
+  return (candles: Candle[], pair: Pair, timeframe: Timeframe): SignalEvaluation => {
+    const last = candles[candles.length - 1];
+    if (!last) return NO_SETUP;
+    const minute = nyMinutes(last.time);
+    if (minute < variant.rangeEndMin || minute >= variant.tradeEndMin) return NO_SETUP;
+
+    const day = nyDay(last.time);
+    const today: Candle[] = [];
+    for (let i = candles.length - 1; i >= 0 && candles[i].time > last.time - DAY_MS; i--) {
+      if (nyDay(candles[i].time) === day) today.push(candles[i]);
+    }
+    const range = today.filter((c) => nyMinutes(c.time) >= variant.rangeStartMin && nyMinutes(c.time) < variant.rangeEndMin);
+    if (range.length < Math.max(1, minRangeBars)) return NO_SETUP;
+    const high = Math.max(...range.map((c) => c.high));
+    const low = Math.min(...range.map((c) => c.low));
+
+    const sessionSoFar = today.filter((c) => nyMinutes(c.time) >= variant.rangeEndMin && c.time < last.time);
+    const brokeUp = sessionSoFar.some((c) => c.close > high);
+    const brokeDown = sessionSoFar.some((c) => c.close < low);
+    if (last.close > high && !brokeUp) return { status: "signal", signal: signal(pair, timeframe, "long", last.close, low, last.time, rewardRisk) };
+    if (last.close < low && !brokeDown) return { status: "signal", signal: signal(pair, timeframe, "short", last.close, high, last.time, rewardRisk) };
+    return NO_SETUP;
+  };
+}
+
 /** Backtest-only variants of the London breakout, for the improvement tests (2026-11-05):
  * none is live until it beats the plain version in both the 90 and 180-day windows. */
 export interface LondonVariant {

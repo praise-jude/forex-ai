@@ -92,3 +92,25 @@ describe("londonBreakoutVariant", () => {
     expect(result.signal.takeProfit2).toBeCloseTo(1.1072, 10);
   });
 });
+
+describe("newYorkBreakoutVariant", () => {
+  it("knows New York's clock change", async () => {
+    const { newYorkOffsetHours } = await import("../strategies/candidates");
+    expect(newYorkOffsetHours(Date.UTC(2026, 6, 1))).toBe(-4);
+    expect(newYorkOffsetHours(Date.UTC(2026, 10, 2))).toBe(-5); // after the first Sunday of November
+    expect(newYorkOffsetHours(Date.UTC(2026, 2, 8, 6))).toBe(-5); // just before 2am on the second Sunday of March
+    expect(newYorkOffsetHours(Date.UTC(2026, 2, 8, 8))).toBe(-4);
+  });
+
+  it("buys the first close above the 8:00-9:30 New York range, in winter time", async () => {
+    const { newYorkBreakoutVariant } = await import("../strategies/candidates");
+    const evaluate = newYorkBreakoutVariant({ rangeStartMin: 8 * 60, rangeEndMin: 9 * 60 + 30, tradeEndMin: 12 * 60 });
+    // 2 Nov 2026 is New York winter time: 8:00 New York = 13:00 UTC.
+    const range = Array.from({ length: 6 }, (_, i) => c(day + 13 * 60 * MIN + i * 15 * MIN, 1.101, 1.102, 1.1, 1.101));
+    const breakUp = c(day + 14 * 60 * MIN + 30 * MIN, 1.101, 1.1025, 1.1005, 1.1024);
+    const result = evaluate([...range, breakUp], "EUR/USD", "15m");
+    expect(result.status).toBe("signal");
+    if (result.status === "signal") expect(result.signal).toMatchObject({ direction: "long", entry: 1.1024, stopLoss: 1.1 });
+    expect(evaluate([...range, breakUp, c(breakUp.time + 15 * MIN, 1.1024, 1.103, 1.102, 1.1028)], "EUR/USD", "15m").status).toBe("no_trade");
+  });
+});
