@@ -4,7 +4,7 @@ import { signalStore } from "@/lib/market/signalStore";
 import { positionStore } from "@/lib/market/positionStore";
 import { predictionStore } from "@/lib/market/predictionStore";
 import { allBlockedOutcomes } from "@/lib/market/blockedOutcomeStore";
-import { isFromDisabledEngine } from "@/lib/market/signalVisibility";
+import { isEngineOn, isFromDisabledEngine } from "@/lib/market/signalVisibility";
 
 export const runtime = "nodejs";
 
@@ -27,5 +27,8 @@ export async function GET() {
     executedTrades: positionStore.all(),
     predictions: predictionStore.all().filter((p) => !isFromDisabledEngine(p)),
     blockedOutcomes: allBlockedOutcomes(),
+    // False while SMC is switched off (signalVisibility.ts's isEngineOn): the dashboard and
+    // forex-ai-mobile then hide their SMC-only panels instead of showing empty readings.
+    smcOn: isEngineOn("smc"),
   });
 }

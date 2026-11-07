@@ -10,7 +10,15 @@ import { activeNewsPauses, isNewsGuardEnabled } from "./newsPause";
 import { predictionStore } from "./predictionStore";
 import { beginnerNoTradeReason } from "./noTradeReason";
 import { getAutoExecutionActivity } from "./autoExecutionActivity";
+import { isEngineOn } from "./signalVisibility";
 import { PAIRS, type Pair, type SignalSource } from "./types";
+
+/** The London breakout's trading window: 07:00-10:59 UTC on weekdays (candidates.ts). */
+function londonWindowOpen(now: number): boolean {
+  const date = new Date(now);
+  const day = date.getUTCDay();
+  return day >= 1 && day <= 5 && date.getUTCHours() >= 7 && date.getUTCHours() < 11;
+}
 
 /**
  * "Will the autopilot actually trade right now -- and if not, why not?" in plain words.
@@ -120,8 +128,10 @@ export function computeTradingReadiness(now: number = Date.now()): TradingReadin
     },
     {
       ok: true,
-      label: !config.autopilotSources.includes("smc") && config.autopilotSources.length > 0
-        ? `London/New York hours: ${inSession ? "OPEN" : "closed"} — SMC only shows signals; it doesn't trade`
+      label: !isEngineOn("smc")
+        ? londonWindowOpen(now)
+          ? "London breakout window: OPEN (07:00–11:00 UTC, 8am–noon Nigeria time)"
+          : "London breakout window: closed — it trades 07:00–11:00 UTC (8am–noon Nigeria time)"
         : smcAllHours()
         ? `SMC trades at every hour (London/New York: ${inSession ? "OPEN" : "closed"})`
         : inSession
@@ -131,7 +141,8 @@ export function computeTradingReadiness(now: number = Date.now()): TradingReadin
     },
   ];
 
-  const engines: SignalSource[] = ["smc", ...(config.trendContinuationEnabled ? (["trend_continuation"] as const) : []), ...(config.rangeEngineEnabled ? (["mean_reversion"] as const) : [])];
+  // Only the engines that keep a reading per pair (the breakouts don't) and are switched on.
+  const engines = (["smc", "trend_continuation", "mean_reversion"] as const).filter((source) => isEngineOn(source));
 
   return {
     ready: items.every((i) => i.ok),

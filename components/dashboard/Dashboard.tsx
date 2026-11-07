@@ -31,6 +31,7 @@ import { MarketNewsPanel } from "./MarketNewsPanel";
 import { BeginnerToolsPanel } from "./HabitsCard";
 import { HandsOffGate } from "./HandsOffLock";
 import { LondonRangeCard } from "./LondonRangeCard";
+import { LondonScorecardCard } from "./LondonScorecardCard";
 import type { StreamSubscribe } from "./PriceChart";
 import { ExplainTradePanel, useExplainModes } from "./ExplainTradePanel";
 import { MANUAL_PLAN_EVENT, SHOW_PLAN_ON_CHART_EVENT, type ManualPlan } from "./manualPlan";
@@ -87,6 +88,8 @@ export function Dashboard() {
   // per pair now, so a single PredictionUpdate per pair is no longer enough (mirrors
   // predictionStore.ts's own nested-Map shape on the server).
   const [predictions, setPredictions] = useState<Partial<Record<Pair, Partial<Record<Timeframe, PredictionUpdate>>>>>({});
+  // Off until /api/signals says SMC runs, so its panels don't flash up while it's switched off.
+  const [smcOn, setSmcOn] = useState(false);
   // Fan-out for the charts: every SSE event goes to every subscriber synchronously, so a
   // burst of events can't be collapsed to just its last one the way a "latest event"
   // state was (see PriceChart's subscribeStream doc comment). Also means the whole
@@ -246,7 +249,9 @@ export function Dashboard() {
           executedTrades: ExecutedTrade[];
           predictions: PredictionUpdate[];
           blockedOutcomes: Record<string, BlockedOutcome>;
+          smcOn?: boolean;
         }) => {
+          setSmcOn(data.smcOn !== false);
           setWatchlist(data.watchlist);
           setSignals(data.signals);
           setExecutedTrades(data.executedTrades);
@@ -317,7 +322,7 @@ export function Dashboard() {
   return (
     <div className="flex min-w-0 flex-col gap-4 p-3 sm:p-5">
       <RiskGuardianBanner />
-      <EngineConflictBanner predictions={flatPredictions} />
+      {smcOn && <EngineConflictBanner predictions={flatPredictions} />}
       <MarketClosedBanner />
       <MarketNewsPanel />
       <BeginnerToolsPanel />
@@ -325,11 +330,12 @@ export function Dashboard() {
       <MarketSessionsPanel />
       <VoiceAssistantPanel {...voice} />
       <AutopilotStatus predictions={flatPredictions} signals={signals} marketsMonitored={PAIRS.length} />
-      <ClosestToFiringPanel predictions={flatPredictions} />
+      <LondonScorecardCard />
+      {smcOn && <ClosestToFiringPanel predictions={flatPredictions} />}
       <HandsOffGate>
         <LondonRangeCard />
-        <ManualIdeasPanel predictions={flatPredictions} />
-        <OnDemandSignalWidget subscribeStream={subscribeStream} plan={manualPlan} />
+        {smcOn && <ManualIdeasPanel predictions={flatPredictions} />}
+        {smcOn && <OnDemandSignalWidget subscribeStream={subscribeStream} plan={manualPlan} />}
         <ManualTradeWidget />
       </HandsOffGate>
 
@@ -344,9 +350,11 @@ export function Dashboard() {
             </div>
             <TimeframeSelector value={selectedTimeframe} onChange={setSelectedTimeframe} timeframes={ON_DEMAND_TIMEFRAMES} />
           </div>
-          <div className="mb-3">
-            <PredictionCard update={selectedPrediction} timeframe={selectedTimeframe} />
-          </div>
+          {smcOn && (
+            <div className="mb-3">
+              <PredictionCard update={selectedPrediction} timeframe={selectedTimeframe} />
+            </div>
+          )}
           <div className="h-105">
             <PriceChart
               pair={selectedPair}
@@ -384,7 +392,7 @@ export function Dashboard() {
         </div>
       </div>
 
-      <RecentAnalysis predictions={flatPredictions} />
+      {smcOn && <RecentAnalysis predictions={flatPredictions} />}
 
       <SignalToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>

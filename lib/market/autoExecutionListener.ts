@@ -173,7 +173,10 @@ export function startAutoExecutionListener(): void {
       recordHiddenOutcome(event.signal, null, event.signal.source === "mean_reversion" ? "blocked: range_engine_disabled" : "blocked: trend_continuation_disabled");
       return;
     }
-    recordSignalSeen(event.signal.pair, event.signal.tier, event.signal.source);
+    const autopilotSources = loadExecutionConfig("live").autopilotSources;
+    if (autopilotSources.length === 0 || autopilotSources.includes(event.signal.source)) {
+      recordSignalSeen(event.signal.pair, event.signal.tier, event.signal.source);
+    }
 
     // The operator's own manual master switch for the autopilot specifically -- see
     // autopilotLock.ts's doc comment for how this differs from the kill switch (which
@@ -198,7 +201,9 @@ export function startAutoExecutionListener(): void {
     // dashboard, it just never trades them.
     const sources = loadExecutionConfig(accountKey).autopilotSources;
     if (sources.length > 0 && !sources.includes(event.signal.source)) {
-      recordOutcome(event.signal, accountKey, "blocked: engine_not_in_autopilot");
+      // Durable log only: these filled the operator's activity lists with engines that never
+      // trade (2026-11-07), hiding the London breakout's own attempts.
+      recordHiddenOutcome(event.signal, accountKey, "blocked: engine_not_in_autopilot");
       return;
     }
     if (event.signal.source === "trend_continuation" && !loadExecutionConfig(accountKey).trendContinuationEnabled) {

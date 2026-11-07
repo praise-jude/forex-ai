@@ -1,0 +1,86 @@
+import type { JournalEntry } from "./tradeJournal";
+import { BREAKOUT_SIGNAL_ID_PREFIX } from "./strategies/candidates";
+
+/**
+ * The London breakout's live scorecard against its honest backtest (operator request
+ * 2026-11-07): is it doing in real trading what the test said it would? The test
+ * (_backtest-london-pairs.ts / _backtest-new-strategies.ts, 180 days) expected roughly a 43%
+ * win rate, +0.05R per trade and a profit factor of about 1.07 -- a thin edge, so it says
+ * "too early" until enough trades have closed to tell luck from a real drift.
+ */
+
+export const TEST_EXPECTATION = { winRatePct: 43, averageR: 0.05, profitFactor: 1.07 };
+export const SCORECARD_MIN_TRADES = 20;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface ScorecardStats {
+  trades: number;
+  wins: number;
+  winRatePct: number;
+  netUsd: number;
+  averageR: number | null;
+  profitFactor: number | null;
+}
+
+export interface LondonScorecard {
+  week: ScorecardStats;
+  sinceStart: ScorecardStats;
+  verdict: "too_early" | "on_track" | "below_test" | "well_below_test";
+  advice: string;
+}
+
+function stats(entries: JournalEntry[]): ScorecardStats {
+  const wins = entries.filter((e) => e.profit > 0);
+  const grossWin = wins.reduce((sum, e) => sum + e.profit, 0);
+  const grossLoss = -entries.filter((e) => e.profit < 0).reduce((sum, e) => sum + e.profit, 0);
+  const rs = entries.map((e) => e.rMultiple).filter((r): r is number => r !== null);
+  return {
+    trades: entries.length,
+    wins: wins.length,
+    winRatePct: entries.length ? Math.round((wins.length / entries.length) * 100) : 0,
+    netUsd: Number((grossWin - grossLoss).toFixed(2)),
+    averageR: rs.length ? Number((rs.reduce((a, b) => a + b, 0) / rs.length).toFixed(3)) : null,
+    profitFactor: grossLoss > 0 ? Number((grossWin / grossLoss).toFixed(2)) : null,
+  };
+}
+
+/** Pure. Live London breakout trades are the journal's live entries whose signal id carries
+ * the breakout prefix (BREAKOUT_SIGNAL_ID_PREFIX). */
+export function buildLondonScorecard(entries: JournalEntry[], now: number): LondonScorecard {
+  const london = entries.filter((e) => e.account === "live" && e.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX));
+  const sinceStart = stats(london);
+  const week = stats(london.filter((e) => e.closedAt >= now - WEEK_MS));
+
+  if (sinceStart.trades < SCORECARD_MIN_TRADES) {
+    return {
+      week,
+      sinceStart,
+      verdict: "too_early",
+      advice: `Too early to judge: ${sinceStart.trades} of the ${SCORECARD_MIN_TRADES} trades needed. Keep risk at 1% and let it run.`,
+    };
+  }
+  const pf = sinceStart.profitFactor ?? (sinceStart.netUsd >= 0 ? Number.POSITIVE_INFINITY : 0);
+  if (pf >= 1) return { week, sinceStart, verdict: "on_track", advice: "On track: making money, as the test said it would. Change nothing." };
+  if (pf >= 0.8) {
+    return { week, sinceStart, verdict: "below_test", advice: "Below the test, but within normal bad luck for a thin edge. Keep risk at 1% and keep watching." };
+  }
+  return {
+    week,
+    sinceStart,
+    verdict: "well_below_test",
+    advice: "Well below the test. Consider locking autopilot and asking Claude to check what has changed before trading on.",
+  };
+}
+
+/** The scorecard as plain text, for the weekly digest. */
+export function londonScorecardText(card: LondonScorecard): string {
+  const line = (label: string, s: ScorecardStats) =>
+    `${label}: ${s.trades} trade${s.trades === 1 ? "" : "s"}, ${s.wins} win${s.wins === 1 ? "" : "s"}, ${s.netUsd >= 0 ? "+" : ""}$${s.netUsd.toFixed(2)}`;
+  return [
+    "London breakout scorecard",
+    line("This week", card.week),
+    line("Since start", card.sinceStart),
+    `Test expects about ${TEST_EXPECTATION.winRatePct}% wins and a profit factor of ${TEST_EXPECTATION.profitFactor}.`,
+    card.advice,
+  ].join("\n");
+}

@@ -1,6 +1,7 @@
 import { candleStore } from "./candleStore";
 import { logEvaluation } from "./evaluationLog";
 import { publishSignal } from "./signalPublisher";
+import { isEngineOn } from "./signalVisibility";
 import { BREAKOUT_SIGNAL_ID_PREFIX, evaluateBreakout4h, evaluateLondonBreakout } from "./strategies/candidates";
 import { TIMEFRAME_MS } from "./timeframes";
 import { PAIRS, type Candle, type Pair, type SignalEvaluation, type Timeframe } from "./types";
@@ -52,6 +53,7 @@ export function barToEvaluate(barTimes: number[], lastEvaluated: number | undefi
 
 function checkOnce(now: number): void {
   for (const strategy of STRATEGIES) {
+    if (!isEngineOn(strategy.source)) continue;
     const barMs = TIMEFRAME_MS[strategy.timeframe];
     for (const pair of PAIRS) {
       const key = `${strategy.source}|${pair}`;

@@ -20,6 +20,9 @@ vi.mock("../trendContinuationEngine", () => ({
   evaluateTrendContinuation: (): SignalEvaluation => ({ status: "no_trade", reason: { code: "not_trending" } as never }),
 }));
 
+const engineOn = vi.hoisted(() => ({ value: true }));
+vi.mock("../signalVisibility", () => ({ isEngineOn: () => engineOn.value }));
+
 const { primePredictionsFromHistory } = await import("../predictionPrimer");
 
 const NO_TRADE: SignalEvaluation = { status: "no_trade", reason: { code: "no_setup" } as never };
@@ -75,5 +78,19 @@ describe("primePredictionsFromHistory", () => {
     primePredictionsFromHistory([pair], ["15m"], now);
 
     expect(predictionStore.get(pair, "15m", "smc")?.time).toBe(123);
+  });
+
+  it("primes nothing for engines that are switched off", () => {
+    const pair: Pair = "EUR/USD";
+    seedEndingWithFormingBar(pair, "15m", 60, now);
+    smcResult.value = NO_TRADE;
+    engineOn.value = false;
+    try {
+      primePredictionsFromHistory([pair], ["15m"], now);
+    } finally {
+      engineOn.value = true;
+    }
+
+    for (const source of ["smc", "mean_reversion", "trend_continuation"] as const) expect(predictionStore.get(pair, "15m", source)).toBeUndefined();
   });
 });

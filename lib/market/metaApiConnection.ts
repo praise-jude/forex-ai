@@ -33,6 +33,7 @@ import { startHigherTimeframeRefresh } from "./higherTimeframeRefresh";
 import { TIMEFRAME_MS } from "./timeframes";
 import { logEvaluation } from "./evaluationLog";
 import { loadExecutionConfig } from "./executionConfig";
+import { isEngineOn } from "./signalVisibility";
 import { isDailyLossBreached } from "./riskManager";
 import { riskState } from "./riskState";
 import { sendNotification } from "./pushNotifier";
@@ -612,7 +613,9 @@ async function ingestCandle(pair: Pair, timeframe: Timeframe, candle: Candle): P
   candleStore.upsert(pair, timeframe, candle);
   eventBus.publish({ type: "candle", pair, timeframe, candle });
 
-  if (barJustClosed && SIGNAL_TIMEFRAMES.includes(timeframe)) {
+  // Each engine runs only while switched on (signalVisibility.ts's isEngineOn): with
+  // AUTOPILOT_SOURCES set to the London breakout alone, SMC, Range and Trend don't run at all.
+  if (barJustClosed && SIGNAL_TIMEFRAMES.includes(timeframe) && isEngineOn("smc")) {
     const higherTimeframes = {
       h1: candleStore.get(pair, "1h"),
       h4: candleStore.get(pair, "4h"),
@@ -820,7 +823,7 @@ async function ingestCandle(pair: Pair, timeframe: Timeframe, candle: Candle): P
   // getSignerBCalibration possible for range-engine trades at all; before this they
   // closed into the journal with context: null, same as a context-less TradingView
   // entry, and were invisible to every context-based breakdown.
-  if (barJustClosed && timeframe === "15m") {
+  if (barJustClosed && timeframe === "15m" && isEngineOn("mean_reversion")) {
     const rangeEvaluation = evaluateRangeSignal(priorSeries, pair, timeframe);
     const rangeTime = Date.now();
     const rangeLastClosed = priorSeries[priorSeries.length - 1];
@@ -883,7 +886,7 @@ async function ingestCandle(pair: Pair, timeframe: Timeframe, candle: Candle): P
   // same real h1/h4/d1 series, no separate fetch. Same scoreSetupQuality-is-SMC-shaped
   // reasoning as Range Engine's own block above means setupQuality is left undefined
   // here too.
-  if (barJustClosed && timeframe === "15m") {
+  if (barJustClosed && timeframe === "15m" && isEngineOn("trend_continuation")) {
     // Out of scope here (declared inside the SMC-only `if` block above) -- recomputed
     // fresh from the same real candleStore series, never a separate fetch.
     const trendHigherTimeframes = { h1: candleStore.get(pair, "1h"), h4: candleStore.get(pair, "4h"), d1: candleStore.get(pair, "1d") };

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { tradeJournal } from "./tradeJournal";
 import { buildWeeklyReportCard } from "./weeklyReportCard";
+import { buildLondonScorecard, londonScorecardText } from "./londonScorecard";
 import { sendNotification } from "./pushNotifier";
 
 // Runtime state, not source -- survives a restart so a redeploy right at the weekly
@@ -58,7 +59,11 @@ function buildDigestMessage(now: number): { title: string; body: string } {
   const cutoff = now - SEVEN_DAYS_MS;
   // Plain-English report card (see weeklyReportCard.ts) -- by pair, engine, session and
   // score, with "what to do" advice once a group has enough trades to mean something.
-  return buildWeeklyReportCard(tradeJournal.all().filter((e) => e.closedAt >= cutoff));
+  const report = buildWeeklyReportCard(tradeJournal.all().filter((e) => e.closedAt >= cutoff));
+  // The London breakout's live scorecard against its honest backtest (londonScorecard.ts) leads.
+  return { title: report.title, body: `${londonScorecardText(buildLondonScorecard(tradeJournal.all(), now))}
+
+${report.body}` };
 }
 
 async function tick(): Promise<void> {

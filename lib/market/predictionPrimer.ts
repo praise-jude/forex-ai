@@ -7,6 +7,7 @@ import { checkNews } from "./newsFilter";
 import { predictionStore } from "./predictionStore";
 import { evaluateRangeSignal } from "./rangeEngine";
 import { evaluateSignalDualDirection } from "./signalEngine";
+import { isEngineOn } from "./signalVisibility";
 import { TIMEFRAME_MS } from "./timeframes";
 import { evaluateTrendContinuation } from "./trendContinuationEngine";
 import type { Candle, Pair, PredictionUpdate, SignalEvaluation, SignalSource, Timeframe } from "./types";
@@ -54,10 +55,11 @@ export function primePredictionsFromHistory(pairs: readonly Pair[], signalTimefr
       };
 
       try {
-        store("smc", evaluateSignalDualDirection(closed, pair, timeframe, higherTimeframes));
+        // Engines switched off (signalVisibility.ts's isEngineOn) aren't primed either.
+        if (isEngineOn("smc")) store("smc", evaluateSignalDualDirection(closed, pair, timeframe, higherTimeframes));
         if (timeframe === "15m") {
-          store("mean_reversion", evaluateRangeSignal(closed, pair, timeframe));
-          store("trend_continuation", evaluateTrendContinuation(closed, pair, timeframe, higherTimeframes));
+          if (isEngineOn("mean_reversion")) store("mean_reversion", evaluateRangeSignal(closed, pair, timeframe));
+          if (isEngineOn("trend_continuation")) store("trend_continuation", evaluateTrendContinuation(closed, pair, timeframe, higherTimeframes));
         }
       } catch (error) {
         console.error(`[predictionPrimer] failed to prime ${pair} ${timeframe} (continuing):`, error);
