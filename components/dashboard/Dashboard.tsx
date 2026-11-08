@@ -329,7 +329,7 @@ export function Dashboard() {
       <SmallCapitalGuide />
       <MarketSessionsPanel />
       <VoiceAssistantPanel {...voice} />
-      <AutopilotStatus predictions={flatPredictions} signals={signals} marketsMonitored={PAIRS.length} />
+      {smcOn && <AutopilotStatus predictions={flatPredictions} signals={signals} marketsMonitored={PAIRS.length} />}
       <LondonScorecardCard />
       {smcOn && <ClosestToFiringPanel predictions={flatPredictions} />}
       <HandsOffGate>

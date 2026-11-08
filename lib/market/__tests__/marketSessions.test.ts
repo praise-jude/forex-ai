@@ -46,29 +46,27 @@ describe("marketSessions", () => {
     });
   });
 
-  describe("Sydney -- DST-aware via Australia/Sydney, midnight-crossing window", () => {
-    it("is open at 11:00 UTC during AEDT summer (22:00 local -- the window's own start hour)", () => {
-      const utcMs = Date.UTC(2026, 0, 15, 11, 0, 0); // Jan -- AEDT (UTC+11) -- 11:00 UTC = 22:00 local
+  describe("Sydney -- DST-aware via Australia/Sydney, 07:00-16:00 local", () => {
+    it("is open at 20:30 UTC during AEDT summer (07:30 local the next morning)", () => {
+      const utcMs = Date.UTC(2026, 0, 14, 20, 30, 0); // Wed in Jan -- AEDT (UTC+11) -- Thu 07:30 local
       expect(getSessionStatus("sydney", utcMs).isOpen).toBe(true);
     });
 
-    it("is closed at the same 11:00 UTC during AEST winter, when AEDT's offset would wrongly say open", () => {
-      const utcMs = Date.UTC(2026, 6, 15, 11, 0, 0); // Jul -- AEST (UTC+10) -- 11:00 UTC = 21:00 local
+    it("is closed at the same 20:30 UTC during AEST winter, when AEDT's offset would wrongly say open", () => {
+      const utcMs = Date.UTC(2026, 6, 14, 20, 30, 0); // Tue in Jul -- AEST (UTC+10) -- Wed 06:30 local
       expect(getSessionStatus("sydney", utcMs).isOpen).toBe(false);
     });
 
-    it("stays open past local midnight (spanning into the next calendar day)", () => {
-      const utcMs = Date.UTC(2026, 0, 15, 15, 0, 0); // AEDT -- 15:00 UTC = 02:00 local (next day)
-      const status = getSessionStatus("sydney", utcMs);
-      expect(status.isOpen).toBe(true);
+    it("is closed over London's lunch -- the bug the old 22:00-07:00 local window had", () => {
+      expect(getSessionStatus("sydney", Date.UTC(2026, 0, 15, 12, 0, 0)).isOpen).toBe(false);
     });
 
-    it("counts down to the close transition correctly while spanning midnight", () => {
-      const utcMs = Date.UTC(2026, 0, 15, 15, 0, 0); // 02:00 local, open, closes at 07:00 local (~5h away)
+    it("counts down to the 16:00 local close", () => {
+      const utcMs = Date.UTC(2026, 0, 15, 2, 0, 0); // AEDT -- 13:00 local, closes at 16:00 (~3h away)
       const status = getSessionStatus("sydney", utcMs);
+      expect(status.isOpen).toBe(true);
       expect(status.nextTransition).toBe("close");
-      const fiveHoursMs = 5 * 60 * 60_000;
-      expect(Math.abs(status.msUntilTransition - fiveHoursMs)).toBeLessThan(2 * 60_000);
+      expect(Math.abs(status.msUntilTransition - 3 * 60 * 60_000)).toBeLessThan(2 * 60_000);
     });
   });
 
@@ -114,5 +112,23 @@ describe("marketSessions", () => {
     it("omits the hour part when under an hour", () => {
       expect(formatCountdown(45 * 60_000)).toBe("45m");
     });
+  });
+});
+
+describe("the weekend", () => {
+  it("shows every session closed on a Sunday morning, with London opening on Monday", () => {
+    const sundayNoonUtc = Date.UTC(2026, 10, 8, 11, 42);
+    const statuses = getAllSessionStatuses(sundayNoonUtc);
+    expect(statuses.every((s) => !s.isOpen)).toBe(true);
+    expect(getOverlapLabel(statuses)).toBeNull();
+    const london = statuses.find((s) => s.id === "london")!;
+    expect(london.nextTransition).toBe("open");
+    expect(london.nigeriaTransitionLabel).toBe("09:00 WAT"); // Monday 08:00 London = 09:00 Lagos in winter
+  });
+
+  it("Sydney reopens with the market on Sunday evening", () => {
+    const sydney = getSessionStatus("sydney", Date.UTC(2026, 10, 8, 11, 42));
+    expect(sydney.nextTransition).toBe("open");
+    expect(sydney.nigeriaTransitionLabel).toBe("23:00 WAT"); // Sunday 5pm New York = 22:00 UTC
   });
 });

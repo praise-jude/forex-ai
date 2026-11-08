@@ -2,8 +2,10 @@
 // (components/dashboard/MarketSessionsPanel.tsx) -- deliberately independent of
 // sessions.ts, which is the live trading engine's own killzone/entry-timing logic (its
 // "asia" window is a narrow 0-3 UTC SMC-specific concept, not a real Tokyo market-hours
-// window, and it has no "sydney" concept at all). Nothing in this file is imported by,
-// or imports from, any trading/execution/risk-state code.
+// window, and it has no "sydney" concept at all). Nothing in this file is imported by any
+// trading/execution/risk-state code; it only borrows marketHours.ts's pure weekend rule.
+
+import { isMarketClosed } from "./marketHours";
 
 export type MarketSessionId = "sydney" | "tokyo" | "london" | "newyork";
 
@@ -15,14 +17,16 @@ interface SessionConfig {
    * and simpler, same reasoning sessions.ts uses for its own Asia window). */
   timeZone: string | null;
   /** Local (or UTC, if timeZone is null) start/end hour. `endHour < startHour` expresses
-   * a window that crosses midnight (Sydney: 22:00 -> 07:00). */
+   * a window that crosses midnight (none of the four does now; kept for safety). */
   startHour: number;
   endHour: number;
   currencies: string[];
 }
 
 const SESSIONS: SessionConfig[] = [
-  { id: "sydney", label: "Sydney", timeZone: "Australia/Sydney", startHour: 22, endHour: 7, currencies: ["AUD", "NZD"] },
+  // 07:00-16:00 Sydney time. It was 22:00-07:00 Sydney time until 2026-11-08 -- the
+  // usual "22:00-07:00" quote is in UTC, so the panel showed Sydney open over London's lunch.
+  { id: "sydney", label: "Sydney", timeZone: "Australia/Sydney", startHour: 7, endHour: 16, currencies: ["AUD", "NZD"] },
   { id: "tokyo", label: "Tokyo", timeZone: null, startHour: 0, endHour: 9, currencies: ["JPY", "AUD", "NZD"] },
   { id: "london", label: "London", timeZone: "Europe/London", startHour: 8, endHour: 17, currencies: ["GBP", "EUR", "CHF"] },
   { id: "newyork", label: "New York", timeZone: "America/New_York", startHour: 8, endHour: 17, currencies: ["USD", "CAD"] },
@@ -50,6 +54,9 @@ function hourFor(config: SessionConfig, utcMs: number): number {
 }
 
 function isOpenAt(config: SessionConfig, utcMs: number): boolean {
+  // Every session is closed while the forex market is shut for the weekend (Friday 5pm to
+  // Sunday 5pm New York) -- the panel said "London OPEN" on a Sunday (2026-11-08).
+  if (isMarketClosed("EUR/USD", utcMs)) return false;
   const hour = hourFor(config, utcMs);
   if (config.startHour < config.endHour) return hour >= config.startHour && hour < config.endHour;
   // Midnight-crossing window (e.g. Sydney 22 -> 7): open if at/after the start hour OR
@@ -63,7 +70,8 @@ function isOpenAt(config: SessionConfig, utcMs: number): boolean {
 // evaluates the same isOpenAt() the rest of this module uses, at successive real
 // instants, so it's correct by construction for every zone/window shape above.
 const SEARCH_STEP_MS = 5 * 60_000;
-const MAX_SEARCH_MS = 48 * 60 * 60_000;
+// 72h: from Friday's close, London next opens on Monday morning, about 58 hours later.
+const MAX_SEARCH_MS = 72 * 60 * 60_000;
 
 function findNextTransition(config: SessionConfig, utcMs: number): { atMs: number; toOpen: boolean } {
   const startState = isOpenAt(config, utcMs);
@@ -81,7 +89,7 @@ function findNextTransition(config: SessionConfig, utcMs: number): { atMs: numbe
       return { atMs: hi, toOpen: !startState };
     }
   }
-  // Every real config window above flips within 24h, so this is unreachable in
+  // Every real config window above flips within 72h, weekends included, so this is unreachable in
   // practice -- fails loudly rather than silently returning a made-up transition.
   throw new Error(`marketSessions: no transition found for "${config.id}" within ${MAX_SEARCH_MS}ms`);
 }

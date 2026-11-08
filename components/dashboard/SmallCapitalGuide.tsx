@@ -1,7 +1,7 @@
 "use client";
 
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
-import { AUTOPILOT_FX_BALANCE, capitalGuide, LOWER_RISK_BALANCE } from "@/lib/market/capitalGuide";
+import { capitalGuide } from "@/lib/market/capitalGuide";
 
 // /api/system-health returns one block per account; the guide reads the live account.
 interface SystemHealth {
@@ -31,7 +31,7 @@ export function SmallCapitalGuide() {
       <ul className="mt-2 flex flex-col gap-1.5 text-sm">
         {g.unlocked.map((t) => (
           <li key={t.minBalance}>
-            <span className="font-semibold text-emerald-300">✅ Trade now: {t.pairs.join(", ")}</span>
+            <span className="font-semibold text-emerald-300">✅ Fits your balance: {t.pairs.join(", ")}</span>
             <span className="block text-xs text-zinc-400">{t.note}</span>
           </li>
         ))}
@@ -57,8 +57,8 @@ export function SmallCapitalGuide() {
       )}
 
       <p className="mt-2 text-xs text-zinc-500">
-        Always keep the stop loss. At about {money(AUTOPILOT_FX_BALANCE)} the autopilot starts placing EUR/USD, GBP/USD and USD/CAD by
-        itself; from about {money(LOWER_RISK_BALANCE)}, consider lowering Risk per trade to 1%.
+        Always keep the stop loss. The autopilot trades the London breakout on the five currency pairs, 8am to noon Nigeria time,
+        Monday to Friday. Forex is closed at weekends.
       </p>
     </section>
   );
