@@ -14,6 +14,7 @@ import { CorrelationPanel } from "@/components/dashboard/CorrelationPanel";
 import { ProgressBar } from "@/components/dashboard/ProgressBar";
 import { loadExecutionConfig, type ExecutionConfig } from "@/lib/market/executionConfig";
 import { isAccountConfigured } from "@/lib/market/metaApiConnection";
+import { isEngineOn } from "@/lib/market/signalVisibility";
 import { calibratedMultiplier } from "@/lib/market/positionSizing";
 import {
   tradeJournal,
@@ -205,6 +206,8 @@ export default function SettingsPage() {
   const journalEntries = tradeJournal.all();
   const calibration = getConfidenceCalibration(journalEntries, minSamples);
   const signerBCalibration = getSignerBCalibration(journalEntries, minSamples);
+  // Both scorecards grade SMC's confidence tiers, which mean nothing while SMC is off.
+  const smcOn = isEngineOn("smc");
 
   return (
     <main className="min-h-dvh bg-zinc-950 text-zinc-100">
@@ -272,6 +275,7 @@ export default function SettingsPage() {
           <DemoTestTradeControl demoConfigured={demoConfigured} />
         </section>
 
+        {smcOn && (
         <section className="flex flex-col gap-4">
           <div>
             <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">
@@ -291,6 +295,7 @@ export default function SettingsPage() {
           </div>
           <SignerBScorecard buckets={signerBCalibration} minSamples={minSamples} />
         </section>
+        )}
 
         <section>
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Why is AutoPilot trading (or not) right now?</h2>

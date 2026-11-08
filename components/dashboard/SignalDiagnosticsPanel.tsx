@@ -13,7 +13,11 @@ interface SignalsResponse {
   predictions: PredictionUpdate[];
   signals: Signal[];
   executedTrades: ExecutedTrade[];
+  smcOn?: boolean;
 }
+
+type EngineSource = "smc" | "mean_reversion" | "trend_continuation";
+const ENGINE_SOURCES: EngineSource[] = ["smc", "mean_reversion", "trend_continuation"];
 
 const POLL_INTERVAL_MS = 10000;
 
@@ -94,7 +98,7 @@ function HistoryEntryRow({ entry }: { entry: EvaluationLogEntry }) {
  * live card above it (which only ever shows the LATEST evaluation, overwritten on the
  * next candle close). Answers "what did this signal actually go through an hour/a day
  * ago", which nothing else on the dashboard can. */
-function HistoryToggle({ pair, source }: { pair: Pair; source: "smc" | "mean_reversion" | "trend_continuation" }) {
+function HistoryToggle({ pair, source }: { pair: Pair; source: EngineSource }) {
   const [open, setOpen] = useState(false);
   const [entries, setEntries] = useState<EvaluationLogEntry[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -154,7 +158,7 @@ function ExecutionStatus({ trade }: { trade: ExecutedTrade | undefined }) {
  * which already joins predictions/signals/executedTrades. Nothing new is invented here;
  * this only surfaces what already exists in one scannable place.
  */
-function EngineRow({ pair, source, data }: { pair: Pair; source: "smc" | "mean_reversion" | "trend_continuation"; data: SignalsResponse }) {
+function EngineRow({ pair, source, data }: { pair: Pair; source: EngineSource; data: SignalsResponse }) {
   const update = latestForPair(data.predictions, pair, source);
   // /api/signals leaves out an engine the operator switched off, so its row disappears.
   if (!update && source !== "smc") return null;
@@ -208,14 +212,27 @@ export function SignalDiagnosticsPanel() {
 
   if (!data) return <div className="text-sm text-zinc-500">Loading…</div>;
 
+  // An engine that's off never evaluates, so SMC's row would sit at "evaluating…" forever.
+  const sources = ENGINE_SOURCES.filter((source) =>
+    source === "smc" ? data.smcOn !== false : data.predictions.some((p) => p.source === source)
+  );
+  if (sources.length === 0) {
+    return (
+      <p className="rounded-lg border border-white/10 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-400">
+        Only the London breakout trades now. It watches each pair from 8am to noon Nigeria time (07:00–11:00 UTC) on weekdays —
+        see the readiness checklist on the dashboard, and the London check-in message after each window.
+      </p>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3">
       {PAIRS.map((pair) => (
         <div key={pair} className="flex flex-col gap-1">
           <span className="font-semibold text-zinc-200">{pair}</span>
-          <EngineRow pair={pair} source="smc" data={data} />
-          <EngineRow pair={pair} source="mean_reversion" data={data} />
-          <EngineRow pair={pair} source="trend_continuation" data={data} />
+          {sources.map((source) => (
+            <EngineRow key={source} pair={pair} source={source} data={data} />
+          ))}
         </div>
       ))}
     </div>
