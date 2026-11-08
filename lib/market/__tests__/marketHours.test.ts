@@ -37,6 +37,15 @@ describe("isMarketClosed", () => {
     expect(isMarketClosed("USOIL", wednesday)).toBe(false);
   });
 
+  it("closes oil for its daily 5-6pm NY break, so it reopens Sunday an hour after forex", () => {
+    const sundayForexOpen = Date.UTC(2024, 0, 7, 22, 30); // 5:30pm NY Sunday
+    expect(isMarketClosed("EUR/USD", sundayForexOpen)).toBe(false);
+    expect(isMarketClosed("USOIL", sundayForexOpen)).toBe(true);
+    expect(isMarketClosed("USOIL", Date.UTC(2024, 0, 7, 23, 0))).toBe(false); // 6pm NY
+    expect(isMarketClosed("USOIL", Date.UTC(2024, 0, 3, 22, 15))).toBe(true); // Wednesday's break
+    expect(isMarketClosed("USOIL", Date.UTC(2024, 0, 3, 21, 59))).toBe(false);
+  });
+
   it("never treats crypto as closed", () => {
     const sat = Date.UTC(2024, 0, 6, 12, 0);
     expect(isMarketClosed("BTC/USD", sat)).toBe(false);

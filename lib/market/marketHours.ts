@@ -1,5 +1,5 @@
 import type { Pair } from "./types";
-import { isCrypto, isStock, isVolatilityIndex } from "./symbols";
+import { isCommodity, isCrypto, isStock, isVolatilityIndex } from "./symbols";
 import { isTickStale } from "./marketHealth";
 
 // Standard forex/metals/oil weekly session: opens Sunday 5pm New York time, closes
@@ -52,6 +52,10 @@ function isForexWeeklyClose(utcMs: number): boolean {
 export function isMarketClosed(pair: Pair, utcMs: number, lastTickMs?: number | null): boolean {
   if (isCrypto(pair) || isVolatilityIndex(pair)) return false;
   if (isStock(pair)) return isTickStale(lastTickMs, utcMs);
+  // Oil (EBC's XTIUSD) also pauses 5-6pm NY every day, so it reopens Sunday an hour after
+  // forex. Seen in the live 15m feed 2026-11-08: every day's last bar 21:45 UTC, next 23:00.
+  // Without this the health check flagged oil "stale" for the first half hour after each reopen.
+  if (isCommodity(pair) && nyWeekdayAndHour(utcMs).hour === 17) return true;
   return isForexWeeklyClose(utcMs);
 }
 
