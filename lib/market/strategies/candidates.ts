@@ -152,6 +152,9 @@ export interface LondonVariant {
   trendFilter?: boolean;
   /** Take half at 1x the stop and run the rest to 2x (set takeProfit/takeProfit2 that way). */
   twoTargets?: boolean;
+  /** Put the stop this fraction of the way to the range's far side (0.5 = halfway), the
+   * target staying LONDON_REWARD_RISK times the new, tighter stop (2026-11-08 test). */
+  stopFraction?: number;
 }
 
 /** evaluateLondonBreakout with a LondonVariant's filters applied on top. */
@@ -168,6 +171,12 @@ export function londonBreakoutVariant(variant: LondonVariant) {
     if (variant.trendFilter) {
       const trend = emaTrendDirection(higher.d1);
       if ((s.direction === "long" && trend !== "bullish") || (s.direction === "short" && trend !== "bearish")) return NO_SETUP;
+    }
+    if (variant.stopFraction !== undefined) {
+      const sign = s.direction === "long" ? 1 : -1;
+      const risk = variant.stopFraction * range;
+      const target = s.entry + sign * LONDON_REWARD_RISK * risk;
+      return { status: "signal", signal: { ...s, stopLoss: s.entry - sign * risk, takeProfit: target, takeProfit2: target } };
     }
     if (variant.twoTargets) {
       const sign = s.direction === "long" ? 1 : -1;

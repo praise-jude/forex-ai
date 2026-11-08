@@ -53,6 +53,7 @@ yarn-error.log*
 # weekly/daily performance digest's last-sent marker (runtime state, not source)
 .weekly-digest-state.json
 .daily-digest-state.json
+.london-check-in-state.json
 
 # JUDE's persisted conversation history (runtime state, not source -- contains user chat content)
 .chat-history.json

@@ -21,6 +21,7 @@ import { startRollingCorrelation } from "./rollingCorrelation";
 import { startPositionManager } from "./positionManager";
 import { startPositionInvalidation } from "./positionInvalidation";
 import { startWeeklyDigest } from "./weeklyDigest";
+import { startLondonCheckIn } from "./londonCheckIn";
 import { startDailyDigest } from "./dailyDigest";
 import { startHourlyActivitySummary } from "./hourlyActivitySummary";
 import { startSessionAlerts } from "./sessionAlerts";
@@ -180,6 +181,7 @@ export function startMarketEngine(): void {
   startPositionManager();
   startPositionInvalidation();
   startWeeklyDigest();
+  startLondonCheckIn();
   startDailyDigest();
   startHourlyActivitySummary();
   startSessionAlerts();
