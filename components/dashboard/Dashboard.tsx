@@ -32,6 +32,7 @@ import { BeginnerToolsPanel } from "./HabitsCard";
 import { HandsOffGate } from "./HandsOffLock";
 import { LondonRangeCard } from "./LondonRangeCard";
 import { LondonScorecardCard } from "./LondonScorecardCard";
+import { MarketTypePanel } from "./MarketTypePanel";
 import type { StreamSubscribe } from "./PriceChart";
 import { ExplainTradePanel, useExplainModes } from "./ExplainTradePanel";
 import { MANUAL_PLAN_EVENT, SHOW_PLAN_ON_CHART_EVENT, type ManualPlan } from "./manualPlan";
@@ -331,6 +332,7 @@ export function Dashboard() {
       <VoiceAssistantPanel {...voice} />
       {smcOn && <AutopilotStatus predictions={flatPredictions} signals={signals} marketsMonitored={PAIRS.length} />}
       <LondonScorecardCard />
+      <MarketTypePanel />
       {smcOn && <ClosestToFiringPanel predictions={flatPredictions} />}
       <HandsOffGate>
         <LondonRangeCard />
