@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Forex AI — JUDE Trading Assistant",
-  description: "SMC signal dashboard with the JUDE voice trade assistant, MetaApi/Exness execution, and an AI risk guardian.",
+  description: "Forex autopilot dashboard with the JUDE voice trade assistant, MetaApi/Exness execution, and an AI risk guardian.",
   appleWebApp: { title: "Forex AI", statusBarStyle: "black-translucent" },
 };
 

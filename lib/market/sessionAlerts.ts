@@ -1,6 +1,7 @@
 import { isKillzone } from "./sessions";
 import { sendNotification } from "./pushNotifier";
-import { computeTradingReadiness, readinessChecklistText } from "./tradingReadiness";
+import { isEngineOn } from "./signalVisibility";
+import { computeTradingReadiness, londonWindowOpen, readinessChecklistText } from "./tradingReadiness";
 
 // How often the killzone boundary is re-checked. Session windows only ever change on a
 // clock-hour boundary (see sessions.ts's LONDON/NEW_YORK configs), so this only needs to
@@ -35,7 +36,11 @@ const state: SessionAlertState = g[globalKey] ?? (g[globalKey] = { started: fals
  * so a London->NY handoff isn't actually new information worth a separate ping.
  */
 function checkSessionTransition(): void {
-  const nowKillzone = isKillzone(Date.now());
+  const now = Date.now();
+  // With SMC off the only trading window is the London breakout's (2026-11-09: this still
+  // announced SMC's killzone and "your FX and gold pairs" after both were gone).
+  const smc = isEngineOn("smc");
+  const nowKillzone = smc ? isKillzone(now) : londonWindowOpen(now);
   const wasKillzone = state.lastIsKillzone;
   state.lastIsKillzone = nowKillzone;
 
@@ -48,13 +53,15 @@ function checkSessionTransition(): void {
     void sendNotification({
       category: "session_alert",
       title: readiness.ready ? "JUDE AI — Session open: ready to trade ✅" : "JUDE AI — Session open: NOT ready to trade ❌",
-      body: `London/New York hours just opened -- SMC is watching your FX and gold pairs.\n${readinessChecklistText(readiness)}`,
+      body: `${smc ? "London/New York hours just opened -- SMC is watching your pairs." : "The London breakout window just opened (until 11:00 UTC, noon Nigeria time)."}\n${readinessChecklistText(readiness)}`,
     });
   } else {
     void sendNotification({
       category: "session_alert",
-      title: "JUDE AI — Killzone closed",
-      body: "Today's killzone window just closed -- SMC won't fire new FX/gold signals until it reopens. BTC/USD is unaffected (crypto trades 24/7).",
+      title: smc ? "JUDE AI — Killzone closed" : "JUDE AI — London window closed",
+      body: smc
+        ? "Today's killzone window just closed -- SMC won't fire new signals until it reopens."
+        : "The London breakout window just closed -- no new autopilot trades until 8am Nigeria time on the next weekday. The London check-in follows shortly.",
     });
   }
 }

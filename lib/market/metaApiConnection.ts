@@ -1205,6 +1205,8 @@ function recordJournalOutcome(pair: Pair, deal: ClosedDealEvent, accountKey: Acc
 // and fires the notification, on the operator's own explicit "wait for real data"
 // decision so that wait has visible progress instead of requiring a manual Settings check.
 function checkCalibrationMilestone(): void {
+  // The tiers it counts are SMC's; nothing to report while SMC is off.
+  if (!isEngineOn("smc")) return;
   const minSamples = defaultCalibrationMinSamples();
   const buckets = getConfidenceCalibration(tradeJournal.all(), minSamples);
   for (const notification of calibrationMilestoneNotifications(buckets, minSamples)) {

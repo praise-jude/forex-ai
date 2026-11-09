@@ -14,7 +14,7 @@ import { isEngineOn } from "./signalVisibility";
 import { PAIRS, type Pair, type SignalSource } from "./types";
 
 /** The London breakout's trading window: 07:00-10:59 UTC on weekdays (candidates.ts). */
-function londonWindowOpen(now: number): boolean {
+export function londonWindowOpen(now: number): boolean {
   const date = new Date(now);
   const day = date.getUTCDay();
   return day >= 1 && day <= 5 && date.getUTCHours() >= 7 && date.getUTCHours() < 11;

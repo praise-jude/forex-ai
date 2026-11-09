@@ -90,7 +90,7 @@ export function DemoTestTradeControl({ demoConfigured }: { demoConfigured: boole
   return (
     <div className="flex flex-col gap-2">
       <p className="text-xs text-zinc-500">
-        Proves the real signal → risk-check → sizing → broker pipeline works, independent of whether SMC/the range engine currently find a
+        Proves the real signal → risk-check → sizing → broker pipeline works, independent of whether the autopilot currently finds a
         qualifying setup.
       </p>
       <div className="flex flex-wrap items-center gap-2">

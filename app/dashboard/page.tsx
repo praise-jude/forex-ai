@@ -22,7 +22,7 @@ export default function DashboardPage() {
       <header className="flex flex-col gap-3 border-b border-white/10 px-4 py-4 sm:px-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-lg font-semibold">Forex AI &mdash; SMC Signals</h1>
+            <h1 className="text-lg font-semibold">Forex AI &mdash; Autopilot</h1>
             <p className="text-sm text-zinc-500">
               Confirmation Mode (default): every trade is proposed, never placed, until you explicitly approve it &middot;
               DEMO/LIVE modes auto-execute confirmed signals with no click &middot; manual approval always targets the account
