@@ -20,7 +20,7 @@ import { getExecutionPolicy } from "./executionPolicy";
 import { getOptionalDb } from "../db/optionalClient";
 import { getAutoExecutionActivity } from "./autoExecutionActivity";
 import { isMarketClosed } from "./marketHours";
-import { isFromDisabledEngine } from "./signalVisibility";
+import { isEngineOn, isFromDisabledEngine } from "./signalVisibility";
 import { TIMEFRAME_MS } from "./timeframes";
 
 // A real, repeated source of false alarm tonight (2026-09-11): every restart -- and
@@ -283,7 +283,15 @@ function checkAutoExecutionActivity(): MaintenanceSection {
   const activity = getAutoExecutionActivity();
   const now = Date.now();
 
-  if (activity.signalsSeen === 0) {
+  if (activity.signalsSeen === 0 && !isEngineOn("smc")) {
+    // The London breakout signals only on a real break, 07:00-11:00 UTC on weekdays, so
+    // hours of silence are normal (2026-11-09: this warned at 3am after a restart).
+    items.push({
+      label: "Signals reaching auto-execution",
+      status: "not_configured",
+      detail: `No signal yet since restart (${minutesSinceBoot(now)} min). Normal: the London breakout only signals when a pair breaks its range, 8am–noon Nigeria time on weekdays.`,
+    });
+  } else if (activity.signalsSeen === 0) {
     const warmingUp = stillWithinWarmup(now);
     items.push({
       label: "Signals reaching auto-execution",
