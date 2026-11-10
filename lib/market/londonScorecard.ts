@@ -4,12 +4,13 @@ import { BREAKOUT_SIGNAL_ID_PREFIX } from "./strategies/candidates";
 /**
  * The London breakout's live scorecard against its honest backtest (operator request
  * 2026-11-07): is it doing in real trading what the test said it would? The test
- * (_backtest-london-pairs.ts / _backtest-new-strategies.ts, 180 days) expected roughly a 43%
- * win rate, +0.05R per trade and a profit factor of about 1.07 -- a thin edge, so it says
- * "too early" until enough trades have closed to tell luck from a real drift.
+ * re-run 2026-11-10 with the live settings (correlation cap on, five pairs, 180 days: 242
+ * trades) expected roughly a 46% win rate, +0.10R per trade and a profit factor of about
+ * 1.18 -- a thin edge, so it says "too early" until enough trades have closed to tell luck
+ * from a real drift.
  */
 
-export const TEST_EXPECTATION = { winRatePct: 43, averageR: 0.05, profitFactor: 1.07 };
+export const TEST_EXPECTATION = { winRatePct: 46, averageR: 0.1, profitFactor: 1.18 };
 export const SCORECARD_MIN_TRADES = 20;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
