@@ -45,6 +45,8 @@ async function persistFilled(record: ExecutedTrade): Promise<void> {
       brokerPositionId: record.brokerPositionId,
       brokerOrderId: record.brokerOrderId,
       filledAt: record.filledAt !== undefined ? new Date(record.filledAt) : undefined,
+      // Cleared for a fill found after a lost-reply "rejection" (see lostFillRecovery.ts).
+      rejectReason: null,
     })
     .where(eq(executedTradesTable.id, record.id));
 }
@@ -175,6 +177,7 @@ class PositionStore {
     record.brokerPositionId = update.brokerPositionId;
     record.brokerOrderId = update.brokerOrderId;
     record.filledAt = update.filledAt;
+    record.rejectReason = undefined;
     void persistFilled(record).catch((error: unknown) => {
       console.error(`[positionStore] failed to persist fill ${record.id}:`, error);
     });
