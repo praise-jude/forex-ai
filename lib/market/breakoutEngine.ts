@@ -42,6 +42,16 @@ type GlobalWithState = typeof globalThis & { [globalKey]?: State };
 const g = globalThis as GlobalWithState;
 const state: State = g[globalKey] ?? (g[globalKey] = { started: false, lastEvaluated: new Map() });
 
+/** Pure. The signal id, the same however often a bar is re-evaluated, so positionStore's
+ * hasExecuted() guard holds. London trades once per pair, direction and UTC day, as tested;
+ * on 2026-11-10 a random id let GBP/USD short three times: a bar frozen by a broker
+ * disconnect fired at 09:15, the corrected data fired again at 09:45, and a deploy restart
+ * re-evaluated that 09:45 bar at 09:48. */
+export function breakoutSignalId(source: BreakoutStrategy["source"], pair: Pair, direction: "long" | "short", barTime: number): string {
+  const when = source === "london_breakout" ? new Date(barTime).toISOString().slice(0, 10) : String(barTime);
+  return `${BREAKOUT_SIGNAL_ID_PREFIX}${source}-${pair.replace("/", "")}-${direction}-${when}`;
+}
+
 /** Pure. The newest closed bar's open time, when it closed within `maxLatenessMs` and hasn't
  * been evaluated yet; otherwise null. */
 export function barToEvaluate(barTimes: number[], lastEvaluated: number | undefined, now: number, barMs: number, maxLatenessMs: number): number | null {
@@ -74,7 +84,8 @@ function checkOnce(now: number): void {
       );
       void logEvaluation(pair, strategy.timeframe, strategy.source, evaluation, now);
       if (evaluation.status === "signal") {
-        const signal = { ...evaluation.signal, id: `${BREAKOUT_SIGNAL_ID_PREFIX}${evaluation.signal.id}`, source: strategy.source, createdAt: now };
+        const id = breakoutSignalId(strategy.source, pair, evaluation.signal.direction, barTime);
+        const signal = { ...evaluation.signal, id, source: strategy.source, createdAt: now };
         console.log(`[breakout] ${strategy.source} ${pair} ${signal.direction} at ${signal.entry} (stop ${signal.stopLoss}, target ${signal.takeProfit})`);
         publishSignal(signal);
       }
