@@ -46,7 +46,8 @@ export type RiskBlockCode =
   | "stale_price"
   | "limit_order_waiting"
   | "wide_spread"
-  | "correlated_exposure";
+  | "correlated_exposure"
+  | "pair_already_open";
 
 function computeDrawdownPct(startOfDayEquity: number, currentEquity: number): number {
   if (startOfDayEquity <= 0) return 0;

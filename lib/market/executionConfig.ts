@@ -20,6 +20,9 @@ export interface ExecutionConfig {
   autopilotSources: string[];
   /** Off by default: breakout trades skip the correlation cap, as the backtest did. */
   breakoutCorrelationCapEnabled: boolean;
+  /** On by default (operator request 2026-11-10): no new breakout trade on a pair while an
+   * autopilot trade on it is still open. Untested in the backtest, which allowed both. */
+  breakoutOneOpenPerPair: boolean;
   maxConcurrentPositions: number;
   /** See riskManager.ts's checkCorrelatedExposure / pairCorrelation.ts -- how many
    * already-open positions may share the same implied directional bet (e.g. EUR/USD
@@ -186,6 +189,7 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     limitEntryEnabled: envBoolean(`${prefix}LIMIT_ENTRY_ENABLED`, false),
     limitEntryBars: envNumber(`${prefix}LIMIT_ENTRY_BARS`, 2),
     breakoutCorrelationCapEnabled: envBoolean(`${prefix}BREAKOUT_CORRELATION_CAP_ENABLED`, false),
+    breakoutOneOpenPerPair: envBoolean(`${prefix}BREAKOUT_ONE_OPEN_PER_PAIR`, true),
     autopilotSources: (process.env[`${prefix}AUTOPILOT_SOURCES`] ?? "")
       .split(",")
       .map((s) => s.trim())

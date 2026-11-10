@@ -192,6 +192,20 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
     console.log(`[execution] ${signal.pair} ${signal.id} (${accountKey}): ${correlationCheck.reason}`);
   }
 
+  // One open autopilot trade per pair (operator request 2026-11-10, after holding yesterday's
+  // AUD/USD long beside today's short). The operator's own trades don't count.
+  if (signal.id.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) && config.breakoutOneOpenPerPair) {
+    const ownOpen = getOpenPositions(accountKey).find((position) => {
+      const ownerSignalId = position.pair === signal.pair ? positionStore.signalIdForBrokerPosition(position.id) : undefined;
+      return ownerSignalId !== undefined && !ownerSignalId.startsWith("manual-");
+    });
+    if (ownOpen) {
+      const reason = `an autopilot ${ownOpen.direction} on ${signal.pair} is still open`;
+      console.log(`[execution] skip ${signal.pair} ${signal.id} (${accountKey}): ${reason}`);
+      return { status: "blocked", code: "pair_already_open", reason };
+    }
+  }
+
   // Applies to every execution path (button and voice alike), not just voice -- but
   // matters most there, since a spoken confirmation round trip leaves more time for the
   // price to drift from the signal's entry than an immediate button click does.

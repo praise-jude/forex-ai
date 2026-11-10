@@ -64,6 +64,19 @@ describe("attemptExecution -- breakout sizing", () => {
     openPositions = [];
   });
 
+  it("skips a breakout while an autopilot trade on the same pair is still open, not the operator's own", async () => {
+    expect((await runGbp("breakout-gbp-own")).status).toBe("filled"); // broker position "888"
+    const open = (id: string) => [{ id, pair: "GBP/USD", direction: "long", lots: 0.01, openPrice: 1.348, currentPrice: 1.348, profit: 0 }];
+    openPositions = open("888");
+    expect(await runGbp("breakout-gbp-again")).toMatchObject({ status: "blocked", code: "pair_already_open" });
+    openPositions = open("999");
+    expect((await runGbp("breakout-gbp-beside-manual")).status).toBe("filled");
+    openPositions = open("888");
+    vi.stubEnv("BREAKOUT_ONE_OPEN_PER_PAIR", "false");
+    expect((await runGbp("breakout-gbp-switched-off")).status).toBe("filled");
+    openPositions = [];
+  });
+
   it("places a breakout at the broker minimum when plain risk is a little under it", async () => {
     const result = await runGbp("breakout-gbp-1");
     expect(result.status).toBe("filled");
