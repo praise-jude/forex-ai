@@ -12,9 +12,7 @@ export type MarketSessionId = "sydney" | "tokyo" | "london" | "newyork";
 interface SessionConfig {
   id: MarketSessionId;
   label: string;
-  /** IANA zone for a DST-aware local-hour window, or null for a fixed UTC window
-   * (Tokyo -- Japan doesn't observe daylight saving, so a fixed UTC window is accurate
-   * and simpler, same reasoning sessions.ts uses for its own Asia window). */
+  /** IANA zone for a local-hour window, or null for a fixed UTC window. */
   timeZone: string | null;
   /** Local (or UTC, if timeZone is null) start/end hour. `endHour < startHour` expresses
    * a window that crosses midnight (none of the four does now; kept for safety). */
@@ -27,7 +25,9 @@ const SESSIONS: SessionConfig[] = [
   // 07:00-16:00 Sydney time. It was 22:00-07:00 Sydney time until 2026-11-08 -- the
   // usual "22:00-07:00" quote is in UTC, so the panel showed Sydney open over London's lunch.
   { id: "sydney", label: "Sydney", timeZone: "Australia/Sydney", startHour: 7, endHour: 16, currencies: ["AUD", "NZD"] },
-  { id: "tokyo", label: "Tokyo", timeZone: null, startHour: 0, endHour: 9, currencies: ["JPY", "AUD", "NZD"] },
+  // 09:00-18:00 Tokyo time (no daylight saving). Was a 00:00-09:00 UTC window until
+  // 2026-11-10: same hours, but the panel labelled them "Local session 00:00 - 09:00".
+  { id: "tokyo", label: "Tokyo", timeZone: "Asia/Tokyo", startHour: 9, endHour: 18, currencies: ["JPY", "AUD", "NZD"] },
   { id: "london", label: "London", timeZone: "Europe/London", startHour: 8, endHour: 17, currencies: ["GBP", "EUR", "CHF"] },
   { id: "newyork", label: "New York", timeZone: "America/New_York", startHour: 8, endHour: 17, currencies: ["USD", "CAD"] },
 ];

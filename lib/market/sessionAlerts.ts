@@ -79,8 +79,10 @@ export function resetSessionAlertsForTests(): void {
   state.lastIsKillzone = undefined;
 }
 
-/** Exported for the /api/session-status route (and any other reader) -- the exact same
- * live killzone read this module's own interval uses, just without any state tracking. */
+/** Exported for the /api/session-status route (the dashboard voice) -- the exact same window
+ * this module's own interval announces: SMC's killzone while SMC is on, else the London
+ * breakout window (2026-11-10: the voice still spoke SMC's killzone after it was off). */
 export function currentKillzoneStatus(): { isKillzone: boolean } {
-  return { isKillzone: isKillzone(Date.now()) };
+  const now = Date.now();
+  return { isKillzone: isEngineOn("smc") ? isKillzone(now) : londonWindowOpen(now) };
 }

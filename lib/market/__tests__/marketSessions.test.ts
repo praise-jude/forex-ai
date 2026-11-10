@@ -70,13 +70,15 @@ describe("marketSessions", () => {
     });
   });
 
-  describe("Tokyo -- no DST, fixed UTC window", () => {
-    it("is open at 01:00 UTC regardless of the time of year", () => {
+  describe("Tokyo -- 09:00-18:00 Tokyo time, no DST", () => {
+    it("is open at 01:00 UTC regardless of the time of year, labelled in Tokyo time", () => {
       const winterMs = Date.UTC(2026, 0, 15, 1, 0, 0);
       const summerMs = Date.UTC(2026, 6, 15, 1, 0, 0);
       expect(getSessionStatus("tokyo", winterMs).isOpen).toBe(true);
       expect(getSessionStatus("tokyo", summerMs).isOpen).toBe(true);
-      expect(getSessionStatus("tokyo", winterMs).localWindowLabel).toBe(getSessionStatus("tokyo", summerMs).localWindowLabel);
+      expect(getSessionStatus("tokyo", winterMs).localWindowLabel).toBe("09:00 - 18:00");
+      expect(getSessionStatus("tokyo", Date.UTC(2026, 0, 15, 8, 59)).isOpen).toBe(true);
+      expect(getSessionStatus("tokyo", Date.UTC(2026, 0, 15, 9, 0)).isOpen).toBe(false);
     });
 
     it("is closed at 12:00 UTC regardless of the time of year", () => {
