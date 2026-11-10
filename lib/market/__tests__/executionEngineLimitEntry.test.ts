@@ -51,20 +51,39 @@ describe("attemptExecution -- breakout sizing", () => {
     return attemptExecution(buildSignal({ id, pair: "GBP/USD", entry: 1.34816, stopLoss: 1.34263, takeProfit: 1.35646, takeProfit2: 1.35646 }), "live");
   }
 
-  it("lets a breakout through the correlation cap, as the backtest did, unless switched back on", async () => {
+  it("holds a breakout to the correlation cap by default, and lets it through when switched off", async () => {
     const { priceStore } = await import("../priceStore");
     const { attemptExecution } = await import("../executionEngine");
     vi.stubEnv("MAX_CORRELATED_POSITIONS", "1");
     openPositions = [{ id: "1", pair: "GBP/USD", direction: "short", lots: 0.02, openPrice: 1.347, currentPrice: 1.346, profit: 1 }];
     priceStore.set({ pair: "EUR/USD", time: Date.now(), bid: 1.1233, ask: 1.12334 });
     const eurShort = (id: string) => buildSignal({ id, pair: "EUR/USD", direction: "short", entry: 1.1233, stopLoss: 1.12677, takeProfit: 1.1181, takeProfit2: 1.1181 });
-    expect((await attemptExecution(eurShort("breakout-eur-1"), "live")).status).toBe("filled");
-    vi.stubEnv("BREAKOUT_CORRELATION_CAP_ENABLED", "true");
-    expect(await attemptExecution(eurShort("breakout-eur-2"), "live")).toMatchObject({ status: "blocked", code: "correlated_exposure" });
+    expect(await attemptExecution(eurShort("breakout-eur-1"), "live")).toMatchObject({ status: "blocked", code: "correlated_exposure" });
+    vi.stubEnv("BREAKOUT_CORRELATION_CAP_ENABLED", "false");
+    expect((await attemptExecution(eurShort("breakout-eur-2"), "live")).status).toBe("filled");
     openPositions = [];
   });
 
-  it("skips a breakout while an autopilot trade on the same pair is still open, not the operator's own", async () => {
+  it("sizes a correlated breakout down by the cap's multiplier, never back up to the broker minimum", async () => {
+    const { priceStore } = await import("../priceStore");
+    const { attemptExecution } = await import("../executionEngine");
+    vi.stubEnv("RISK_PER_TRADE_PCT", "10");
+    vi.stubEnv("MAX_CORRELATED_POSITIONS", "5");
+    priceStore.set({ pair: "EUR/USD", time: Date.now(), bid: 1.1233, ask: 1.12334 });
+    const eurShort = (id: string) => buildSignal({ id, pair: "EUR/USD", direction: "short", entry: 1.1233, stopLoss: 1.12677, takeProfit: 1.1181, takeProfit2: 1.1181 });
+    openPositions = [];
+    await attemptExecution(eurShort("breakout-eur-alone"), "live");
+    const alone = mockPlaceMarketOrder.mock.calls.at(-1)?.[2] as number;
+    openPositions = [{ id: "1", pair: "GBP/USD", direction: "short", lots: 0.02, openPrice: 1.347, currentPrice: 1.346, profit: 1 }];
+    await attemptExecution(eurShort("breakout-eur-beside-gbp"), "live");
+    const beside = mockPlaceMarketOrder.mock.calls.at(-1)?.[2] as number;
+    expect(beside).toBeLessThan(alone);
+    openPositions = [];
+  });
+
+  it("when switched on, skips a breakout while an autopilot trade on the same pair is open, not the operator's own", async () => {
+    vi.stubEnv("BREAKOUT_ONE_OPEN_PER_PAIR", "true");
+    vi.stubEnv("BREAKOUT_CORRELATION_CAP_ENABLED", "false");
     expect((await runGbp("breakout-gbp-own")).status).toBe("filled"); // broker position "888"
     const open = (id: string) => [{ id, pair: "GBP/USD", direction: "long", lots: 0.01, openPrice: 1.348, currentPrice: 1.348, profit: 0 }];
     openPositions = open("888");

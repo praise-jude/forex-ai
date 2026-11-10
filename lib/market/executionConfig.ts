@@ -18,10 +18,13 @@ export interface ExecutionConfig {
    * sources); empty means every engine, as before 2026-11-03. Set to "breakout_4h" once the
    * honest backtests showed SMC and Trend losing and the 4h breakout making money. */
   autopilotSources: string[];
-  /** Off by default: breakout trades skip the correlation cap, as the backtest did. */
+  /** On by default since 2026-11-10: the correlation cap (block + size-down) applies to breakout
+   * trades too. London backtest, all five pairs: 180 days +5.6R -> +24.7R, worst drawdown
+   * 38R -> 15R; 90 days +39.8R -> +23.3R but half the losses (130R -> 56R). */
   breakoutCorrelationCapEnabled: boolean;
-  /** On by default (operator request 2026-11-10): no new breakout trade on a pair while an
-   * autopilot trade on it is still open. Untested in the backtest, which allowed both. */
+  /** No new breakout trade on a pair while an autopilot trade on it is still open (operator
+   * request 2026-11-10). Off by default: it lowered profit in both windows (90 days +39.8R ->
+   * +10.6R, 180 days +5.6R -> 0R). */
   breakoutOneOpenPerPair: boolean;
   maxConcurrentPositions: number;
   /** See riskManager.ts's checkCorrelatedExposure / pairCorrelation.ts -- how many
@@ -188,8 +191,8 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     autopilotMinLotMaxRiskPct: envNumber(`${prefix}AUTOPILOT_MIN_LOT_MAX_RISK_PCT`, 2),
     limitEntryEnabled: envBoolean(`${prefix}LIMIT_ENTRY_ENABLED`, false),
     limitEntryBars: envNumber(`${prefix}LIMIT_ENTRY_BARS`, 2),
-    breakoutCorrelationCapEnabled: envBoolean(`${prefix}BREAKOUT_CORRELATION_CAP_ENABLED`, false),
-    breakoutOneOpenPerPair: envBoolean(`${prefix}BREAKOUT_ONE_OPEN_PER_PAIR`, true),
+    breakoutCorrelationCapEnabled: envBoolean(`${prefix}BREAKOUT_CORRELATION_CAP_ENABLED`, true),
+    breakoutOneOpenPerPair: envBoolean(`${prefix}BREAKOUT_ONE_OPEN_PER_PAIR`, false),
     autopilotSources: (process.env[`${prefix}AUTOPILOT_SOURCES`] ?? "")
       .split(",")
       .map((s) => s.trim())

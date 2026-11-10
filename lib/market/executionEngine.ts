@@ -171,9 +171,10 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   // configured cap), just per-correlation-group instead of whole-account -- see
   // pairCorrelation.ts. Separate from checkRiskLimits since it needs per-position
   // pair+direction, not just a count.
-  // Breakout trades follow the honest backtest, which had no correlation cap (operator choice
-  // 2026-11-05, after a London EUR/USD short was blocked beside a GBP/USD short). Turn the cap
-  // back on for them with BREAKOUT_CORRELATION_CAP_ENABLED.
+  // Breakout trades skipped the cap from 2026-11-05 (after a London EUR/USD short was blocked
+  // beside a GBP/USD short); back on by default since 2026-11-10 -- see executionConfig.ts's
+  // breakoutCorrelationCapEnabled for the backtest. BREAKOUT_CORRELATION_CAP_ENABLED=false
+  // turns it off again.
   const breakoutUncapped = signal.id.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) && !config.breakoutCorrelationCapEnabled;
   const correlationCheck =
     manualOverride || breakoutUncapped
@@ -319,13 +320,14 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
 
   // A breakout trade is sized at the plain configured risk, as the honest backtest was
   // (2026-11-04: on its first morning a London GBP/USD signal was shrunk below the broker
-  // minimum by journal-driven sizing learned from old manual trades, then skipped).
+  // minimum by journal-driven sizing learned from old manual trades, then skipped) -- times
+  // only the correlation cap's own size-down, which the 2026-11-10 backtest applied too.
   const plainSizing = signal.id.startsWith(BREAKOUT_SIGNAL_ID_PREFIX);
   const riskPct =
     riskPctOverride !== undefined && Number.isFinite(riskPctOverride) && riskPctOverride > 0
       ? riskPctOverride
       : plainSizing
-        ? config.riskPerTradePct
+        ? config.riskPerTradePct * correlationCheck.sizeMultiplier
         : confidenceAdjustedRiskPct(config.riskPerTradePct, signal.tier, config, calibration) *
         correlationCheck.sizeMultiplier *
         confluenceAdjustedMultiplier(signal.confluences, config, confluenceBreakdown) *
@@ -351,8 +353,12 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   // Autopilot counterpart of the manual floor above: same "never undo a safety shrink"
   // rule (only when de-escalation/adaptive sizing are inactive and no explicit override),
   // but bounded by config.autopilotMinLotMaxRiskPct instead of unbounded.
+  // Never rounds a correlation size-down back up to the broker minimum either.
   const autopilotMinLotCap =
-    signal.source !== "manual" && (manualSizingUnshrunk || plainSizing) && riskPctOverride === undefined && config.autopilotMinLotMaxRiskPct > 0
+    signal.source !== "manual" &&
+    (manualSizingUnshrunk || (plainSizing && correlationCheck.sizeMultiplier === 1)) &&
+    riskPctOverride === undefined &&
+    config.autopilotMinLotMaxRiskPct > 0
       ? config.autopilotMinLotMaxRiskPct
       : undefined;
   const sizing = computeLotSize(signal, account.equity, riskPct, spec, undefined, signal.source === "manual" && manualSizingUnshrunk, autopilotMinLotCap);
