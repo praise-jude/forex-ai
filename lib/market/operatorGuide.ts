@@ -46,7 +46,7 @@ export const OPERATOR_GUIDE: GuideSection[] = [
       "\"Autopilot locked\" / daily loss limit: it stops for the rest of the day on purpose. Wait for the next day.",
       "\"MT5 disconnected\": wait — it reconnects by itself, usually within minutes.",
       "Never change your MT5 password while away — the autopilot can't log in until MetaApi gets the new one.",
-      "If you deposit or withdraw money, press \"I deposited / withdrew\" so the daily loss limit stays correct.",
+      "If you deposit or withdraw money, press \"I deposited/withdrew\" so the daily loss limit stays correct.",
     ],
   },
   {
