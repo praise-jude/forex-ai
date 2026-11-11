@@ -10,6 +10,7 @@ import { WhyNoTradeButton } from "@/components/dashboard/WhyNoTradeButton";
 import { EngineModeControl } from "@/components/dashboard/EngineModeControl";
 import { ExecutionPolicyControl } from "@/components/dashboard/ExecutionPolicyControl";
 import { RiskSettingControl } from "@/components/dashboard/RiskSettingControl";
+import { SameBetGuardControl } from "@/components/dashboard/SameBetGuardControl";
 import { ProfitGuardControl } from "@/components/dashboard/ProfitGuardControl";
 import { EngineTogglesControl } from "@/components/dashboard/EngineTogglesControl";
 import { MaintenanceControl } from "@/components/dashboard/MaintenanceControl";
@@ -56,6 +57,7 @@ export default function DashboardPage() {
           <AutopilotLockControl />
           <ExecutionPolicyControl />
           <RiskSettingControl />
+          <SameBetGuardControl />
           <ProfitGuardControl />
           <EngineTogglesControl />
           <MaintenanceControl />

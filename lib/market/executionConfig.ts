@@ -1,6 +1,7 @@
 import type { AccountKey } from "./types";
 import { getEngineToggleOverride } from "./engineToggles";
 import { getRiskPctOverride } from "./riskSetting";
+import { getSameBetOverride } from "./sameBetSetting";
 
 export interface ExecutionConfig {
   /** Manual approvals may bypass account-level circuit breakers when explicitly enabled. */
@@ -191,7 +192,7 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     autopilotMinLotMaxRiskPct: envNumber(`${prefix}AUTOPILOT_MIN_LOT_MAX_RISK_PCT`, 2),
     limitEntryEnabled: envBoolean(`${prefix}LIMIT_ENTRY_ENABLED`, false),
     limitEntryBars: envNumber(`${prefix}LIMIT_ENTRY_BARS`, 2),
-    breakoutCorrelationCapEnabled: envBoolean(`${prefix}BREAKOUT_CORRELATION_CAP_ENABLED`, false),
+    breakoutCorrelationCapEnabled: (account === "live" ? getSameBetOverride() : null) ?? envBoolean(`${prefix}BREAKOUT_CORRELATION_CAP_ENABLED`, false),
     breakoutOneOpenPerPair: envBoolean(`${prefix}BREAKOUT_ONE_OPEN_PER_PAIR`, false),
     autopilotSources: (process.env[`${prefix}AUTOPILOT_SOURCES`] ?? "")
       .split(",")

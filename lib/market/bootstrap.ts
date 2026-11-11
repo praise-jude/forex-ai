@@ -8,6 +8,7 @@ import { startEvaluationLogPruning, startEvaluationHealthMonitor } from "./evalu
 import { hydrateAutopilotLock } from "./autopilotLock";
 import { hydrateEngineToggles } from "./engineToggles";
 import { hydrateRiskSetting } from "./riskSetting";
+import { hydrateSameBetSetting } from "./sameBetSetting";
 import { startAutoExecutionListener } from "./autoExecutionListener";
 import { startManualIdeaAlerts } from "./manualIdeaAlerts";
 import { startProfitGuard } from "./profitGuard";
@@ -163,6 +164,9 @@ export function startMarketEngine(): void {
   // choice back to the env var default.
   hydrateRiskSetting().catch((error: unknown) => {
     console.error("[market] failed to hydrate dashboard risk setting:", error);
+  });
+  hydrateSameBetSetting().catch((error: unknown) => {
+    console.error("[market] failed to hydrate same-bet guard setting:", error);
   });
 
   hydrateEngineToggles().catch((error: unknown) => {
