@@ -9,7 +9,7 @@ import { getBacktestAccount, loadHistoricalRange, loadSymbolSpecs } from "./hist
 import { runBacktest, type BacktestBarResult, type RealisticSimConfig } from "./backtestEngine";
 import { evaluateRangeSignalForBacktest } from "../rangeEngine";
 import { evaluateTrendContinuationForBacktest } from "../trendContinuationEngine";
-import { evaluateBreakout4h, evaluateLondonBreakout, LONDON_REWARD_RISK } from "../strategies/candidates";
+import { evaluateBreakout4h, evaluateLondonBreakout, evaluateTokyoBreakout, LONDON_REWARD_RISK } from "../strategies/candidates";
 import { applyEarlyInvalidation } from "./backtestInvalidation";
 import { fetchHistoricalEconomicEvents, type EconomicEvent } from "../newsFilter";
 import { BACKTEST_ENGINE_LABEL, BACKTEST_ENGINE_TIMEFRAME, BACKTEST_TIMEFRAMES, DEFAULT_REALISTIC_SPREAD_FRACTION, MAX_LOOKBACK_DAYS, TREND_BACKTEST_TIMEFRAME, type BacktestEngine } from "./constants";
@@ -300,7 +300,7 @@ class BacktestRunner {
       // its planned entry, which made SMC look strong while it lost live. SMC and Trend now
       // enter only where live's drift rule would let them; the breakouts enter at the bar
       // close with a plain stop and target, the spread always charged, exactly as they trade.
-      const breakout = job.request.engine === "london_breakout" || job.request.engine === "breakout_4h";
+      const breakout = job.request.engine === "london_breakout" || job.request.engine === "tokyo_breakout" || job.request.engine === "breakout_4h";
       let realisticSim: RealisticSimConfig | undefined;
       let realisticSizing: RealisticSizingConfig | undefined;
       if (job.request.realistic || breakout) {
@@ -320,7 +320,11 @@ class BacktestRunner {
           spreadFractionOfStop: DEFAULT_REALISTIC_SPREAD_FRACTION,
           specs,
         };
-        realisticSizing = { specs, equity: DEFAULT_HYPOTHETICAL_EQUITY, riskPct: liveConfig.riskPerTradePct };
+        realisticSizing = {
+          specs,
+          equity: DEFAULT_HYPOTHETICAL_EQUITY,
+          riskPct: job.request.engine === "tokyo_breakout" ? liveConfig.tokyoRiskPerTradePct : liveConfig.riskPerTradePct,
+        };
       }
 
       for (const pair of job.request.pairs) {
@@ -359,11 +363,13 @@ class BacktestRunner {
                 ? evaluateTrendContinuationForBacktest
                 : job.request.engine === "london_breakout"
                   ? evaluateLondonBreakout
-                  : job.request.engine === "breakout_4h"
-                    ? evaluateBreakout4h
-                    : undefined,
+                  : job.request.engine === "tokyo_breakout"
+                    ? evaluateTokyoBreakout
+                    : job.request.engine === "breakout_4h"
+                      ? evaluateBreakout4h
+                      : undefined,
           entryModel: breakout ? "market_close" : "live_drift",
-          marketCloseRewardRisk: job.request.engine === "london_breakout" ? LONDON_REWARD_RISK : 2,
+          marketCloseRewardRisk: job.request.engine === "london_breakout" || job.request.engine === "tokyo_breakout" ? LONDON_REWARD_RISK : 2,
           maxSpreadFractionOfStop: loadExecutionConfig("live").maxSpreadFractionOfStop,
           onBar: (done, total) => {
             job.progress.barsEvaluated = done;

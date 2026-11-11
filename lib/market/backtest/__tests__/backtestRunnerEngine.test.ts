@@ -4,7 +4,7 @@ import { BACKTEST_ENGINE_CHOICES, BACKTEST_ENGINE_LABEL } from "../constants";
 
 describe("backtest engine choice", () => {
   it("offers the breakouts first, then SMC and Trend, and keeps a label for past Range runs", () => {
-    expect(BACKTEST_ENGINE_CHOICES).toEqual(["london_breakout", "breakout_4h", "smc", "trend_continuation"]);
+    expect(BACKTEST_ENGINE_CHOICES).toEqual(["london_breakout", "tokyo_breakout", "breakout_4h", "smc", "trend_continuation"]);
     expect(BACKTEST_ENGINE_LABEL.mean_reversion).toBe("Range engine");
   });
 

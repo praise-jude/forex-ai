@@ -13,7 +13,14 @@ function isTimeframe(value: unknown): value is Timeframe {
 }
 
 function isEngine(value: unknown): value is BacktestEngine {
-  return value === "smc" || value === "mean_reversion" || value === "trend_continuation" || value === "london_breakout" || value === "breakout_4h";
+  return (
+    value === "smc" ||
+    value === "mean_reversion" ||
+    value === "trend_continuation" ||
+    value === "london_breakout" ||
+    value === "tokyo_breakout" ||
+    value === "breakout_4h"
+  );
 }
 
 export async function GET() {
