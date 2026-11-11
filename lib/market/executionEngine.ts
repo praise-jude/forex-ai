@@ -172,10 +172,10 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   // configured cap), just per-correlation-group instead of whole-account -- see
   // pairCorrelation.ts. Separate from checkRiskLimits since it needs per-position
   // pair+direction, not just a count.
-  // Breakout trades skipped the cap from 2026-11-05 (after a London EUR/USD short was blocked
-  // beside a GBP/USD short); back on by default since 2026-11-10 -- see executionConfig.ts's
-  // breakoutCorrelationCapEnabled for the backtest. BREAKOUT_CORRELATION_CAP_ENABLED=false
-  // turns it off again.
+  // Breakout trades skip the cap by default (operator's choice, last made 2026-11-11 after it
+  // held back two same-dollar London signals) -- see executionConfig.ts's
+  // breakoutCorrelationCapEnabled for the backtest. BREAKOUT_CORRELATION_CAP_ENABLED=true
+  // turns it on.
   const breakoutUncapped = signal.id.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) && !config.breakoutCorrelationCapEnabled;
   const correlationCheck =
     manualOverride || breakoutUncapped

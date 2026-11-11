@@ -51,16 +51,16 @@ describe("attemptExecution -- breakout sizing", () => {
     return attemptExecution(buildSignal({ id, pair: "GBP/USD", entry: 1.34816, stopLoss: 1.34263, takeProfit: 1.35646, takeProfit2: 1.35646 }), "live");
   }
 
-  it("holds a breakout to the correlation cap by default, and lets it through when switched off", async () => {
+  it("lets a breakout through the correlation cap by default, and holds it when switched on", async () => {
     const { priceStore } = await import("../priceStore");
     const { attemptExecution } = await import("../executionEngine");
     vi.stubEnv("MAX_CORRELATED_POSITIONS", "1");
     openPositions = [{ id: "1", pair: "GBP/USD", direction: "short", lots: 0.02, openPrice: 1.347, currentPrice: 1.346, profit: 1 }];
     priceStore.set({ pair: "EUR/USD", time: Date.now(), bid: 1.1233, ask: 1.12334 });
     const eurShort = (id: string) => buildSignal({ id, pair: "EUR/USD", direction: "short", entry: 1.1233, stopLoss: 1.12677, takeProfit: 1.1181, takeProfit2: 1.1181 });
-    expect(await attemptExecution(eurShort("breakout-eur-1"), "live")).toMatchObject({ status: "blocked", code: "correlated_exposure" });
-    vi.stubEnv("BREAKOUT_CORRELATION_CAP_ENABLED", "false");
-    expect((await attemptExecution(eurShort("breakout-eur-2"), "live")).status).toBe("filled");
+    expect((await attemptExecution(eurShort("breakout-eur-1"), "live")).status).toBe("filled");
+    vi.stubEnv("BREAKOUT_CORRELATION_CAP_ENABLED", "true");
+    expect(await attemptExecution(eurShort("breakout-eur-2"), "live")).toMatchObject({ status: "blocked", code: "correlated_exposure" });
     openPositions = [];
   });
 
@@ -68,6 +68,7 @@ describe("attemptExecution -- breakout sizing", () => {
   it("says plainly that a breakout shrunk below the minimum by the cap duplicates an open trade", async () => {
     const { priceStore } = await import("../priceStore");
     const { attemptExecution } = await import("../executionEngine");
+    vi.stubEnv("BREAKOUT_CORRELATION_CAP_ENABLED", "true");
     vi.stubEnv("RISK_PER_TRADE_PCT", "1");
     vi.stubEnv("MAX_CORRELATED_POSITIONS", "2");
     openPositions = [{ id: "1", pair: "GBP/USD", direction: "short", lots: 0.02, openPrice: 1.333, currentPrice: 1.332, profit: 2 }];
@@ -81,6 +82,7 @@ describe("attemptExecution -- breakout sizing", () => {
   it("sizes a correlated breakout down by the cap's multiplier, never back up to the broker minimum", async () => {
     const { priceStore } = await import("../priceStore");
     const { attemptExecution } = await import("../executionEngine");
+    vi.stubEnv("BREAKOUT_CORRELATION_CAP_ENABLED", "true");
     vi.stubEnv("RISK_PER_TRADE_PCT", "10");
     vi.stubEnv("MAX_CORRELATED_POSITIONS", "5");
     priceStore.set({ pair: "EUR/USD", time: Date.now(), bid: 1.1233, ask: 1.12334 });
