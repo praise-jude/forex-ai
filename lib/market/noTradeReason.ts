@@ -185,9 +185,12 @@ const TREND_CONTINUATION_STAGES: { label: string; codes: NoTradeReason["code"][]
 // The 4h breakout (strategies/candidates.ts) has one test: a first close beyond the 20-bar range.
 const BREAKOUT_STAGES: { label: string; codes: NoTradeReason["code"][] }[] = [{ label: "Breakout", codes: ["no_setup"] }];
 
-export function pipelineStages(evaluation: SignalEvaluation, source: "smc" | "mean_reversion" | "trend_continuation" | "breakout_4h" | "london_breakout"): PipelineStage[] {
-  const order =
-    source === "smc" ? SMC_STAGES : source === "mean_reversion" ? RANGE_STAGES : source === "breakout_4h" || source === "london_breakout" ? BREAKOUT_STAGES : TREND_CONTINUATION_STAGES;
+export function pipelineStages(
+  evaluation: SignalEvaluation,
+  source: "smc" | "mean_reversion" | "trend_continuation" | "breakout_4h" | "london_breakout" | "tokyo_breakout"
+): PipelineStage[] {
+  const breakout = source === "breakout_4h" || source === "london_breakout" || source === "tokyo_breakout";
+  const order = source === "smc" ? SMC_STAGES : source === "mean_reversion" ? RANGE_STAGES : breakout ? BREAKOUT_STAGES : TREND_CONTINUATION_STAGES;
   if (evaluation.status === "signal") {
     return order.map((s) => ({ label: s.label, status: "pass" as const }));
   }

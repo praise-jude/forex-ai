@@ -219,8 +219,9 @@ export function SignalDiagnosticsPanel() {
   if (sources.length === 0) {
     return (
       <p className="rounded-lg border border-white/10 bg-zinc-800/60 px-3 py-2 text-sm text-zinc-400">
-        Only the London breakout trades now. It watches each pair from 8am to noon Nigeria time (07:00–11:00 UTC) on weekdays —
-        see the readiness checklist on the dashboard, and the London check-in message after each window.
+        Only the breakouts trade now: London from 8am to noon Nigeria time (07:00–11:00 UTC) and, while its switch is on, Tokyo
+        from 1am to 5am (00:00–04:00 UTC), on weekdays — see the readiness checklist on the dashboard, and the London check-in
+        message after each morning window.
       </p>
     );
   }

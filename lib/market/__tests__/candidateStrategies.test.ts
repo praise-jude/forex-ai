@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateBreakout4h, evaluateLondonBreakout, evaluatePullback1h } from "../strategies/candidates";
+import { evaluateBreakout4h, evaluateLondonBreakout, evaluatePullback1h, evaluateTokyoBreakout } from "../strategies/candidates";
 import type { Candle } from "../types";
 
 const MIN = 60_000;
@@ -24,6 +24,30 @@ describe("evaluateLondonBreakout", () => {
   it("does nothing inside the range or outside the London window", () => {
     expect(evaluateLondonBreakout([...asian, c(day + 7 * 60 * MIN, 1.101, 1.1015, 1.1005, 1.101)], "EUR/USD", "15m").status).toBe("no_trade");
     expect(evaluateLondonBreakout([...asian, c(day + 12 * 60 * MIN, 1.101, 1.103, 1.1005, 1.1028)], "EUR/USD", "15m").status).toBe("no_trade");
+  });
+});
+
+describe("evaluateTokyoBreakout", () => {
+  // day is Monday 2026-11-02 00:00 UTC; range bars 22:00-23:45 UTC the evening before.
+  const range = Array.from({ length: 8 }, (_, i) => c(day - 2 * 60 * MIN + i * 15 * MIN, 1.101, 1.102, 1.1, 1.101));
+
+  it("sells the first close below the evening range low, stop at its high, target 1.5R", () => {
+    const result = evaluateTokyoBreakout([...range, c(day + 60 * MIN, 1.1005, 1.101, 1.0994, 1.0996)], "EUR/USD", "15m");
+    expect(result.status).toBe("signal");
+    if (result.status === "signal") expect(result.signal).toMatchObject({ direction: "short", entry: 1.0996, stopLoss: 1.102 });
+  });
+
+  it("trades only the first break, only 00:00-03:59 UTC, only on weekdays", () => {
+    const first = c(day, 1.1005, 1.101, 1.0994, 1.0996);
+    expect(evaluateTokyoBreakout([...range, first, c(day + 15 * MIN, 1.0996, 1.0998, 1.099, 1.0992)], "EUR/USD", "15m").status).toBe("no_trade");
+    expect(evaluateTokyoBreakout([...range, c(day + 4 * 60 * MIN, 1.1005, 1.101, 1.0994, 1.0996)], "EUR/USD", "15m").status).toBe("no_trade");
+    const saturday = day + 5 * 24 * 60 * MIN;
+    const satRange = range.map((x) => ({ ...x, time: x.time + 5 * 24 * 60 * MIN }));
+    expect(evaluateTokyoBreakout([...satRange, c(saturday + 60 * MIN, 1.1005, 1.101, 1.0994, 1.0996)], "EUR/USD", "15m").status).toBe("no_trade");
+  });
+
+  it("needs most of the range's bars", () => {
+    expect(evaluateTokyoBreakout([...range.slice(0, 4), c(day + 60 * MIN, 1.1005, 1.101, 1.0994, 1.0996)], "EUR/USD", "15m").status).toBe("no_trade");
   });
 });
 

@@ -51,7 +51,7 @@ export interface TradingReadiness {
   checkedAt: number;
 }
 
-const ENGINE_LABEL: Partial<Record<SignalSource, string>> = { smc: "SMC", trend_continuation: "Trend", mean_reversion: "Range", breakout_4h: "4-hour breakout", london_breakout: "London breakout" };
+const ENGINE_LABEL: Partial<Record<SignalSource, string>> = { smc: "SMC", trend_continuation: "Trend", mean_reversion: "Range", breakout_4h: "4-hour breakout", london_breakout: "London breakout", tokyo_breakout: "Tokyo breakout" };
 
 function pairLines(pair: Pair, engines: SignalSource[]): string[] {
   return engines.map((source) => {

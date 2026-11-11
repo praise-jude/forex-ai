@@ -159,7 +159,8 @@ export function startAutoExecutionListener(): void {
       event.signal.source !== "mean_reversion" &&
       event.signal.source !== "trend_continuation" &&
       event.signal.source !== "breakout_4h" &&
-      event.signal.source !== "london_breakout"
+      event.signal.source !== "london_breakout" &&
+      event.signal.source !== "tokyo_breakout"
     )
       return;
 

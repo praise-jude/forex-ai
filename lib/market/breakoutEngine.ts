@@ -2,7 +2,7 @@ import { candleStore } from "./candleStore";
 import { logEvaluation } from "./evaluationLog";
 import { publishSignal } from "./signalPublisher";
 import { isEngineOn } from "./signalVisibility";
-import { BREAKOUT_SIGNAL_ID_PREFIX, evaluateBreakout4h, evaluateLondonBreakout } from "./strategies/candidates";
+import { BREAKOUT_SIGNAL_ID_PREFIX, evaluateBreakout4h, evaluateLondonBreakout, evaluateTokyoBreakout } from "./strategies/candidates";
 import { TIMEFRAME_MS } from "./timeframes";
 import { PAIRS, type Candle, type Pair, type SignalEvaluation, type Timeframe } from "./types";
 
@@ -12,6 +12,8 @@ import { PAIRS, type Candle, type Pair, type SignalEvaluation, type Timeframe } 
  * the bar close, real spread, plain stop and target):
  *   - london_breakout: the first close beyond the Asian range, 07:00-10:59 UTC, 15m bars,
  *     1.5x target (PF 1.12 / 1.06, worst drawdown 21R).
+ *   - tokyo_breakout (2026-11-11): the first close beyond the 22:00-23:59 UTC range,
+ *     00:00-03:59 UTC, 15m bars, 1.5x target, at its own small risk -- see evaluateTokyoBreakout.
  *   - breakout_4h: the first close beyond the 20-bar range on 4h bars, 2x target
  *     (PF 1.16 / 1.05, worst drawdown 44R).
  * Checks every pair once a minute for a newly closed bar rather than hooking a candle
@@ -21,7 +23,7 @@ import { PAIRS, type Candle, type Pair, type SignalEvaluation, type Timeframe } 
  */
 
 interface BreakoutStrategy {
-  source: "london_breakout" | "breakout_4h";
+  source: "london_breakout" | "tokyo_breakout" | "breakout_4h";
   timeframe: Timeframe;
   evaluate: (candles: Candle[], pair: Pair, timeframe: Timeframe) => SignalEvaluation;
   /** A bar older than this when first seen (say, just after a restart) is skipped, not
@@ -31,6 +33,7 @@ interface BreakoutStrategy {
 
 const STRATEGIES: BreakoutStrategy[] = [
   { source: "london_breakout", timeframe: "15m", evaluate: evaluateLondonBreakout, maxLatenessMs: 5 * 60_000 },
+  { source: "tokyo_breakout", timeframe: "15m", evaluate: evaluateTokyoBreakout, maxLatenessMs: 5 * 60_000 },
   { source: "breakout_4h", timeframe: "4h", evaluate: evaluateBreakout4h, maxLatenessMs: 30 * 60_000 },
 ];
 
@@ -48,7 +51,7 @@ const state: State = g[globalKey] ?? (g[globalKey] = { started: false, lastEvalu
  * disconnect fired at 09:15, the corrected data fired again at 09:45, and a deploy restart
  * re-evaluated that 09:45 bar at 09:48. */
 export function breakoutSignalId(source: BreakoutStrategy["source"], pair: Pair, direction: "long" | "short", barTime: number): string {
-  const when = source === "london_breakout" ? new Date(barTime).toISOString().slice(0, 10) : String(barTime);
+  const when = source === "breakout_4h" ? String(barTime) : new Date(barTime).toISOString().slice(0, 10);
   return `${BREAKOUT_SIGNAL_ID_PREFIX}${source}-${pair.replace("/", "")}-${direction}-${when}`;
 }
 

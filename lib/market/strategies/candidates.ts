@@ -14,6 +14,9 @@ import type { Candle, Pair, Signal, SignalEvaluation, Timeframe } from "../types
 
 /** Live breakout signals carry this id prefix, so positionManager.ts leaves them unmanaged. */
 export const BREAKOUT_SIGNAL_ID_PREFIX = "breakout-";
+/** Live Tokyo breakout signal ids (breakoutEngine.ts's breakoutSignalId), so London-only
+ * read-outs (scorecard, check-in) can leave them out. */
+export const TOKYO_SIGNAL_ID_PREFIX = `${BREAKOUT_SIGNAL_ID_PREFIX}tokyo_breakout-`;
 
 const NO_SETUP: SignalEvaluation = { status: "no_trade", reason: { code: "no_setup" } };
 const ATR_PERIOD = 14;
@@ -87,6 +90,40 @@ export function evaluateLondonBreakout(candles: Candle[], pair: Pair, timeframe:
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const TOKYO_RANGE_START_HOUR_UTC = 22;
+export const TOKYO_TRADE_END_HOUR_UTC = 4;
+
+/**
+ * Tokyo breakout, on 15m candles (operator request 2026-11-11: "London in the morning, Tokyo at
+ * night"). The range is the high and low of the bars opening 22:00-23:59 UTC the evening
+ * before; between 00:00 and 03:59 UTC on a weekday, the first close beyond it trades the break,
+ * stop on the far side, target LONDON_REWARD_RISK. Backtest (2026-11-11, five pairs, flat
+ * average spread): 90 days +17.0R, 180 days +19.3R, worst drawdown 21.5R -- but the older 90
+ * days made only +2.3R and the range spans the 22:00 rollover's wide spreads, so it trades at
+ * its own small risk (TOKYO_RISK_PER_TRADE_PCT).
+ */
+export function evaluateTokyoBreakout(candles: Candle[], pair: Pair, timeframe: Timeframe): SignalEvaluation {
+  const last = candles[candles.length - 1];
+  if (!last) return NO_SETUP;
+  const weekday = new Date(last.time).getUTCDay();
+  if (weekday === 0 || weekday === 6 || utcHour(last.time) >= TOKYO_TRADE_END_HOUR_UTC) return NO_SETUP;
+
+  const dayStart = Math.floor(last.time / DAY_MS) * DAY_MS;
+  const rangeStart = dayStart - (24 - TOKYO_RANGE_START_HOUR_UTC) * 60 * 60 * 1000;
+  const range = candles.filter((c) => c.time >= rangeStart && c.time < dayStart);
+  // At least 70% of the range's eight 15m bars, so a gap in the data doesn't make a fake range.
+  if (range.length < 5) return NO_SETUP;
+  const high = Math.max(...range.map((c) => c.high));
+  const low = Math.min(...range.map((c) => c.low));
+
+  const sessionSoFar = candles.filter((c) => c.time >= dayStart && c.time < last.time);
+  const brokeUp = sessionSoFar.some((c) => c.close > high);
+  const brokeDown = sessionSoFar.some((c) => c.close < low);
+  if (last.close > high && !brokeUp) return { status: "signal", signal: signal(pair, timeframe, "long", last.close, low, last.time, LONDON_REWARD_RISK) };
+  if (last.close < low && !brokeDown) return { status: "signal", signal: signal(pair, timeframe, "short", last.close, high, last.time, LONDON_REWARD_RISK) };
+  return NO_SETUP;
+}
 
 /** New York's UTC offset in hours: -4 in US summer time (second Sunday of March to the first
  * Sunday of November, from 2am local), -5 otherwise. */

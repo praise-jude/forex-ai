@@ -1,5 +1,5 @@
 import type { JournalEntry } from "./tradeJournal";
-import { BREAKOUT_SIGNAL_ID_PREFIX } from "./strategies/candidates";
+import { BREAKOUT_SIGNAL_ID_PREFIX, TOKYO_SIGNAL_ID_PREFIX } from "./strategies/candidates";
 
 /**
  * The London breakout's live scorecard against its honest backtest (operator request
@@ -48,7 +48,9 @@ function stats(entries: JournalEntry[]): ScorecardStats {
 /** Pure. Live London breakout trades are the journal's live entries whose signal id carries
  * the breakout prefix (BREAKOUT_SIGNAL_ID_PREFIX). */
 export function buildLondonScorecard(entries: JournalEntry[], now: number): LondonScorecard {
-  const london = entries.filter((e) => e.account === "live" && e.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX));
+  const london = entries.filter(
+    (e) => e.account === "live" && e.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) && !e.signalId.startsWith(TOKYO_SIGNAL_ID_PREFIX)
+  );
   const sinceStart = stats(london);
   const week = stats(london.filter((e) => e.closedAt >= now - WEEK_MS));
 

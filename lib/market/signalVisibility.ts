@@ -2,7 +2,7 @@ import { loadExecutionConfig } from "./executionConfig";
 import type { Signal, SignalSource } from "./types";
 
 /** The app's own signal engines -- TradingView, manual and test signals are never switched off. */
-const ENGINE_SOURCES: readonly SignalSource[] = ["smc", "mean_reversion", "trend_continuation", "breakout_4h", "london_breakout"];
+const ENGINE_SOURCES: readonly SignalSource[] = ["smc", "mean_reversion", "trend_continuation", "breakout_4h", "london_breakout", "tokyo_breakout"];
 
 /**
  * True when an engine should run at all. While AUTOPILOT_SOURCES names the engines the

@@ -7,7 +7,7 @@ import { londonRange, type LondonRange } from "./londonRange";
 import { positionStore } from "./positionStore";
 import { sendNotification } from "./pushNotifier";
 import { riskState } from "./riskState";
-import { BREAKOUT_SIGNAL_ID_PREFIX, LONDON_RANGE_END_HOUR_UTC, LONDON_TRADE_END_HOUR_UTC } from "./strategies/candidates";
+import { BREAKOUT_SIGNAL_ID_PREFIX, LONDON_RANGE_END_HOUR_UTC, LONDON_TRADE_END_HOUR_UTC, TOKYO_SIGNAL_ID_PREFIX } from "./strategies/candidates";
 import { AUTO_EXECUTION_EXCLUDED_PAIRS, PAIRS, type Candle, type Pair } from "./types";
 
 /**
@@ -89,7 +89,14 @@ function pairCheckIn(pair: Pair, now: number): PairCheckIn {
   }).length;
   const trade = positionStore
     .all()
-    .find((t) => t.pair === pair && t.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) && t.status === "filled" && utcDay(t.attemptedAt) === day);
+    .find(
+      (t) =>
+        t.pair === pair &&
+        t.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) &&
+        !t.signalId.startsWith(TOKYO_SIGNAL_ID_PREFIX) &&
+        t.status === "filled" &&
+        utcDay(t.attemptedAt) === day
+    );
   const attempt = getAutoExecutionActivity().recentAttempts.find(
     (a) => a.pair === pair && a.source === "london_breakout" && a.result !== "filled" && utcDay(a.at) === day
   );

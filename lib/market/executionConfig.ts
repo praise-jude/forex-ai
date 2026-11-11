@@ -2,6 +2,14 @@ import type { AccountKey } from "./types";
 import { getEngineToggleOverride } from "./engineToggles";
 import { getRiskPctOverride } from "./riskSetting";
 import { getSameBetOverride } from "./sameBetSetting";
+import { getTokyoOverride } from "./tokyoSetting";
+
+/** The Tokyo breakout joins an explicit AUTOPILOT_SOURCES list while its switch is on
+ * (tokyoSetting.ts). An empty list already means every engine, so it is left as it is. */
+function withTokyo(sources: string[], tokyoOn: boolean): string[] {
+  const rest = sources.filter((s) => s !== "tokyo_breakout");
+  return tokyoOn && rest.length > 0 ? [...rest, "tokyo_breakout"] : rest;
+}
 
 export interface ExecutionConfig {
   /** Manual approvals may bypass account-level circuit breakers when explicitly enabled. */
@@ -19,6 +27,9 @@ export interface ExecutionConfig {
    * sources); empty means every engine, as before 2026-11-03. Set to "breakout_4h" once the
    * honest backtests showed SMC and Trend losing and the 4h breakout making money. */
   autopilotSources: string[];
+  /** Risk per Tokyo breakout trade, % of balance (TOKYO_RISK_PER_TRADE_PCT, operator's choice
+   * 2026-11-11: 0.25%) -- its own, smaller risk while it proves itself live. */
+  tokyoRiskPerTradePct: number;
   /** Off (operator's final choice 2026-11-11, after it skipped two same-dollar London signals):
    * every breakout fires. It was on 2026-11-10/11; the London backtest with it on, all five
    * pairs: 180 days +5.6R -> +24.7R, worst drawdown 38R -> 15R; 90 days +39.8R -> +23.3R. */
@@ -194,10 +205,14 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     limitEntryBars: envNumber(`${prefix}LIMIT_ENTRY_BARS`, 2),
     breakoutCorrelationCapEnabled: (account === "live" ? getSameBetOverride() : null) ?? envBoolean(`${prefix}BREAKOUT_CORRELATION_CAP_ENABLED`, false),
     breakoutOneOpenPerPair: envBoolean(`${prefix}BREAKOUT_ONE_OPEN_PER_PAIR`, false),
-    autopilotSources: (process.env[`${prefix}AUTOPILOT_SOURCES`] ?? "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean),
+    autopilotSources: withTokyo(
+      (process.env[`${prefix}AUTOPILOT_SOURCES`] ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      (account === "live" ? getTokyoOverride() : null) ?? envBoolean(`${prefix}TOKYO_BREAKOUT_ENABLED`, true)
+    ),
+    tokyoRiskPerTradePct: envNumber(`${prefix}TOKYO_RISK_PER_TRADE_PCT`, 0.25),
     maxConcurrentPositions: envNumber(`${prefix}MAX_CONCURRENT_POSITIONS`, 3),
     maxCorrelatedPositions: envNumber(`${prefix}MAX_CORRELATED_POSITIONS`, 1),
     maxDailyLossPct: envNumber(`${prefix}MAX_DAILY_LOSS_PCT`, 1),

@@ -324,11 +324,13 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   // minimum by journal-driven sizing learned from old manual trades, then skipped) -- times
   // only the correlation cap's own size-down, which the 2026-11-10 backtest applied too.
   const plainSizing = signal.id.startsWith(BREAKOUT_SIGNAL_ID_PREFIX);
+  // The Tokyo breakout trades at its own, smaller risk (executionConfig.ts's tokyoRiskPerTradePct).
+  const tokyo = signal.source === "tokyo_breakout";
   const riskPct =
     riskPctOverride !== undefined && Number.isFinite(riskPctOverride) && riskPctOverride > 0
       ? riskPctOverride
       : plainSizing
-        ? config.riskPerTradePct * correlationCheck.sizeMultiplier
+        ? (tokyo ? config.tokyoRiskPerTradePct : config.riskPerTradePct) * correlationCheck.sizeMultiplier
         : confidenceAdjustedRiskPct(config.riskPerTradePct, signal.tier, config, calibration) *
         correlationCheck.sizeMultiplier *
         confluenceAdjustedMultiplier(signal.confluences, config, confluenceBreakdown) *
@@ -360,7 +362,10 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
     (plainSizing ? correlationCheck.sizeMultiplier === 1 : manualSizingUnshrunk) &&
     riskPctOverride === undefined &&
     config.autopilotMinLotMaxRiskPct > 0
-      ? config.autopilotMinLotMaxRiskPct
+      ? // A Tokyo trade's round-up to the broker minimum stays within twice its own small risk.
+        tokyo
+        ? Math.min(config.autopilotMinLotMaxRiskPct, 2 * config.tokyoRiskPerTradePct)
+        : config.autopilotMinLotMaxRiskPct
       : undefined;
   const sizing = computeLotSize(signal, account.equity, riskPct, spec, undefined, signal.source === "manual" && manualSizingUnshrunk, autopilotMinLotCap);
   if (!("skipped" in sizing) && autopilotMinLotCap !== undefined) {

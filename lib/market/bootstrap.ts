@@ -9,6 +9,7 @@ import { hydrateAutopilotLock } from "./autopilotLock";
 import { hydrateEngineToggles } from "./engineToggles";
 import { hydrateRiskSetting } from "./riskSetting";
 import { hydrateSameBetSetting } from "./sameBetSetting";
+import { hydrateTokyoSetting } from "./tokyoSetting";
 import { startAutoExecutionListener } from "./autoExecutionListener";
 import { startManualIdeaAlerts } from "./manualIdeaAlerts";
 import { startProfitGuard } from "./profitGuard";
@@ -167,6 +168,9 @@ export function startMarketEngine(): void {
   });
   hydrateSameBetSetting().catch((error: unknown) => {
     console.error("[market] failed to hydrate same-bet guard setting:", error);
+  });
+  hydrateTokyoSetting().catch((error: unknown) => {
+    console.error("[market] failed to hydrate Tokyo breakout setting:", error);
   });
 
   hydrateEngineToggles().catch((error: unknown) => {

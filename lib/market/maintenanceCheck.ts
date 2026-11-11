@@ -289,7 +289,7 @@ function checkAutoExecutionActivity(): MaintenanceSection {
     items.push({
       label: "Signals reaching auto-execution",
       status: "not_configured",
-      detail: `No signal yet since restart (${minutesSinceBoot(now)} min). Normal: the London breakout only signals when a pair breaks its range, 8am–noon Nigeria time on weekdays.`,
+      detail: `No signal yet since restart (${minutesSinceBoot(now)} min). Normal: the breakouts only signal when a pair breaks its range -- London 8am–noon and, while its switch is on, Tokyo 1am–5am Nigeria time, weekdays.`,
     });
   } else if (activity.signalsSeen === 0) {
     const warmingUp = stillWithinWarmup(now);

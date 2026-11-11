@@ -44,7 +44,7 @@ export interface EvaluationLogEntry {
 export async function logEvaluation(
   pair: Pair,
   timeframe: Timeframe,
-  source: "smc" | "mean_reversion" | "trend_continuation" | "breakout_4h" | "london_breakout",
+  source: "smc" | "mean_reversion" | "trend_continuation" | "breakout_4h" | "london_breakout" | "tokyo_breakout",
   evaluation: SignalEvaluation,
   time: number
 ): Promise<void> {
