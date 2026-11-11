@@ -1,5 +1,8 @@
-import fs from "node:fs";
+import { and, eq, gte } from "drizzle-orm";
+import { getOptionalDb } from "../db/optionalClient";
+import { autoExecutionAttemptLog } from "../db/tradingSchema";
 import { getAutoExecutionActivity } from "./autoExecutionActivity";
+import { readSentMarker, writeSentMarker } from "./sentMarker";
 import { isAutopilotLocked } from "./autopilotLock";
 import { candleStore } from "./candleStore";
 import { getEngineMode, type EngineMode } from "./engineMode";
@@ -80,7 +83,33 @@ export function buildLondonCheckIn(pairs: PairCheckIn[], autopilot: AutopilotSta
 
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-function pairCheckIn(pair: Pair, now: number): PairCheckIn {
+interface AttemptRecord {
+  pair: string;
+  source: string;
+  result: string;
+  at: number;
+}
+
+/** Today's London attempts: the in-memory trail plus the durable log, which survives the
+ * restarts that wipe the trail (2026-11-11: three skipped breaks were reported as "no trade
+ * attempt was recorded" after the day's deploys). */
+async function todaysAttempts(now: number): Promise<AttemptRecord[]> {
+  const memory = getAutoExecutionActivity().recentAttempts.map((a) => ({ pair: a.pair, source: a.source, result: a.result, at: a.at }));
+  const db = getOptionalDb();
+  if (!db) return memory;
+  try {
+    const rows = await db
+      .select()
+      .from(autoExecutionAttemptLog)
+      .where(and(gte(autoExecutionAttemptLog.createdAt, new Date(`${utcDay(now)}T00:00:00Z`)), eq(autoExecutionAttemptLog.source, "london_breakout")));
+    return [...memory, ...rows.map((r) => ({ pair: r.pair, source: r.source, result: r.result, at: r.createdAt.getTime() }))];
+  } catch (error) {
+    console.error("[londonCheckIn] reading the attempt log failed:", error);
+    return memory;
+  }
+}
+
+function pairCheckIn(pair: Pair, now: number, attempts: AttemptRecord[]): PairCheckIn {
   const candles: Candle[] = candleStore.get(pair, "15m");
   const day = utcDay(now);
   const windowBars = candles.filter((c) => {
@@ -97,9 +126,7 @@ function pairCheckIn(pair: Pair, now: number): PairCheckIn {
         t.status === "filled" &&
         utcDay(t.attemptedAt) === day
     );
-  const attempt = getAutoExecutionActivity().recentAttempts.find(
-    (a) => a.pair === pair && a.source === "london_breakout" && a.result !== "filled" && utcDay(a.at) === day
-  );
+  const attempt = attempts.find((a) => a.pair === pair && a.source === "london_breakout" && a.result !== "filled" && utcDay(a.at) === day);
   return {
     pair,
     range: londonRange(candles, now),
@@ -109,17 +136,10 @@ function pairCheckIn(pair: Pair, now: number): PairCheckIn {
   };
 }
 
-// Runtime state, not source: survives a restart so a redeploy can't send the day's
-// check-in twice. Same on-disk-JSON convention as weeklyDigest.ts.
+// "Sent today" survives a restart, so a redeploy can't send the day's check-in twice -- in the
+// database, since Railway wipes the disk on every deploy (sentMarker.ts).
 const STORE_FILE = process.env.LONDON_CHECK_IN_STORE_FILE ?? ".london-check-in-state.json";
-
-function lastSentDay(): string | null {
-  try {
-    return (JSON.parse(fs.readFileSync(/* turbopackIgnore: true */ STORE_FILE, "utf-8")) as { lastSentDay: string | null }).lastSentDay;
-  } catch {
-    return null;
-  }
-}
+const MARKER_ID = "london_check_in_last_day";
 
 /** Weekdays, from 5 minutes after the window closes (so its last bar has closed) to the end of the UTC day. */
 export function isCheckInTime(now: number): boolean {
@@ -131,12 +151,22 @@ export function isCheckInTime(now: number): boolean {
 
 async function tick(): Promise<void> {
   const now = Date.now();
-  if (!isCheckInTime(now) || lastSentDay() === utcDay(now)) return;
-  const pairs = PAIRS.filter((pair) => !AUTO_EXECUTION_EXCLUDED_PAIRS.has(pair)).map((pair) => pairCheckIn(pair, now));
+  if (!isCheckInTime(now)) return;
+  const marker = await readSentMarker(MARKER_ID, STORE_FILE);
+  if (marker === utcDay(now)) return;
+  // First run with the database marker (deployed the evening of 2026-11-11, after that day's
+  // check-in had already gone out): record today rather than send it again.
+  if (marker === null) {
+    await writeSentMarker(MARKER_ID, STORE_FILE, utcDay(now));
+    return;
+  }
+  // Marked before sending: a failed send loses one check-in, never repeats it.
+  await writeSentMarker(MARKER_ID, STORE_FILE, utcDay(now));
+  const attempts = await todaysAttempts(now);
+  const pairs = PAIRS.filter((pair) => !AUTO_EXECUTION_EXCLUDED_PAIRS.has(pair)).map((pair) => pairCheckIn(pair, now, attempts));
   const risk = riskState.peek(now);
   const { title, body } = buildLondonCheckIn(pairs, { mode: getEngineMode(), locked: isAutopilotLocked(), halted: risk?.haltedForToday ?? false });
   await sendNotification({ category: "engine_health", title, body });
-  fs.writeFileSync(STORE_FILE, JSON.stringify({ lastSentDay: utcDay(now) }));
 }
 
 const POLL_INTERVAL_MS = 5 * 60_000;

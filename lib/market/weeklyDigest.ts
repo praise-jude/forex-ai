@@ -3,6 +3,7 @@ import { tradeJournal } from "./tradeJournal";
 import { buildWeeklyReportCard } from "./weeklyReportCard";
 import { buildLondonScorecard, londonScorecardText } from "./londonScorecard";
 import { sendNotification } from "./pushNotifier";
+import { readSentMarker, writeSentMarker } from "./sentMarker";
 
 // Runtime state, not source -- survives a restart so a redeploy right at the weekly
 // boundary can't cause a duplicate (or missed) digest. Same on-disk-JSON-file
@@ -66,16 +67,28 @@ function buildDigestMessage(now: number): { title: string; body: string } {
 ${report.body}` };
 }
 
+// Also kept in the database (sentMarker.ts): Railway wipes the disk on every deploy, so the
+// file alone would re-send the week's digest after each restart.
+const MARKER_ID = "weekly_digest_last_week";
+
 async function tick(): Promise<void> {
   const now = new Date();
   const weekKey = isoWeekKey(now);
-  const state = readState();
-  if (state.lastSentWeekKey === weekKey) return;
+  const marker = await readSentMarker(MARKER_ID, `${STORE_FILE}.marker`);
+  if (readState().lastSentWeekKey === weekKey || marker === weekKey) return;
   if (!isPastWeeklyAnchor(now)) return;
+  // First run with the database marker (deployed mid-week 2026-11-11): this week's digest
+  // already went out on Monday, so just record it rather than send it again.
+  if (marker === null && now.getUTCDay() !== 1) {
+    await writeSentMarker(MARKER_ID, `${STORE_FILE}.marker`, weekKey);
+    return;
+  }
 
+  // Marked before sending: a failed send loses one digest, never repeats it.
+  writeState({ lastSentWeekKey: weekKey });
+  await writeSentMarker(MARKER_ID, `${STORE_FILE}.marker`, weekKey);
   const { title, body } = buildDigestMessage(now.getTime());
   await sendNotification({ category: "weekly_digest", title, body });
-  writeState({ lastSentWeekKey: weekKey });
 }
 
 // Checked hourly, not weekly -- a coarse timer compared against a persisted week key is
