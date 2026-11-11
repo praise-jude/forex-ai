@@ -25,6 +25,7 @@ import {
   placeMarketOrder,
 } from "./metaApiConnection";
 import { sendNotification } from "./pushNotifier";
+import { correlationTier } from "./rollingCorrelation";
 import { recordSpreadBlock } from "./spreadBlockLog";
 import { formatPrice } from "./format";
 
@@ -356,7 +357,7 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   // Never rounds a correlation size-down back up to the broker minimum either.
   const autopilotMinLotCap =
     signal.source !== "manual" &&
-    (manualSizingUnshrunk || (plainSizing && correlationCheck.sizeMultiplier === 1)) &&
+    (plainSizing ? correlationCheck.sizeMultiplier === 1 : manualSizingUnshrunk) &&
     riskPctOverride === undefined &&
     config.autopilotMinLotMaxRiskPct > 0
       ? config.autopilotMinLotMaxRiskPct
@@ -364,6 +365,15 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   const sizing = computeLotSize(signal, account.equity, riskPct, spec, undefined, signal.source === "manual" && manualSizingUnshrunk, autopilotMinLotCap);
   if (!("skipped" in sizing) && autopilotMinLotCap !== undefined) {
     console.log(`[execution] ${signal.pair} ${signal.id} (${accountKey}): sized ${sizing.lots} lots (min-lot round-up allowed up to ${autopilotMinLotCap}% risk)`);
+  }
+  // A breakout the correlation cap shrank below the broker minimum is the cap at work, not a
+  // sizing problem -- said plainly, naming the open trade it duplicates (2026-11-11: a bare
+  // "below the minimum lot" read as "trades are not firing").
+  if ("skipped" in sizing && plainSizing && correlationCheck.sizeMultiplier < 1) {
+    const twin = getOpenPositions(accountKey).find((p) => correlationTier(signal.pair, signal.direction, p.pair, p.direction) === correlationCheck.tier);
+    const reason = `same bet as the open ${twin ? `${twin.pair} ${twin.direction}` : "trade"} -- the correlation cap allows only one at full size, so this one was skipped`;
+    console.log(`[execution] skip ${signal.pair} ${signal.id} (${accountKey}): ${reason}`);
+    return { status: "blocked", code: "correlated_exposure", reason };
   }
   if ("skipped" in sizing) {
     console.log(`[execution] skip ${signal.pair} ${signal.id} (${accountKey}): ${sizing.reason}`);

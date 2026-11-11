@@ -64,6 +64,20 @@ describe("attemptExecution -- breakout sizing", () => {
     openPositions = [];
   });
 
+  // 2026-11-11 08:15: EUR/USD short beside an open GBP/USD short, shrunk to 10% -- below 0.01 lot.
+  it("says plainly that a breakout shrunk below the minimum by the cap duplicates an open trade", async () => {
+    const { priceStore } = await import("../priceStore");
+    const { attemptExecution } = await import("../executionEngine");
+    vi.stubEnv("RISK_PER_TRADE_PCT", "1");
+    vi.stubEnv("MAX_CORRELATED_POSITIONS", "2");
+    openPositions = [{ id: "1", pair: "GBP/USD", direction: "short", lots: 0.02, openPrice: 1.333, currentPrice: 1.332, profit: 2 }];
+    priceStore.set({ pair: "EUR/USD", time: Date.now(), bid: 1.11471, ask: 1.11475 });
+    const result = await attemptExecution(buildSignal({ id: "breakout-eur-twin", pair: "EUR/USD", direction: "short", entry: 1.11471, stopLoss: 1.11696, takeProfit: 1.11134, takeProfit2: 1.11134 }), "live");
+    expect(result).toMatchObject({ status: "blocked", code: "correlated_exposure" });
+    expect((result as { reason: string }).reason).toContain("same bet as the open GBP/USD short");
+    openPositions = [];
+  });
+
   it("sizes a correlated breakout down by the cap's multiplier, never back up to the broker minimum", async () => {
     const { priceStore } = await import("../priceStore");
     const { attemptExecution } = await import("../executionEngine");
