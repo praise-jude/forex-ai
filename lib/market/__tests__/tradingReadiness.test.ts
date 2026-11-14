@@ -16,6 +16,8 @@ vi.mock("../executionConfig", () => ({ loadExecutionConfig: () => ({ killSwitchF
 vi.mock("../executionPolicy", () => ({ getExecutionPolicy: () => ({ minTier: "buy", watchMinConfidence: 70 }) }));
 vi.mock("../riskState", () => ({ riskState: { peek: (...a: unknown[]) => peek(...(a as [])), current: (...a: unknown[]) => current(...(a as [])) } }));
 vi.mock("../sessions", () => ({ isKillzone: () => false, smcAllHours: () => false }));
+const pauses: { value: { pairs: string[]; reason: string; until: number }[] } = { value: [] };
+vi.mock("../newsPause", () => ({ isNewsGuardEnabled: () => true, activeNewsPauses: () => pauses.value }));
 vi.mock("../autoExecutionActivity", () => ({
   getAutoExecutionActivity: () => ({ recentAttempts: [{ pair: "EUR/USD", direction: "long", result: "blocked: kill_switch", at: Date.UTC(2026, 9, 29, 9, 5) }] }),
 }));
@@ -39,7 +41,18 @@ describe("computeTradingReadiness", () => {
     locked.value = false;
     kill.value = false;
     risk.value = null;
+    pauses.value = [];
     vi.clearAllMocks();
+  });
+
+  // 2026-11-14: an oil-only news pause turned the checklist red, though oil never auto-trades.
+  it("shows a news pause on a pair the autopilot doesn't trade without blocking", () => {
+    pauses.value = [{ pairs: ["USOIL"], reason: "Tanker hit a mine", until: Date.now() + 11 * 60_000 }];
+    const r = computeTradingReadiness();
+    expect(r.ready).toBe(true);
+    expect(r.items.find((i) => i.label.startsWith("News pause"))).toMatchObject({ ok: true, fix: null });
+    pauses.value = [{ pairs: ["EUR/USD"], reason: "ECB", until: Date.now() + 11 * 60_000 }];
+    expect(computeTradingReadiness().ready).toBe(false);
   });
 
   it("is ready when nothing blocks, and lists engines, floor and session", () => {

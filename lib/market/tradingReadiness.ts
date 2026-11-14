@@ -11,7 +11,7 @@ import { predictionStore } from "./predictionStore";
 import { beginnerNoTradeReason } from "./noTradeReason";
 import { getAutoExecutionActivity } from "./autoExecutionActivity";
 import { isEngineOn } from "./signalVisibility";
-import { PAIRS, type Pair, type SignalSource } from "./types";
+import { isAutoExecutionEligible, PAIRS, type Pair, type SignalSource } from "./types";
 
 /** The London breakout's trading window: 07:00-10:59 UTC on weekdays (candidates.ts). */
 export function londonWindowOpen(now: number): boolean {
@@ -83,6 +83,10 @@ export function computeTradingReadiness(now: number = Date.now()): TradingReadin
   const inSession = isKillzone(now);
 
   const newsPauses = isNewsGuardEnabled() ? activeNewsPauses(now) : [];
+  // Only a pause on a pair the autopilot trades stops it (2026-11-14: an oil-only pause turned
+  // the whole checklist red, though oil is excluded from the autopilot).
+  const pausedPairs = [...new Set(newsPauses.flatMap((p) => p.pairs))];
+  const blockingPause = pausedPairs.some((pair) => isAutoExecutionEligible(pair));
   const items: ReadinessItem[] = [
     {
       ok: mode === "live",
@@ -114,9 +118,12 @@ export function computeTradingReadiness(now: number = Date.now()): TradingReadin
       fix: risk?.haltedForToday || (risk?.cooldownUntil ?? 0) > now ? "This protects your account; review it in Settings." : null,
     },
     {
-      ok: newsPauses.length === 0,
-      label: newsPauses.length === 0 ? "No news pause" : `News pause on ${[...new Set(newsPauses.flatMap((p) => p.pairs))].join(", ")}: ${newsPauses[0].reason}`,
-      fix: newsPauses.length === 0 ? null : `Clears by itself in about ${Math.ceil((Math.max(...newsPauses.map((p) => p.until)) - now) / 60_000)} minutes.`,
+      ok: !blockingPause,
+      label:
+        newsPauses.length === 0
+          ? "No news pause"
+          : `News pause on ${pausedPairs.join(", ")}: ${newsPauses[0].reason}${blockingPause ? "" : " (not a pair the autopilot trades)"}`,
+      fix: blockingPause ? `Clears by itself in about ${Math.ceil((Math.max(...newsPauses.map((p) => p.until)) - now) / 60_000)} minutes.` : null,
     },
     {
       ok: true,
