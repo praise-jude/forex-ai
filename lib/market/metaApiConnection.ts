@@ -502,6 +502,24 @@ class MarketSyncListener extends SynchronizationListener {
     const connection = state.connection;
     if (!connection?.synchronized) return;
 
+    // A deposit or withdrawal (2026-11-14): re-measure the daily-loss limit from it on its own,
+    // instead of waiting for the operator to press "I deposited/withdrew".
+    if (deal.type === "DEAL_TYPE_BALANCE") {
+      if (dealDedup.hasProcessed(deal.id)) return;
+      dealDedup.markProcessed(deal.id, this.accountKey, Date.now());
+      const amount = deal.profit ?? 0;
+      const equity = connection.terminalState.accountInformation?.equity;
+      if (amount === 0 || equity === undefined) return;
+      riskState.shiftStartOfDayEquity(Date.now(), amount, equity, this.accountKey);
+      console.log(`[metaapi] balance deal ${deal.id} (${this.accountKey}): ${amount > 0 ? "deposit" : "withdrawal"} of ${Math.abs(amount)} -- daily-loss baseline moved with it`);
+      void sendNotification({
+        category: "risk_alert",
+        title: `JUDE AI — ${amount > 0 ? "Deposit" : "Withdrawal"} noticed: $${Math.abs(amount).toFixed(2)}`,
+        body: "The daily loss limit now counts from your new balance, so this can't stop the autopilot. No need to press \"I deposited/withdrew\".",
+      }).catch(() => {});
+      return;
+    }
+
     const isPositionClose = deal.entryType === "DEAL_ENTRY_OUT" || deal.entryType === "DEAL_ENTRY_OUT_BY";
     const isTradeDeal = deal.type === "DEAL_TYPE_BUY" || deal.type === "DEAL_TYPE_SELL";
     if (!isPositionClose || !isTradeDeal) return;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { requiresAcknowledgement, riskState } from "../riskState";
+import { isDailyLossBreached } from "../riskManager";
 
 const DAY_1 = Date.UTC(2024, 1, 1, 10, 0, 0);
 const DAY_1_LATER = Date.UTC(2024, 1, 1, 23, 0, 0);
@@ -191,5 +192,27 @@ describe("riskState.reanchorStartOfDayEquity", () => {
 
     riskState.reanchorStartOfDayEquity(day, 5000, "live");
     expect(riskState.current(day, 5000, "live").tradesOpenedToday).toBe(1);
+  });
+});
+
+describe("riskState.shiftStartOfDayEquity", () => {
+  // 2026-11-12: a $260 withdrawal on a ~$650 account, which would otherwise read as a 40% loss.
+  it("moves the day's starting equity by a withdrawal, so the daily-loss limit doesn't trip", () => {
+    const day = Date.UTC(2024, 4, 10, 10, 0, 0);
+    riskState.current(day, 650, "live");
+    riskState.shiftStartOfDayEquity(day, -260, 390, "live");
+    const state = riskState.current(day, 390, "live");
+    expect(state.startOfDayEquity).toBe(390);
+    expect(isDailyLossBreached(state.startOfDayEquity, 390, 5)).toBe(false);
+  });
+
+  it("adds a deposit, and leaves a halt from real trading in place", () => {
+    const day = Date.UTC(2024, 4, 11, 10, 0, 0);
+    riskState.current(day, 400, "live");
+    riskState.setHaltedForToday(day, 370, "live");
+    riskState.shiftStartOfDayEquity(day, 100, 470, "live");
+    const state = riskState.current(day, 470, "live");
+    expect(state.startOfDayEquity).toBe(500);
+    expect(state.haltedForToday).toBe(true);
   });
 });

@@ -36,7 +36,9 @@ import { TIMEFRAME_MS } from "./timeframes";
 const bootTimeKey = Symbol.for("forex-ai.maintenanceCheck.bootTime");
 type GlobalWithBootTime = typeof globalThis & { [bootTimeKey]?: number };
 const gBoot = globalThis as GlobalWithBootTime;
-const BOOT_TIME_MS: number = gBoot[bootTimeKey] ?? (gBoot[bootTimeKey] = Date.now());
+// The process's real start (2026-11-14: this module loads lazily with the maintenance route,
+// so stamping "now" read "0 min since restart" hours after a boot).
+const BOOT_TIME_MS: number = gBoot[bootTimeKey] ?? (gBoot[bootTimeKey] = Date.now() - Math.round(process.uptime() * 1000));
 const WARMUP_GRACE_MS = 10 * 60_000;
 
 function minutesSinceBoot(now: number): number {

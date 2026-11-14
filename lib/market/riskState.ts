@@ -200,6 +200,20 @@ class RiskStateStore {
   }
 
   /**
+   * Automatic counterpart of reanchorStartOfDayEquity (2026-11-14, after a $260 withdrawal on
+   * a ~$650 account read as a 40% "daily loss"): a broker balance deal -- a deposit (+) or a
+   * withdrawal (-) -- moves the day's starting equity by the same amount, so the daily-loss
+   * limit keeps measuring trading results only. A halt tripped by real trading stays tripped.
+   */
+  shiftStartOfDayEquity(nowMs: number, amount: number, currentEquity: number, account: AccountKey = "live"): void {
+    const state = this.current(nowMs, currentEquity, account);
+    state.startOfDayEquity = Math.max(0, state.startOfDayEquity + amount);
+    void persistState(account, state).catch((error: unknown) => {
+      console.error(`[riskState] failed to persist balance shift for ${account}:`, error);
+    });
+  }
+
+  /**
    * Explicit human override -- same shape as forceResetHaltedForToday above, but for the
    * consecutive-loss cooldown instead of the daily-loss halt. There is deliberately no
    * button for this in the UI's normal flow -- see RiskGuardianBanner.tsx's own "Force
