@@ -33,6 +33,7 @@ import { startHigherTimeframeRefresh } from "./higherTimeframeRefresh";
 import { TIMEFRAME_MS } from "./timeframes";
 import { logEvaluation } from "./evaluationLog";
 import { loadExecutionConfig } from "./executionConfig";
+import { classifyOrderError, findOpenedByOrder, sleep, waitFor } from "./orderRetry";
 import { isEngineOn } from "./signalVisibility";
 import { isDailyLossBreached } from "./riskManager";
 import { riskState } from "./riskState";
@@ -1668,6 +1669,10 @@ export type PlaceOrderResult =
 
 // Response codes that indicate success, per MetatraderTradeResponse.numericCode's docs.
 const TRADE_SUCCESS_CODES = new Set([0, 10008, 10009, 10010, 10025]);
+// How long an order waits for a dropped MetaApi connection to come back before giving up,
+// and how long it lets a reconnect settle before checking whether a lost reply still filled.
+const CONNECTION_WAIT_MS = 20_000;
+const RETRY_SETTLE_MS = 3_000;
 
 export async function placeMarketOrder(
   pair: Pair,
@@ -1679,9 +1684,13 @@ export async function placeMarketOrder(
   accountKey: AccountKey = "live"
 ): Promise<PlaceOrderResult> {
   if (usesMt5Bridge()) return placeMarketOrderViaBridge(pair, direction, lots, stopLoss, takeProfit, requestedEntry, accountKey);
-  const connection = stateFor(accountKey).connection;
+  // A connection blip (reconnect + resync, 2026-11-17 logs) used to reject a London break
+  // outright and for good. The order hasn't been sent yet, so waiting for the reconnect is safe.
+  const connection = await waitFor(() => stateFor(accountKey).connection, CONNECTION_WAIT_MS);
   if (!connection) return { success: false, message: `no active MetaApi connection (${accountKey})` };
   const symbol = brokerSymbol(pair);
+  // Positions open before the first attempt, so a lost reply can be matched to its own fill.
+  const knownIds = new Set(getOpenPositions(accountKey).map((p) => p.id));
   // Shows up as the position's comment in MT5 itself, so a trade is identifiable
   // in the broker terminal, not just on the dashboard.
   const comment = direction === "long" ? "JUDE" : "OMINI";
@@ -1696,11 +1705,31 @@ export async function placeMarketOrder(
   // regex, this simply stops sending the one field that kept getting every order
   // rejected outright.
   let response: MetatraderTradeResponse;
+  const send = async (conn: StreamingMetaApiConnectionInstance): Promise<MetatraderTradeResponse> =>
+    direction === "long"
+      ? conn.createMarketBuyOrder(symbol, lots, stopLoss, takeProfit, { comment })
+      : conn.createMarketSellOrder(symbol, lots, stopLoss, takeProfit, { comment });
   try {
-    response =
-      direction === "long"
-        ? await connection.createMarketBuyOrder(symbol, lots, stopLoss, takeProfit, { comment })
-        : await connection.createMarketSellOrder(symbol, lots, stopLoss, takeProfit, { comment });
+    try {
+      response = await send(connection);
+    } catch (firstError) {
+      const kind = classifyOrderError(firstError instanceof Error ? firstError.message : String(firstError));
+      if (kind === "definitive") throw firstError;
+      console.warn(`[metaapi] ${symbol} (${accountKey}) order hit a connection error (${kind}); checking before retry`, firstError);
+      // Let the reconnect/resync settle, then see whether the order actually landed.
+      await sleep(RETRY_SETTLE_MS);
+      const retryConnection = await waitFor(() => stateFor(accountKey).connection, CONNECTION_WAIT_MS);
+      if (!retryConnection) throw firstError;
+      if (kind === "lost_reply") {
+        const landed = findOpenedByOrder({ pair, direction, lots, stopLoss, takeProfit }, getOpenPositions(accountKey), knownIds);
+        if (landed) {
+          console.log(`[metaapi] ${symbol} (${accountKey}) order had filled despite the error -- position ${landed.id}`);
+          return { success: true, filledEntry: landed.openPrice, brokerPositionId: landed.id };
+        }
+      }
+      // Not open anywhere: the order never reached the broker, so one resend cannot double up.
+      response = await send(retryConnection);
+    }
   } catch (error) {
     // MetaApi's SDK throws (rather than returning a normal response) for a validation-
     // level rejection, and its own Error.message alone is often just "Validation failed

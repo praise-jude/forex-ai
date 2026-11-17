@@ -30,8 +30,9 @@ async function createThrowawayUser(): Promise<string> {
 // too, not just the connection's own rejection -- a wrong-but-routable host could hang
 // instead of refusing fast, and that must not stall the whole test run.
 const dbAvailable = await Promise.race([
-  db
-    .execute(sql`select 1`)
+  // async wrapper: with DATABASE_URL unset, db.execute throws synchronously, which a bare
+  // .catch() on its result would never see.
+  (async () => db.execute(sql`select 1`))()
     .then(() => true)
     .catch(() => false),
   new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 3000)),
