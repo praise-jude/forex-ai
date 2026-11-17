@@ -1,5 +1,5 @@
 import { Pool } from "pg";
-import { drizzle } from "drizzle-orm/node-postgres";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import * as schema from "./schema";
 
 // globalThis-keyed exactly like every store in lib/market/ (see e.g. deviceStore.ts's
@@ -17,6 +17,26 @@ function createPool(): Pool {
   return new Pool({ connectionString });
 }
 
-const pool: Pool = g[globalKey] ?? (g[globalKey] = createPool());
+type Db = NodePgDatabase<typeof schema>;
 
-export const db = drizzle(pool, { schema });
+// Created on first use, not at import: `next build` imports every route module to collect
+// page data, and a build machine has no DATABASE_URL -- creating the pool at module load
+// made the whole build (and any test that merely imports this file) fail with
+// "Missing required env var: DATABASE_URL". A missing variable still throws, but only when a
+// query is actually made, which is where it matters at runtime.
+let cached: Db | undefined;
+function getDb(): Db {
+  if (!cached) {
+    const pool = g[globalKey] ?? (g[globalKey] = createPool());
+    cached = drizzle(pool, { schema });
+  }
+  return cached;
+}
+
+export const db: Db = new Proxy({} as Db, {
+  get(_target, prop) {
+    const real = getDb();
+    const value = Reflect.get(real, prop, real);
+    return typeof value === "function" ? value.bind(real) : value;
+  },
+});
