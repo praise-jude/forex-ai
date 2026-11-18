@@ -2,6 +2,8 @@ import { and, eq, gte } from "drizzle-orm";
 import { getOptionalDb } from "../db/optionalClient";
 import { autoExecutionAttemptLog } from "../db/tradingSchema";
 import { getAutoExecutionActivity } from "./autoExecutionActivity";
+import { allBlockedOutcomes } from "./blockedOutcomeStore";
+import { breakoutSignalId } from "./breakoutEngine";
 import { readSentMarker, writeSentMarker } from "./sentMarker";
 import { isAutopilotLocked } from "./autopilotLock";
 import { candleStore } from "./candleStore";
@@ -28,6 +30,9 @@ export interface PairCheckIn {
   traded: { direction: "long" | "short" } | null;
   /** The autopilot's own result for today's break, when it tried and didn't fill. */
   attemptResult: string | null;
+  /** The plain-words reason the break was skipped or blocked (blockedOutcomeStore), when one was recorded:
+   * "minimum lot 0.01 would risk $5.20, above the 2% cap" instead of a bare "skipped sizing". */
+  attemptReason?: string | null;
 }
 
 export interface AutopilotState {
@@ -62,7 +67,7 @@ export function buildLondonCheckIn(pairs: PairCheckIn[], autopilot: AutopilotSta
     } else if (p.range.status === "broke_up" || p.range.status === "broke_down") {
       const direction = p.range.status === "broke_up" ? "UP" : "DOWN";
       if (p.attemptResult) {
-        lines.push(`${p.pair}: broke ${direction}, not traded: ${readable(p.attemptResult)}`);
+        lines.push(`${p.pair}: broke ${direction}, not traded: ${p.attemptReason ?? readable(p.attemptResult)}`);
       } else {
         problem = true;
         lines.push(`⚠ ${p.pair}: broke ${direction}, but no trade attempt was recorded (the server may have restarted).`);
@@ -109,6 +114,13 @@ async function todaysAttempts(now: number): Promise<AttemptRecord[]> {
   }
 }
 
+/** The recorded plain-words reason for today's skipped break on `pair`, if the autopilot stored one. */
+function skipReasonFor(pair: Pair, range: LondonRange): string | null {
+  if (range.breakoutAt === null || (range.status !== "broke_up" && range.status !== "broke_down")) return null;
+  const id = breakoutSignalId("london_breakout", pair, range.status === "broke_up" ? "long" : "short", range.breakoutAt);
+  return allBlockedOutcomes()[id]?.reason ?? null;
+}
+
 function pairCheckIn(pair: Pair, now: number, attempts: AttemptRecord[]): PairCheckIn {
   const candles: Candle[] = candleStore.get(pair, "15m");
   const day = utcDay(now);
@@ -127,12 +139,14 @@ function pairCheckIn(pair: Pair, now: number, attempts: AttemptRecord[]): PairCh
         utcDay(t.attemptedAt) === day
     );
   const attempt = attempts.find((a) => a.pair === pair && a.source === "london_breakout" && a.result !== "filled" && utcDay(a.at) === day);
+  const range = londonRange(candles, now);
   return {
     pair,
-    range: londonRange(candles, now),
+    range,
     windowBars,
     traded: trade ? { direction: trade.direction } : null,
     attemptResult: attempt?.result ?? null,
+    attemptReason: attempt ? skipReasonFor(pair, range) : null,
   };
 }
 

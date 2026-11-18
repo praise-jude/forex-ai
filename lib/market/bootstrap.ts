@@ -25,6 +25,7 @@ import { startPositionManager } from "./positionManager";
 import { startPositionInvalidation } from "./positionInvalidation";
 import { startWeeklyDigest } from "./weeklyDigest";
 import { startLondonCheckIn } from "./londonCheckIn";
+import { startLondonReadiness } from "./londonReadiness";
 import { startDailyDigest } from "./dailyDigest";
 import { startHourlyActivitySummary } from "./hourlyActivitySummary";
 import { startSessionAlerts } from "./sessionAlerts";
@@ -192,6 +193,7 @@ export function startMarketEngine(): void {
   startPositionInvalidation();
   startWeeklyDigest();
   startLondonCheckIn();
+  startLondonReadiness();
   startDailyDigest();
   startHourlyActivitySummary();
   startSessionAlerts();

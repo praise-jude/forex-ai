@@ -17,6 +17,14 @@ describe("buildLondonCheckIn", () => {
     expect(card.body).toContain("EUR/USD: no break today");
   });
 
+  it("gives the plain-words reason when one was recorded, instead of the bare result code", () => {
+    const reason = "minimum lot 0.01 would risk $5.20, above the 2% cap ($4.10)";
+    const card = buildLondonCheckIn([pair({ pair: "AUD/JPY", range: range("broke_down"), attemptResult: "skipped_sizing", attemptReason: reason })], live);
+    expect(card.body).toContain(`AUD/JPY: broke DOWN, not traded: ${reason}`);
+    expect(card.body).not.toContain("skipped sizing");
+    expect(card.problem).toBe(false);
+  });
+
   it("says why a break wasn't traded", () => {
     const card = buildLondonCheckIn([pair({ range: range("broke_up"), attemptResult: "blocked: spread_too_wide" })], live);
     expect(card.body).toContain("EUR/USD: broke UP, not traded: blocked: spread too wide");

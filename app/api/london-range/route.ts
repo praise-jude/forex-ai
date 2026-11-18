@@ -1,6 +1,7 @@
 import { candleStore } from "@/lib/market/candleStore";
 import { loadExecutionConfig } from "@/lib/market/executionConfig";
 import { londonPlan, londonRange } from "@/lib/market/londonRange";
+import { londonVerdict } from "@/lib/market/londonVerdict";
 import { getAccountInformation, getSymbolSpecification } from "@/lib/market/metaApiConnection";
 import { computeLotSize, minLotRiskUsd } from "@/lib/market/positionSizing";
 import { positionStore } from "@/lib/market/positionStore";
@@ -21,7 +22,8 @@ export async function GET() {
   const config = loadExecutionConfig("live");
   const equity = getAccountInformation("live")?.equity ?? null;
   const pairs = PAIRS.map((pair: Pair) => {
-    const range = londonRange(candleStore.get(pair, "15m"), now);
+    const candles = candleStore.get(pair, "15m");
+    const range = londonRange(candles, now);
     const quote = priceStore.get(pair);
     const autopilotTook = positionStore
       .all()
@@ -42,7 +44,10 @@ export async function GET() {
         if (riskUsd !== null) minLot = { lots: spec.volumeMin, riskUsd, riskPct: (riskUsd / equity) * 100 };
       } else lots = sized.lots;
     }
-    return { pair, ...range, autopilotTook, plan, lots, sizingNote, minLot };
+    // The price the backtest entered at: the close of the bar that first broke the range.
+    const testedEntry = range.breakoutAt === null ? null : (candles.find((c) => c.time === range.breakoutAt)?.close ?? null);
+    const verdict = londonVerdict({ now, status: range.status, autopilotTook, plan, testedEntry, lastCandleAt: candles[candles.length - 1]?.time ?? null, sizingNote, minLot });
+    return { pair, ...range, autopilotTook, plan, lots, sizingNote, minLot, verdict };
   });
   return Response.json({ asOf: now, riskPct: config.riskPerTradePct, pairs });
 }

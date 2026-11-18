@@ -3,6 +3,7 @@
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
 import { formatPrice } from "@/lib/market/format";
 import type { LondonPlan, LondonStatus } from "@/lib/market/londonRange";
+import type { LondonVerdict, LondonVerdictKind } from "@/lib/market/londonVerdict";
 import type { Pair } from "@/lib/market/types";
 import { MANUAL_PREFILL_EVENT, type ManualPrefillDetail } from "./ManualIdeasPanel";
 
@@ -18,7 +19,19 @@ interface LondonPair {
   sizingNote: string | null;
   /** Set when the plan is too big: the broker minimum, and what it would risk. */
   minLot: { lots: number; riskUsd: number; riskPct: number } | null;
+  /** The take / skip / wait answer for this pair right now (londonVerdict.ts). */
+  verdict?: LondonVerdict;
 }
+
+const VERDICT_STYLE: Record<LondonVerdictKind, string> = {
+  take: "border-emerald-500/50 bg-emerald-500/15 text-emerald-200",
+  autopilot: "border-sky-500/40 bg-sky-500/10 text-sky-200",
+  wait: "border-zinc-500/40 bg-zinc-500/10 text-zinc-300",
+  none: "border-zinc-500/40 bg-zinc-500/10 text-zinc-400",
+  stale: "border-amber-500/50 bg-amber-500/10 text-amber-200",
+  too_big: "border-amber-500/50 bg-amber-500/10 text-amber-200",
+  late: "border-rose-500/50 bg-rose-500/10 text-rose-200",
+};
 
 const POLL_MS = 30_000;
 const fetchLondon = async (): Promise<{ pairs: LondonPair[]; riskPct: number }> => (await fetch("/api/london-range", { cache: "no-store" })).json();
@@ -72,13 +85,26 @@ export function LondonRangeCard() {
                   Range {formatPrice(row.pair, row.low)} – {formatPrice(row.pair, row.high)}
                 </span>
               )}
+              {row.verdict && (
+                <span className={`mt-1 inline-flex w-fit flex-col rounded border px-2 py-1 text-xs ${VERDICT_STYLE[row.verdict.kind]}`}>
+                  <span className="font-semibold">{row.verdict.headline}</span>
+                  {row.verdict.detail && <span className="opacity-90">{row.verdict.detail}</span>}
+                </span>
+              )}
               {row.autopilotTook && <span className="text-xs font-semibold text-sky-300">✓ Autopilot already took this break — don&apos;t double it by hand</span>}
               {!row.autopilotTook && row.plan && row.sizingNote && <span className="text-xs text-amber-300">Too big for autopilot: {row.sizingNote}</span>}
             </div>
             {!row.autopilotTook && row.plan && !row.sizingNote && (
               <button
                 type="button"
-                onClick={() => loadTestedPlan(row)}
+                onClick={() =>
+                  loadTestedPlan(
+                    row,
+                    row.verdict && (row.verdict.kind === "late" || row.verdict.kind === "stale")
+                      ? `${row.verdict.headline}. ${row.verdict.detail ?? ""} Load the plan anyway?`
+                      : undefined
+                  )
+                }
                 className="rounded border border-sky-500/40 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-200"
               >
                 Use tested plan ({row.plan.direction === "long" ? "BUY" : "SELL"} {row.lots} lots)
