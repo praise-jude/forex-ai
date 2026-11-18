@@ -62,7 +62,7 @@ import { positionStore } from "./positionStore";
 import { consume as consumeInvalidationMark } from "./invalidationMarker";
 import { dealDedup } from "./dealDedup";
 import { recordFillPriceCheck } from "./fillPriceCheckLog";
-import type { HistoricalCandleSource } from "./candleSource";
+import { limitedGetHistoricalCandles, type HistoricalCandleSource } from "./candleSource";
 import { isBridgeConfigured, bridgeClient } from "./backends/mt5Bridge/bridgeClient";
 import {
   bridgeAccountInformation,
@@ -1005,7 +1005,7 @@ async function refreshPairTimeframeFromRest(account: HistoricalCandleSource, pai
     const known = candleStore.get(pair, timeframe);
     const lastKnownTime = known[known.length - 1]?.time ?? -Infinity;
     const barCount = barsNeededFor(timeframe, lastKnownTime);
-    const raw = await account.getHistoricalCandles(brokerSymbol(pair), timeframe, new Date(), barCount);
+    const raw = await limitedGetHistoricalCandles(account, brokerSymbol(pair), timeframe, new Date(), barCount, timeframe === "1h" ? "normal" : "high");
     const fresh = raw
       .map((c): Candle => ({ time: c.time.getTime(), open: c.open, high: c.high, low: c.low, close: c.close, tickVolume: c.tickVolume }))
       // >= , not > : a real production bug (2026-09-01) -- the live tick stream can
@@ -1136,9 +1136,17 @@ function startDowngradedCandleRefresh(account: HistoricalCandleSource): void {
   downgradedRefreshState.account = account;
   if (downgradedRefreshState.intervalStarted) return;
   downgradedRefreshState.intervalStarted = true;
+  let running = false;
   setInterval(() => {
+    // Skip the tick while the previous pass is still going: on a slow/erroring broker a
+    // pass (8+ sequential requests) outlasts the 60s timer, and stacking passes only
+    // deepens the rate-limit storm that made it slow.
+    if (running) return;
     if (downgradedRefreshState.account && (downgradedPairs.size > 0 || REDUCED_CANDLE_PAIRS.size > 0)) {
-      void refreshDowngradedPairsOnce(downgradedRefreshState.account);
+      running = true;
+      void refreshDowngradedPairsOnce(downgradedRefreshState.account).finally(() => {
+        running = false;
+      });
     }
   }, DOWNGRADED_REFRESH_INTERVAL_MS);
 }
@@ -1160,8 +1168,13 @@ function startStaleLiveCandleRefresh(account: HistoricalCandleSource): void {
   staleLiveRefreshState.account = account;
   if (staleLiveRefreshState.intervalStarted) return;
   staleLiveRefreshState.intervalStarted = true;
+  let running = false;
   setInterval(() => {
-    if (staleLiveRefreshState.account) void refreshStaleLivePairsOnce(staleLiveRefreshState.account);
+    if (running || !staleLiveRefreshState.account) return;
+    running = true;
+    void refreshStaleLivePairsOnce(staleLiveRefreshState.account).finally(() => {
+      running = false;
+    });
   }, STALE_LIVE_REFRESH_INTERVAL_MS);
 }
 
@@ -1587,7 +1600,7 @@ export async function fetchRecentCandles(pair: Pair, timeframe: Timeframe, barCo
   const account = candleSourceFor(accountKey);
   if (!account) return [];
   try {
-    const raw = await account.getHistoricalCandles(brokerSymbol(pair), timeframe, new Date(), barCount);
+    const raw = await limitedGetHistoricalCandles(account, brokerSymbol(pair), timeframe, new Date(), barCount, "high");
     return raw.map((c) => ({ time: c.time.getTime(), open: c.open, high: c.high, low: c.low, close: c.close, tickVolume: c.tickVolume }));
   } catch (error) {
     console.error(`[market] on-demand ${timeframe} candle fetch failed for ${pair}:`, error);

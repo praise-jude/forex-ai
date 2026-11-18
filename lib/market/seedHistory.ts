@@ -1,3 +1,4 @@
+import { limitedGetHistoricalCandles } from "./candleSource";
 import type { HistoricalCandleSource } from "./candleSource";
 import type { Candle, Timeframe } from "./types";
 import { PAIRS } from "./types";
@@ -41,7 +42,7 @@ export async function seedHistoricalCandles(account: HistoricalCandleSource): Pr
       batch.map(async (pair) => {
         for (const timeframe of TIMEFRAMES) {
           try {
-            const raw = await account.getHistoricalCandles(brokerSymbol(pair), timeframe, new Date(), HISTORY_BARS);
+            const raw = await limitedGetHistoricalCandles(account, brokerSymbol(pair), timeframe, new Date(), HISTORY_BARS, "normal");
             const candles: Candle[] = raw.map((c) => ({
               time: c.time.getTime(),
               open: c.open,
