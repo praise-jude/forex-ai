@@ -97,6 +97,10 @@ export async function GET(request: Request) {
 
   return Response.json({
     entries,
+    // The same trades the scores below are computed from. The equity curve must use these, not
+    // `entries`: with London-only scoring the tiles read +0.17R / PF 2.02 while a curve over every
+    // trade ever recorded (old SMC and demo trades included) read -11.68R, which looked like a loss.
+    scoredEntries: scored,
     stats: getPerformanceStats(scored, filter),
     openCount: openPositionCount(),
     // Signal-decision funnel (approved/rejected/expired/blocked) -- distinct from

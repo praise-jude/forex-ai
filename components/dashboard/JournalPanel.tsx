@@ -10,6 +10,9 @@ import { usePolledResource } from "@/lib/hooks/usePolledResource";
 
 interface JournalResponse {
   entries: JournalEntry[];
+  /** The subset `stats` is computed from (London-only while it is the only engine). Optional so an
+   * older server response still renders; the curve then falls back to every entry. */
+  scoredEntries?: JournalEntry[];
   stats: PerformanceStats;
   /** Currently open positions, across every configured account -- not part of `stats`
    * itself (which only ever scores closed trades, see getPerformanceStats), just added
@@ -625,7 +628,7 @@ export function JournalPanel() {
   return (
     <div className="flex flex-col gap-4">
       {data && <StatsSummary stats={data.stats} openCount={data.openCount} />}
-      {data && <EquityCurveChart entries={data.entries} />}
+      {data && <EquityCurveChart entries={data.scoredEntries ?? data.entries} />}
       {data && <SignalFunnelSummary funnel={data.signalFunnel} />}
       {data && <BreakdownTable title="Performance by engine" breakdown={data.breakdownBySource} labelFor={(key) => SOURCE_LABEL[key] ?? key} />}
       {data && <BreakdownTable title="Performance by pair" breakdown={data.breakdownByPair} labelFor={(key) => key} />}
