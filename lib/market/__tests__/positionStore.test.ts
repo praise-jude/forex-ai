@@ -122,13 +122,13 @@ describe("positionStore", () => {
   });
 
   it("releaseRejected frees a rejected signal id so it can be attempted again, but never a pending or filled one", () => {
-    positionStore.recordAttempt({ ...ATTEMPT, id: "t-rel-1", signalId: "sig-release-rejected" });
+    positionStore.recordAttempt({ ...ATTEMPT, id: "t-rel-1", signalId: "sig-release-rejected", attemptedAt: Date.UTC(2030, 0, 1) });
     positionStore.markRejected("sig-release-rejected", "not connected to broker yet");
     expect(positionStore.hasExecuted("sig-release-rejected")).toBe(true);
     expect(positionStore.releaseRejected("sig-release-rejected")).toBe(true);
     expect(positionStore.hasExecuted("sig-release-rejected")).toBe(false);
 
-    positionStore.recordAttempt({ ...ATTEMPT, id: "t-rel-2", signalId: "sig-release-pending" });
+    positionStore.recordAttempt({ ...ATTEMPT, id: "t-rel-2", signalId: "sig-release-pending", attemptedAt: Date.UTC(2030, 0, 2) });
     expect(positionStore.releaseRejected("sig-release-pending")).toBe(false);
     expect(positionStore.hasExecuted("sig-release-pending")).toBe(true);
     expect(positionStore.releaseRejected("sig-never-seen")).toBe(false);

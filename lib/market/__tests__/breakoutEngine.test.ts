@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barToEvaluate, breakoutSignalId } from "../breakoutEngine";
+import { barToEvaluate, breakoutSignalId, lateBarToReport } from "../breakoutEngine";
 
 describe("breakoutSignalId", () => {
   const day = Date.UTC(2026, 10, 10);
@@ -35,3 +35,33 @@ describe("barToEvaluate", () => {
     expect(barToEvaluate([t0], undefined, t0 + 15 * 60_000 + 6 * 60_000, 15 * 60_000, 5 * 60_000)).toBeNull();
   });
 });
+
+describe("lateBarToReport", () => {
+  const M15 = 15 * 60_000;
+  const LATE5 = 5 * 60_000;
+  const WINDOW = 60 * 60_000;
+  const bar = Date.UTC(2026, 10, 16, 9, 0);
+
+  it("reports a closed, unevaluated bar that arrived later than the allowed lateness", () => {
+    // closed at 09:15, now 09:30 -> 15 min late
+    expect(lateBarToReport([bar], undefined, bar + M15 + 15 * 60_000, M15, LATE5, WINDOW)).toBe(bar);
+  });
+
+  it("does not report a bar the engine can still trade on time (that is barToEvaluate's job)", () => {
+    expect(lateBarToReport([bar], undefined, bar + M15 + 2 * 60_000, M15, LATE5, WINDOW)).toBeNull();
+  });
+
+  it("does not report a bar that was already evaluated", () => {
+    expect(lateBarToReport([bar], bar, bar + M15 + 15 * 60_000, M15, LATE5, WINDOW)).toBeNull();
+  });
+
+  it("ignores a bar older than the report window, e.g. history re-read after a restart", () => {
+    expect(lateBarToReport([bar], undefined, bar + M15 + 3 * 60 * 60_000, M15, LATE5, WINDOW)).toBeNull();
+  });
+
+  it("ignores a bar that has not closed yet and an empty series", () => {
+    expect(lateBarToReport([bar], undefined, bar + 60_000, M15, LATE5, WINDOW)).toBeNull();
+    expect(lateBarToReport([], undefined, bar, M15, LATE5, WINDOW)).toBeNull();
+  });
+});
+

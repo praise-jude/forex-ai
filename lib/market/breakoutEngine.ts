@@ -1,5 +1,7 @@
 import { candleStore } from "./candleStore";
 import { logEvaluation } from "./evaluationLog";
+import { positionStore } from "./positionStore";
+import { sendNotification } from "./pushNotifier";
 import { publishSignal } from "./signalPublisher";
 import { isEngineOn } from "./signalVisibility";
 import { BREAKOUT_SIGNAL_ID_PREFIX, evaluateBreakout4h, evaluateLondonBreakout, evaluateTokyoBreakout } from "./strategies/candidates";
@@ -64,6 +66,49 @@ export function barToEvaluate(barTimes: number[], lastEvaluated: number | undefi
   return now - (latest + barMs) <= maxLatenessMs ? latest : null;
 }
 
+/** Pure. The newest closed bar's open time when it closed MORE than `maxLatenessMs` ago, has not
+ * been evaluated, and is still recent enough (`reportWindowMs`) to be worth telling the operator
+ * about -- the bar `barToEvaluate` refuses. Slow data (a broker disconnect, a rate-limited
+ * REST poll) used to make a breakout bar vanish silently; this is how it gets reported. */
+export function lateBarToReport(barTimes: number[], lastEvaluated: number | undefined, now: number, barMs: number, maxLatenessMs: number, reportWindowMs: number): number | null {
+  const closed = barTimes.filter((t) => t + barMs <= now);
+  const latest = closed[closed.length - 1];
+  if (latest === undefined || (lastEvaluated !== undefined && latest <= lastEvaluated)) return null;
+  const lateness = now - (latest + barMs);
+  return lateness > maxLatenessMs && lateness <= reportWindowMs ? latest : null;
+}
+
+/** Longest a late bar is still worth an alert; older than this is a restart re-reading history. */
+const LATE_REPORT_WINDOW_MS = 60 * 60_000;
+
+/** A breakout bar that reached us too late to trade at its backtested price: still evaluated, so a
+ * real breakout is reported (log + push, with the levels) instead of silently disappearing.
+ * Never publishes a signal -- entering minutes late is a different trade than the one tested. */
+function reportMissedBreakout(strategy: BreakoutStrategy, pair: Pair, series: Candle[], key: string, now: number): void {
+  const barMs = TIMEFRAME_MS[strategy.timeframe];
+  const lateBar = lateBarToReport(series.map((c) => c.time), state.lastEvaluated.get(key), now, barMs, strategy.maxLatenessMs, LATE_REPORT_WINDOW_MS);
+  if (lateBar === null) return;
+  state.lastEvaluated.set(key, lateBar);
+  const evaluation = strategy.evaluate(
+    series.filter((c) => c.time <= lateBar),
+    pair,
+    strategy.timeframe
+  );
+  if (evaluation.status !== "signal") return;
+  const id = breakoutSignalId(strategy.source, pair, evaluation.signal.direction, lateBar);
+  // Already traded (e.g. a restart re-reading a bar the engine did act on): nothing was missed.
+  if (positionStore.hasExecuted(id, "live") || positionStore.hasExecuted(id, "demo")) return;
+  const minutesLate = Math.round((now - (lateBar + barMs)) / 60_000);
+  const { direction, entry, stopLoss, takeProfit } = evaluation.signal;
+  console.error(`[breakout] MISSED ${strategy.source} ${pair} ${direction}: bar closed ${minutesLate} min ago (data arrived late), not traded`);
+  void sendNotification({
+    category: "signal_blocked",
+    title: `JUDE AI — Missed ${pair} breakout (data was late)`,
+    body: `A ${direction} ${strategy.source.replace("_", " ")} broke out on ${pair}, but the price data reached the engine ${minutesLate} min late, so it was NOT auto-traded. Bar close ${entry}, stop ${stopLoss}, target ${takeProfit}. Check the live price before placing it manually.`,
+    data: { signalId: id, pair },
+  });
+}
+
 function checkOnce(now: number): void {
   for (const strategy of STRATEGIES) {
     if (!isEngineOn(strategy.source)) continue;
@@ -78,7 +123,10 @@ function checkOnce(now: number): void {
         barMs,
         strategy.maxLatenessMs
       );
-      if (barTime === null) continue;
+      if (barTime === null) {
+        reportMissedBreakout(strategy, pair, series, key, now);
+        continue;
+      }
       state.lastEvaluated.set(key, barTime);
       const evaluation = strategy.evaluate(
         series.filter((c) => c.time <= barTime),
