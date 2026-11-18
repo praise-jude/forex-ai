@@ -120,4 +120,17 @@ describe("positionStore", () => {
     expect(positionStore.hasExecuted("prune-signal-0")).toBe(false);
     expect(positionStore.hasExecuted("prune-signal-1004")).toBe(true);
   });
+
+  it("releaseRejected frees a rejected signal id so it can be attempted again, but never a pending or filled one", () => {
+    positionStore.recordAttempt({ ...ATTEMPT, id: "t-rel-1", signalId: "sig-release-rejected" });
+    positionStore.markRejected("sig-release-rejected", "not connected to broker yet");
+    expect(positionStore.hasExecuted("sig-release-rejected")).toBe(true);
+    expect(positionStore.releaseRejected("sig-release-rejected")).toBe(true);
+    expect(positionStore.hasExecuted("sig-release-rejected")).toBe(false);
+
+    positionStore.recordAttempt({ ...ATTEMPT, id: "t-rel-2", signalId: "sig-release-pending" });
+    expect(positionStore.releaseRejected("sig-release-pending")).toBe(false);
+    expect(positionStore.hasExecuted("sig-release-pending")).toBe(true);
+    expect(positionStore.releaseRejected("sig-never-seen")).toBe(false);
+  });
 });

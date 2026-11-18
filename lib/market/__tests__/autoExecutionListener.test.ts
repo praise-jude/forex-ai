@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasAdverseOpenPosition, isTransientConnectionError } from "../autoExecutionListener";
+import { hasAdverseOpenPosition, isNotConnectedRejection, isTransientConnectionError } from "../autoExecutionListener";
 import type { ExecutedTrade, OpenPosition } from "../types";
 
 function buildTrade(overrides: Partial<ExecutedTrade> = {}): ExecutedTrade {
@@ -110,5 +110,21 @@ describe("isTransientConnectionError", () => {
     expect(isTransientConnectionError(new Error("Invalid symbol"))).toBe(false);
     expect(isTransientConnectionError(new Error("Unauthorized"))).toBe(false);
     expect(isTransientConnectionError(new Error("Insufficient margin"))).toBe(false);
+  });
+});
+
+describe("isNotConnectedRejection", () => {
+  it("retries MetaApi's 'not connected to broker yet' rejection -- the request never reached the broker (Nov 10/16 London breakouts)", () => {
+    expect(isNotConnectedRejection("It seems like the account abc is not connected to broker yet or SDK settings you use does not match the account region.")).toBe(true);
+  });
+
+  it("does NOT retry a timeout or reset -- the order may already have landed, so a retry could double-fill", () => {
+    expect(isNotConnectedRejection("connect ETIMEDOUT")).toBe(false);
+    expect(isNotConnectedRejection("socket hang up")).toBe(false);
+  });
+
+  it("does NOT retry genuine broker refusals or a missing message", () => {
+    expect(isNotConnectedRejection("Insufficient margin")).toBe(false);
+    expect(isNotConnectedRejection(undefined)).toBe(false);
   });
 });

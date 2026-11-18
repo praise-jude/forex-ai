@@ -38,10 +38,43 @@ export function isTransientConnectionError(error: unknown): boolean {
   return /not connected to broker yet|ECONNRESET|ETIMEDOUT|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|socket hang up/i.test(message);
 }
 
+// A second, separate gap (found 2026-11-18, Nov 10 and Nov 16 London breakouts): the broker
+// connection went down right at the 09:15 bar and placeMarketOrder RETURNED
+// {success:false, "...not connected to broker yet..."} rather than throwing, so the retry
+// above never ran -- and the rejected record stayed in positionStore, so hasExecuted()
+// blocked that pair's breakout (deterministic id per pair/direction/day) for the whole day.
+// "Not connected to broker yet" means the request never reached the broker, so retrying is
+// safe from double-fills (unlike a timeout/reset, which may have landed -- deliberately NOT
+// retried here). Outages last seconds to a few minutes, so retry for about two minutes;
+// every attempt re-runs attemptExecution's price-drift, spread and risk checks, so a
+// breakout that has run away from its entry is still refused rather than chased.
+const MAX_NOT_CONNECTED_RETRIES = 8;
+const NOT_CONNECTED_RETRY_DELAY_MS = 15_000;
+
+/** True only for a rejection that provably never reached the broker, so a retry can't double-fill. */
+export function isNotConnectedRejection(message: string | undefined): boolean {
+  return !!message && /not connected to broker yet/i.test(message);
+}
+
 async function attemptExecutionWithRetry(signal: Signal, accountKey: AccountKey): ReturnType<typeof attemptExecution> {
+  let notConnectedRetries = 0;
   for (let attempt = 0; ; attempt++) {
     try {
-      return await attemptExecution(signal, accountKey);
+      const result = await attemptExecution(signal, accountKey);
+      if (
+        result.status === "rejected" &&
+        isNotConnectedRejection(result.trade.rejectReason) &&
+        notConnectedRetries < MAX_NOT_CONNECTED_RETRIES &&
+        positionStore.releaseRejected(signal.id, accountKey)
+      ) {
+        notConnectedRetries++;
+        console.error(
+          `[auto-execution] broker not connected executing ${signal.pair} ${signal.id} (retry ${notConnectedRetries}/${MAX_NOT_CONNECTED_RETRIES} in ${NOT_CONNECTED_RETRY_DELAY_MS / 1000}s)`
+        );
+        await new Promise((resolve) => setTimeout(resolve, NOT_CONNECTED_RETRY_DELAY_MS));
+        continue;
+      }
+      return result;
     } catch (error) {
       if (!isTransientConnectionError(error) || attempt >= MAX_EXECUTION_RETRIES) throw error;
       console.error(

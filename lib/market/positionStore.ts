@@ -183,6 +183,21 @@ class PositionStore {
     });
   }
 
+  /**
+   * Frees a signal id whose attempt was REJECTED, so the autopilot can try the same signal
+   * again. Only ever called for a rejection that provably never reached the broker (see
+   * autoExecutionListener.ts's isNotConnectedRejection): a London breakout signal id is
+   * deterministic per pair/direction/day, so a rejection left in the ledger blocked that
+   * pair's breakout for the entire day (hasExecuted stayed true). A filled or still-pending
+   * record is never released. Returns whether a record was released.
+   */
+  releaseRejected(signalId: string, account: AccountKey = "live"): boolean {
+    const key = this.key(signalId, account);
+    if (this.byKey.get(key)?.status !== "rejected") return false;
+    this.byKey.delete(key);
+    return true;
+  }
+
   markRejected(signalId: string, rejectReason: string, account: AccountKey = "live"): void {
     const record = this.byKey.get(this.key(signalId, account));
     if (!record) return;
