@@ -3,6 +3,8 @@ import { getEngineToggleOverride } from "./engineToggles";
 import { getRiskPctOverride } from "./riskSetting";
 import { getSameBetOverride } from "./sameBetSetting";
 import { getGrowthLadderOverride } from "./growthLadderSetting";
+import { LONDON_WIDER_STOP_MULTIPLE } from "./londonStop";
+import { getLondonStopOverride } from "./londonStopSetting";
 import { getTokyoOverride } from "./tokyoSetting";
 
 /** The Tokyo breakout joins an explicit AUTOPILOT_SOURCES list while its switch is on
@@ -35,6 +37,10 @@ export interface ExecutionConfig {
   growthLadderEnabled: boolean;
   /** The most the growth ladder may ever risk per trade, % of balance (never below the base risk). */
   growthLadderMaxRiskPct: number;
+  /** How far the London stop sits from the entry, as a multiple of the live stop (the far side of the
+   * Asian range): 1 = the live stop, LONDON_WIDER_STOP_MULTIPLE = the wider one. 1 unless the operator
+   * turned the wider stop on (londonStop.ts), and always 1 for the demo account. */
+  londonStopMultiple: number;
   /** Off (operator's final choice 2026-11-11, after it skipped two same-dollar London signals):
    * every breakout fires. It was on 2026-11-10/11; the London backtest with it on, all five
    * pairs: 180 days +5.6R -> +24.7R, worst drawdown 38R -> 15R; 90 days +39.8R -> +23.3R. */
@@ -221,6 +227,7 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     // The ladder only ever applies to the live account, and only when the operator turned it on.
     growthLadderEnabled: account === "live" && (getGrowthLadderOverride() ?? envBoolean("GROWTH_LADDER_ENABLED", false)),
     growthLadderMaxRiskPct: envNumber("GROWTH_LADDER_MAX_RISK_PCT", 1.5),
+    londonStopMultiple: account === "live" && (getLondonStopOverride() ?? envBoolean("LONDON_WIDER_STOP_ENABLED", false)) ? LONDON_WIDER_STOP_MULTIPLE : 1,
     maxConcurrentPositions: envNumber(`${prefix}MAX_CONCURRENT_POSITIONS`, 3),
     maxCorrelatedPositions: envNumber(`${prefix}MAX_CORRELATED_POSITIONS`, 1),
     maxDailyLossPct: envNumber(`${prefix}MAX_DAILY_LOSS_PCT`, 1),

@@ -1,5 +1,7 @@
 import { candleStore } from "./candleStore";
+import { loadExecutionConfig } from "./executionConfig";
 import { logEvaluation } from "./evaluationLog";
+import { applyLondonStop } from "./londonStop";
 import { positionStore } from "./positionStore";
 import { sendNotification } from "./pushNotifier";
 import { publishSignal } from "./signalPublisher";
@@ -81,6 +83,16 @@ export function lateBarToReport(barTimes: number[], lastEvaluated: number | unde
 /** Longest a late bar is still worth an alert; older than this is a restart re-reading history. */
 const LATE_REPORT_WINDOW_MS = 60 * 60_000;
 
+/** Pure apart from reading the switch. A strategy's evaluation, with the London stop widened (and its
+ * target re-based) when the operator turned the wider stop on (londonStop.ts). Tokyo and the 4h
+ * breakout are never touched. The log, the trade and the missed-breakout alert all see the same levels. */
+function evaluateStrategy(strategy: BreakoutStrategy, candles: Candle[], pair: Pair): SignalEvaluation {
+  const evaluation = strategy.evaluate(candles, pair, strategy.timeframe);
+  if (strategy.source !== "london_breakout" || evaluation.status !== "signal") return evaluation;
+  const multiple = loadExecutionConfig("live").londonStopMultiple;
+  return multiple > 1 ? { ...evaluation, signal: applyLondonStop(evaluation.signal, multiple) } : evaluation;
+}
+
 /** A breakout bar that reached us too late to trade at its backtested price: still evaluated, so a
  * real breakout is reported (log + push, with the levels) instead of silently disappearing.
  * Never publishes a signal -- entering minutes late is a different trade than the one tested. */
@@ -89,11 +101,7 @@ function reportMissedBreakout(strategy: BreakoutStrategy, pair: Pair, series: Ca
   const lateBar = lateBarToReport(series.map((c) => c.time), state.lastEvaluated.get(key), now, barMs, strategy.maxLatenessMs, LATE_REPORT_WINDOW_MS);
   if (lateBar === null) return;
   state.lastEvaluated.set(key, lateBar);
-  const evaluation = strategy.evaluate(
-    series.filter((c) => c.time <= lateBar),
-    pair,
-    strategy.timeframe
-  );
+  const evaluation = evaluateStrategy(strategy, series.filter((c) => c.time <= lateBar), pair);
   if (evaluation.status !== "signal") return;
   const id = breakoutSignalId(strategy.source, pair, evaluation.signal.direction, lateBar);
   // Already traded (e.g. a restart re-reading a bar the engine did act on): nothing was missed.
@@ -128,11 +136,7 @@ function checkOnce(now: number): void {
         continue;
       }
       state.lastEvaluated.set(key, barTime);
-      const evaluation = strategy.evaluate(
-        series.filter((c) => c.time <= barTime),
-        pair,
-        strategy.timeframe
-      );
+      const evaluation = evaluateStrategy(strategy, series.filter((c) => c.time <= barTime), pair);
       void logEvaluation(pair, strategy.timeframe, strategy.source, evaluation, now);
       if (evaluation.status === "signal") {
         const id = breakoutSignalId(strategy.source, pair, evaluation.signal.direction, barTime);

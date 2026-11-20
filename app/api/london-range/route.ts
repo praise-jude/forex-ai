@@ -29,7 +29,7 @@ export async function GET() {
       .all()
       .some((t) => t.pair === pair && t.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) && t.status === "filled" && utcDay(t.attemptedAt) === utcDay(now));
     const price = quote ? (range.status === "broke_up" ? quote.ask : quote.bid) : null;
-    const plan = price === null ? null : londonPlan(range, price);
+    const plan = price === null ? null : londonPlan(range, price, config.londonStopMultiple);
     const spec = getSymbolSpecification(pair, "live");
     let lots: number | null = null;
     let sizingNote: string | null = null;
@@ -49,5 +49,5 @@ export async function GET() {
     const verdict = londonVerdict({ now, status: range.status, autopilotTook, plan, testedEntry, lastCandleAt: candles[candles.length - 1]?.time ?? null, sizingNote, minLot });
     return { pair, ...range, autopilotTook, plan, lots, sizingNote, minLot, verdict };
   });
-  return Response.json({ asOf: now, riskPct: config.riskPerTradePct, pairs });
+  return Response.json({ asOf: now, riskPct: config.riskPerTradePct, stopMultiple: config.londonStopMultiple, pairs });
 }

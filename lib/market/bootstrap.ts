@@ -10,6 +10,7 @@ import { hydrateEngineToggles } from "./engineToggles";
 import { hydrateRiskSetting } from "./riskSetting";
 import { hydrateSameBetSetting } from "./sameBetSetting";
 import { hydrateGrowthLadderSetting } from "./growthLadderSetting";
+import { hydrateLondonStopSetting } from "./londonStopSetting";
 import { hydrateTokyoSetting } from "./tokyoSetting";
 import { startAutoExecutionListener } from "./autoExecutionListener";
 import { startManualIdeaAlerts } from "./manualIdeaAlerts";
@@ -176,6 +177,9 @@ export function startMarketEngine(): void {
   });
   hydrateGrowthLadderSetting().catch((error: unknown) => {
     console.error("[market] failed to hydrate growth ladder setting:", error);
+  });
+  hydrateLondonStopSetting().catch((error: unknown) => {
+    console.error("[market] failed to hydrate London wider-stop setting:", error);
   });
 
   hydrateEngineToggles().catch((error: unknown) => {

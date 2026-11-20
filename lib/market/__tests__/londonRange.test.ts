@@ -35,3 +35,31 @@ describe("londonPlan", () => {
     expect(londonPlan({ status: "broke_up", high: 1.102, low: 1.1, breakoutAt: 0 }, 1.101)).toBeNull();
   });
 });
+
+describe("londonPlan with the wider stop", () => {
+  const up = { status: "broke_up" as const, high: 1.102, low: 1.1, breakoutAt: 0 };
+  const down = { status: "broke_down" as const, high: 1.102, low: 1.1, breakoutAt: 0 };
+
+  it("is exactly the plain plan for a multiple of 1", () => {
+    expect(londonPlan(up, 1.103, 1)).toEqual(londonPlan(up, 1.103));
+    expect(londonPlan(down, 1.099, 1)).toEqual(londonPlan(down, 1.099));
+  });
+
+  it("puts a long's stop 1.5x as far below the price and the target 1.5x that far above", () => {
+    const plan = londonPlan(up, 1.103, 1.5)!;
+    const risk = (1.103 - 1.1) * 1.5;
+    expect(plan.stopLoss).toBeCloseTo(1.103 - risk, 10);
+    expect(plan.takeProfit).toBeCloseTo(1.103 + 1.5 * risk, 10);
+  });
+
+  it("mirrors it for a short", () => {
+    const plan = londonPlan(down, 1.099, 1.5)!;
+    const risk = (1.102 - 1.099) * 1.5;
+    expect(plan.stopLoss).toBeCloseTo(1.099 + risk, 10);
+    expect(plan.takeProfit).toBeCloseTo(1.099 - 1.5 * risk, 10);
+  });
+
+  it("still gives no plan once price is back inside the range", () => {
+    expect(londonPlan(up, 1.101, 1.5)).toBeNull();
+  });
+});

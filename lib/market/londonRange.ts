@@ -46,15 +46,18 @@ export interface LondonPlan {
 
 /** Pure. The tested plan from `price`: stop at the far side of the range, target LONDON_REWARD_RISK
  * times that distance. Null when price is already back inside the range (no break to trade). */
-export function londonPlan(range: LondonRange, price: number): LondonPlan | null {
+export function londonPlan(range: LondonRange, price: number, stopMultiple = 1): LondonPlan | null {
   if (range.high === null || range.low === null) return null;
+  // The wider stop (londonStop.ts) puts the stop stopMultiple times as far from the entry, and the
+  // target LONDON_REWARD_RISK times that new distance. A multiple of 1 is exactly the live plan.
+  const wider = stopMultiple > 1;
   if (range.status === "broke_up" && price > range.high) {
-    const risk = price - range.low;
-    return { direction: "long", entry: price, stopLoss: range.low, takeProfit: price + LONDON_REWARD_RISK * risk };
+    const risk = (price - range.low) * (wider ? stopMultiple : 1);
+    return { direction: "long", entry: price, stopLoss: wider ? price - risk : range.low, takeProfit: price + LONDON_REWARD_RISK * risk };
   }
   if (range.status === "broke_down" && price < range.low) {
-    const risk = range.high - price;
-    return { direction: "short", entry: price, stopLoss: range.high, takeProfit: price - LONDON_REWARD_RISK * risk };
+    const risk = (range.high - price) * (wider ? stopMultiple : 1);
+    return { direction: "short", entry: price, stopLoss: wider ? price + risk : range.high, takeProfit: price - LONDON_REWARD_RISK * risk };
   }
   return null;
 }

@@ -34,7 +34,7 @@ const VERDICT_STYLE: Record<LondonVerdictKind, string> = {
 };
 
 const POLL_MS = 30_000;
-const fetchLondon = async (): Promise<{ pairs: LondonPair[]; riskPct: number }> => (await fetch("/api/london-range", { cache: "no-store" })).json();
+const fetchLondon = async (): Promise<{ pairs: LondonPair[]; riskPct: number; stopMultiple?: number }> => (await fetch("/api/london-range", { cache: "no-store" })).json();
 const time = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 const STATUS_TEXT: Record<LondonStatus, string> = {
@@ -68,7 +68,7 @@ export function LondonRangeCard() {
   return (
     <section className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3.5">
       <h2 className="text-xs font-semibold uppercase tracking-wide text-sky-300">🇬🇧 London breakout · tested plan</h2>
-      <p className="mt-1 text-xs text-zinc-400">The overnight range, and the first break of it from 8am to noon. Stop at the other side, target 1.5× the stop, {data.riskPct}% risk.</p>
+      <p className="mt-1 text-xs text-zinc-400">The overnight range, and the first break of it from 8am to noon. {data.stopMultiple && data.stopMultiple > 1 ? `Wider stop is ON: the stop is ${data.stopMultiple}× as far as the other side of the range,` : "Stop at the other side,"} target 1.5× the stop, {data.riskPct}% risk.</p>
       <div className="mt-2 flex flex-col gap-1.5">
         {data.pairs.map((row) => (
           <div key={row.pair} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-zinc-900/60 px-2.5 py-1.5 text-sm">
