@@ -9,6 +9,7 @@ import { hydrateAutopilotLock } from "./autopilotLock";
 import { hydrateEngineToggles } from "./engineToggles";
 import { hydrateRiskSetting } from "./riskSetting";
 import { hydrateSameBetSetting } from "./sameBetSetting";
+import { hydrateGrowthLadderSetting } from "./growthLadderSetting";
 import { hydrateTokyoSetting } from "./tokyoSetting";
 import { startAutoExecutionListener } from "./autoExecutionListener";
 import { startManualIdeaAlerts } from "./manualIdeaAlerts";
@@ -172,6 +173,9 @@ export function startMarketEngine(): void {
   });
   hydrateTokyoSetting().catch((error: unknown) => {
     console.error("[market] failed to hydrate Tokyo breakout setting:", error);
+  });
+  hydrateGrowthLadderSetting().catch((error: unknown) => {
+    console.error("[market] failed to hydrate growth ladder setting:", error);
   });
 
   hydrateEngineToggles().catch((error: unknown) => {

@@ -2,6 +2,7 @@ import type { AccountKey } from "./types";
 import { getEngineToggleOverride } from "./engineToggles";
 import { getRiskPctOverride } from "./riskSetting";
 import { getSameBetOverride } from "./sameBetSetting";
+import { getGrowthLadderOverride } from "./growthLadderSetting";
 import { getTokyoOverride } from "./tokyoSetting";
 
 /** The Tokyo breakout joins an explicit AUTOPILOT_SOURCES list while its switch is on
@@ -30,6 +31,10 @@ export interface ExecutionConfig {
   /** Risk per Tokyo breakout trade, % of balance (TOKYO_RISK_PER_TRADE_PCT, operator's choice
    * 2026-11-11: 0.25%) -- its own, smaller risk while it proves itself live. */
   tokyoRiskPerTradePct: number;
+  /** Whether the London breakout's risk % may climb while the live trades prove the edge (growthLadder.ts). OFF by default. */
+  growthLadderEnabled: boolean;
+  /** The most the growth ladder may ever risk per trade, % of balance (never below the base risk). */
+  growthLadderMaxRiskPct: number;
   /** Off (operator's final choice 2026-11-11, after it skipped two same-dollar London signals):
    * every breakout fires. It was on 2026-11-10/11; the London backtest with it on, all five
    * pairs: 180 days +5.6R -> +24.7R, worst drawdown 38R -> 15R; 90 days +39.8R -> +23.3R. */
@@ -213,6 +218,9 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
       (account === "live" ? getTokyoOverride() : null) ?? envBoolean(`${prefix}TOKYO_BREAKOUT_ENABLED`, true)
     ),
     tokyoRiskPerTradePct: envNumber(`${prefix}TOKYO_RISK_PER_TRADE_PCT`, 0.25),
+    // The ladder only ever applies to the live account, and only when the operator turned it on.
+    growthLadderEnabled: account === "live" && (getGrowthLadderOverride() ?? envBoolean("GROWTH_LADDER_ENABLED", false)),
+    growthLadderMaxRiskPct: envNumber("GROWTH_LADDER_MAX_RISK_PCT", 1.5),
     maxConcurrentPositions: envNumber(`${prefix}MAX_CONCURRENT_POSITIONS`, 3),
     maxCorrelatedPositions: envNumber(`${prefix}MAX_CORRELATED_POSITIONS`, 1),
     maxDailyLossPct: envNumber(`${prefix}MAX_DAILY_LOSS_PCT`, 1),

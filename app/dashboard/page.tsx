@@ -12,6 +12,7 @@ import { EngineModeControl } from "@/components/dashboard/EngineModeControl";
 import { ExecutionPolicyControl } from "@/components/dashboard/ExecutionPolicyControl";
 import { RiskSettingControl } from "@/components/dashboard/RiskSettingControl";
 import { SameBetGuardControl } from "@/components/dashboard/SameBetGuardControl";
+import { GrowthLadderControl } from "@/components/dashboard/GrowthLadderControl";
 import { TokyoBreakoutControl } from "@/components/dashboard/TokyoBreakoutControl";
 import { ProfitGuardControl } from "@/components/dashboard/ProfitGuardControl";
 import { EngineTogglesControl } from "@/components/dashboard/EngineTogglesControl";
@@ -62,6 +63,7 @@ export default function DashboardPage() {
           <RiskSettingControl />
           <SameBetGuardControl />
           <TokyoBreakoutControl />
+          <GrowthLadderControl />
           <ProfitGuardControl />
           <EngineTogglesControl />
           <MaintenanceControl />

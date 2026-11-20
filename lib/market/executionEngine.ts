@@ -9,6 +9,7 @@ import { BREAKOUT_SIGNAL_ID_PREFIX } from "./strategies/candidates";
 import { checkExecutionPolicy, getExecutionPolicy, isWatchTierExecutable, type ExecutionPolicyBlockCode } from "./executionPolicy";
 import { loadExecutionConfig } from "./executionConfig";
 import { computeLotSize, confidenceAdjustedRiskPct, confluenceAdjustedMultiplier, roundToTick } from "./positionSizing";
+import { breakoutRiskPct, growthLadder } from "./growthLadder";
 import { tradeJournal, getConfidenceCalibration, getConfluenceBreakdown, defaultCalibrationMinSamples } from "./tradeJournal";
 import { deEscalationSizeMultiplier } from "./deEscalation";
 import { normalizeRiskPctOverride } from "./riskOverride";
@@ -326,11 +327,22 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   const plainSizing = signal.id.startsWith(BREAKOUT_SIGNAL_ID_PREFIX);
   // The Tokyo breakout trades at its own, smaller risk (executionConfig.ts's tokyoRiskPerTradePct).
   const tokyo = signal.source === "tokyo_breakout";
+  // The growth ladder (growthLadder.ts), when the operator switched it on: a London breakout's base
+  // risk may climb a rung while the live London trades keep proving the edge, and falls straight back
+  // to the base after a 4R drawdown. Live London only -- never Tokyo, a manual trade, or an explicit
+  // risk override -- and capped by GROWTH_LADDER_MAX_RISK_PCT. Off unless the dashboard turned it on.
+  const ladder =
+    plainSizing && !tokyo && accountKey === "live" && riskPctOverride === undefined && config.growthLadderEnabled
+      ? growthLadder(tradeJournal.all(), config.riskPerTradePct, config.growthLadderMaxRiskPct)
+      : null;
+  if (ladder && ladder.level > 0) {
+    console.log(`[execution] growth ladder level ${ladder.level}: ${config.riskPerTradePct}% -> ${ladder.riskPct}% (${ladder.reason})`);
+  }
   const riskPct =
     riskPctOverride !== undefined && Number.isFinite(riskPctOverride) && riskPctOverride > 0
       ? riskPctOverride
       : plainSizing
-        ? (tokyo ? config.tokyoRiskPerTradePct : config.riskPerTradePct) * correlationCheck.sizeMultiplier
+        ? breakoutRiskPct({ tokyo, baseRiskPct: config.riskPerTradePct, tokyoRiskPct: config.tokyoRiskPerTradePct, ladder, correlationMultiplier: correlationCheck.sizeMultiplier })
         : confidenceAdjustedRiskPct(config.riskPerTradePct, signal.tier, config, calibration) *
         correlationCheck.sizeMultiplier *
         confluenceAdjustedMultiplier(signal.confluences, config, confluenceBreakdown) *

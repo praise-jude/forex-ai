@@ -2,6 +2,9 @@ import { and, eq, gte } from "drizzle-orm";
 import { getOptionalDb } from "../db/optionalClient";
 import { autoExecutionAttemptLog } from "../db/tradingSchema";
 import { getAutoExecutionActivity } from "./autoExecutionActivity";
+import { loadExecutionConfig } from "./executionConfig";
+import { growthLadder } from "./growthLadder";
+import { tradeJournal } from "./tradeJournal";
 import { allBlockedOutcomes } from "./blockedOutcomeStore";
 import { breakoutSignalId } from "./breakoutEngine";
 import { readSentMarker, writeSentMarker } from "./sentMarker";
@@ -180,7 +183,13 @@ async function tick(): Promise<void> {
   const pairs = PAIRS.filter((pair) => !AUTO_EXECUTION_EXCLUDED_PAIRS.has(pair)).map((pair) => pairCheckIn(pair, now, attempts));
   const risk = riskState.peek(now);
   const { title, body } = buildLondonCheckIn(pairs, { mode: getEngineMode(), locked: isAutopilotLocked(), halted: risk?.haltedForToday ?? false });
-  await sendNotification({ category: "engine_health", title, body });
+  // The growth ladder's standing, only while the operator has it on (growthLadder.ts).
+  const config = loadExecutionConfig("live");
+  const ladderLine = config.growthLadderEnabled
+    ? `
+Growth ladder: ${growthLadder(tradeJournal.all(), config.riskPerTradePct, config.growthLadderMaxRiskPct).reason}`
+    : "";
+  await sendNotification({ category: "engine_health", title, body: body + ladderLine });
 }
 
 const POLL_INTERVAL_MS = 5 * 60_000;
