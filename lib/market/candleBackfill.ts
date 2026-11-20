@@ -25,3 +25,20 @@ export function candlesToBackfill(existing: Candle[], fetched: Candle[], now: nu
   }
   return missing.sort((a, b) => a.time - b.time);
 }
+
+/**
+ * Pure. How many bar slots inside the last `windowMs` have no candle, skipping the slots where the
+ * market was closed (`isClosedAt`, so a weekend is not a hole). Slots are aligned to `barMs` from the
+ * UTC epoch, which holds for the 15m series this checks. The newest slot counted is the most recent
+ * one that has fully closed by `now`.
+ */
+export function countMissingBars(times: number[], now: number, windowMs: number, barMs: number, isClosedAt: (slotOpenTime: number) => boolean): number {
+  const have = new Set(times);
+  const lastClosedSlot = Math.floor((now - barMs) / barMs) * barMs;
+  let missing = 0;
+  for (let slot = Math.ceil((now - windowMs) / barMs) * barMs; slot <= lastClosedSlot; slot += barMs) {
+    if (isClosedAt(slot)) continue;
+    if (!have.has(slot)) missing++;
+  }
+  return missing;
+}

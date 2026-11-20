@@ -1,3 +1,5 @@
+import { countMissingBars } from "./candleBackfill";
+import { candleStore } from "./candleStore";
 import { PAIRS, type AccountKey, type Pair, type Timeframe } from "./types";
 import { isKillSwitchActive } from "./riskManager";
 import { getEngineMode } from "./engineMode";
@@ -9,6 +11,7 @@ import {
   getConnectionStatus,
   isAccountConfigured,
   isPairTimeframeStale,
+  backfillCandleGaps,
   repairStaleMarketData,
   SIGNAL_TIMEFRAMES,
 } from "./metaApiConnection";
@@ -81,7 +84,11 @@ function stillWithinWarmup(now: number): boolean {
  */
 export type CheckStatus = "pass" | "warning" | "fail" | "not_configured";
 
-export type RepairAction = { type: "reconnect"; account: AccountKey } | { type: "refresh_market_data"; pair: Pair; timeframe: Timeframe };
+export type RepairAction =
+  | { type: "reconnect"; account: AccountKey }
+  | { type: "refresh_market_data"; pair: Pair; timeframe: Timeframe }
+  // Fills holes in the middle of the candle history (candleBackfill.ts) -- adds missing bars only.
+  | { type: "backfill_candles"; pair: Pair; timeframe: Timeframe };
 
 export interface CheckItem {
   label: string;
@@ -368,9 +375,41 @@ export function marketDataItem(pair: Pair, timeframe: Timeframe, stale: boolean,
   };
 }
 
+/** The window checked for holes, and how many missing bars make it worth repairing. The London range
+ * needs 20 of its 28 overnight bars, so a hole or two is harmless -- and a quiet slot is not always a
+ * hole -- so one missing bar is not flagged. */
+const HISTORY_WINDOW_MS = 12 * 60 * 60 * 1000;
+const HISTORY_MIN_MISSING = 2;
+const HISTORY_TIMEFRAME: Timeframe = "15m";
+
+function missingHistoryBars(pair: Pair, now: number): number {
+  return countMissingBars(
+    candleStore.get(pair, HISTORY_TIMEFRAME).map((c) => c.time),
+    now,
+    HISTORY_WINDOW_MS,
+    TIMEFRAME_MS[HISTORY_TIMEFRAME],
+    (slot) => isMarketClosed(pair, slot)
+  );
+}
+
+/** One item per pair: holes in its last 12 hours of 15m candles, with a Backfill repair when there are any. */
+export function historyItem(pair: Pair, missing: number): CheckItem {
+  const label = `${pair} ${HISTORY_TIMEFRAME} history`;
+  if (missing < HISTORY_MIN_MISSING) return { label, status: "pass", detail: missing === 0 ? "No missing candles in the last 12 hours" : "1 candle missing in the last 12 hours (harmless)" };
+  return {
+    label,
+    status: "warning",
+    detail: `${missing} candles missing in the last 12 hours (lost to a disconnect or a rate limit) -- the London range may not build`,
+    repair: { type: "backfill_candles", pair, timeframe: HISTORY_TIMEFRAME },
+  };
+}
+
 async function checkMarketData(): Promise<MaintenanceSection> {
   const now = Date.now();
-  const items = PAIRS.flatMap((pair) => SIGNAL_TIMEFRAMES.map((timeframe) => marketDataItem(pair, timeframe, isPairTimeframeStale(pair, timeframe), now)));
+  const items = [
+    ...PAIRS.flatMap((pair) => SIGNAL_TIMEFRAMES.map((timeframe) => marketDataItem(pair, timeframe, isPairTimeframeStale(pair, timeframe), now))),
+    ...PAIRS.map((pair) => historyItem(pair, missingHistoryBars(pair, now))),
+  ];
   return { name: "Market Data", healthPct: sectionHealth(items), items };
 }
 
@@ -534,6 +573,24 @@ export async function applyRepair(action: RepairAction, accountKey: AccountKey =
     }
     const after = getConnectionStatus(action.account).status;
     return { label, applied: true, success: after === "live", message: after === "live" ? "Reconnected successfully." : `Still ${after} after the reconnect attempt.` };
+  }
+
+  if (action.type === "backfill_candles") {
+    const label = `Backfill ${action.pair} ${action.timeframe} history`;
+    const before = missingHistoryBars(action.pair, Date.now());
+    if (before < HISTORY_MIN_MISSING) return { label, applied: false, success: true, message: "No missing candles -- nothing to repair." };
+    const result = await backfillCandleGaps(action.pair, action.timeframe, 120, accountKey);
+    const after = missingHistoryBars(action.pair, Date.now());
+    return {
+      label,
+      applied: true,
+      success: result.ok && after < HISTORY_MIN_MISSING,
+      message: !result.ok
+        ? "Couldn't fetch the missing candles (the broker connection may be unavailable right now)."
+        : after < HISTORY_MIN_MISSING
+          ? `Filled ${result.filled} missing candle${result.filled === 1 ? "" : "s"} (${before} missing -> ${after}).`
+          : `Filled ${result.filled}, but ${after} are still missing -- the broker has no data for those slots.`,
+    };
   }
 
   const label = `Refresh ${action.pair} ${action.timeframe}`;

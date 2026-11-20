@@ -15,7 +15,7 @@ function isValidRepairAction(value: unknown): value is RepairAction {
   if (!value || typeof value !== "object") return false;
   const action = value as Record<string, unknown>;
   if (action.type === "reconnect") return action.account === "live" || action.account === "demo";
-  if (action.type === "refresh_market_data") {
+  if (action.type === "refresh_market_data" || action.type === "backfill_candles") {
     return typeof action.pair === "string" && PAIRS.includes(action.pair as (typeof PAIRS)[number]) && SIGNAL_TIMEFRAMES.includes(action.timeframe as never);
   }
   return false;

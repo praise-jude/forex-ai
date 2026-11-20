@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { marketDataItem, sectionHealth, type CheckItem } from "../maintenanceCheck";
+import { historyItem, marketDataItem, sectionHealth, type CheckItem } from "../maintenanceCheck";
 
 describe("marketDataItem", () => {
   // Sunday 2026-11-01: US clocks are back, so the week reopens at 22:00 UTC.
@@ -65,5 +65,22 @@ describe("sectionHealth", () => {
 
   it("a real mixed section lands proportionally, not rounded to an extreme", () => {
     expect(sectionHealth([item("pass"), item("pass"), item("pass"), item("fail")])).toBe(75);
+  });
+});
+
+describe("historyItem", () => {
+  it("passes with no missing candles, and treats a single missing one as harmless", () => {
+    expect(historyItem("GBP/USD", 0).status).toBe("pass");
+    const one = historyItem("GBP/USD", 1);
+    expect(one.status).toBe("pass");
+    expect(one.repair).toBeUndefined();
+  });
+
+  it("warns and offers a Backfill repair once two or more candles are missing", () => {
+    const item = historyItem("EUR/USD", 5);
+    expect(item.status).toBe("warning");
+    expect(item.label).toBe("EUR/USD 15m history");
+    expect(item.detail).toContain("5 candles missing");
+    expect(item.repair).toEqual({ type: "backfill_candles", pair: "EUR/USD", timeframe: "15m" });
   });
 });

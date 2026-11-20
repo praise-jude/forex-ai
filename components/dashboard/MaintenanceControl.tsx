@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 interface RepairAction {
-  type: "reconnect" | "refresh_market_data";
+  type: "reconnect" | "refresh_market_data" | "backfill_candles";
   account?: string;
   pair?: string;
   timeframe?: string;
