@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const getOptionalDb = vi.fn();
 vi.mock("../../db/optionalClient", () => ({ getOptionalDb: (...a: unknown[]) => getOptionalDb(...a) }));
 
+import { loadExecutionConfig } from "../executionConfig";
+import { LONDON_WIDER_STOP_MULTIPLE } from "../londonStop";
 import { isDemoShadowEnabled, resetDemoShadowSettingForTests, setDemoShadowOverride, shouldShadowToDemo, type ShadowDecisionInput } from "../demoShadowSetting";
 
 const base: ShadowDecisionInput = { enabled: true, demoConfigured: true, mode: "live", locked: false, source: "london_breakout", autopilotSources: [] };
@@ -27,6 +29,19 @@ describe("demoShadowSetting", () => {
     expect(isDemoShadowEnabled()).toBe(false);
     setDemoShadowOverride(true);
     expect(isDemoShadowEnabled()).toBe(true);
+  });
+
+  it("the demo account practises the wider stop and the growth ladder only while the shadow is on, and live is untouched", () => {
+    getOptionalDb.mockReturnValue(null);
+    expect(loadExecutionConfig("demo").londonStopMultiple).toBe(1);
+    expect(loadExecutionConfig("demo").growthLadderEnabled).toBe(false);
+    setDemoShadowOverride(true);
+    expect(loadExecutionConfig("demo").londonStopMultiple).toBe(LONDON_WIDER_STOP_MULTIPLE);
+    expect(loadExecutionConfig("demo").growthLadderEnabled).toBe(true);
+    expect(loadExecutionConfig("live").londonStopMultiple).toBe(1);
+    expect(loadExecutionConfig("live").growthLadderEnabled).toBe(false);
+    setDemoShadowOverride(false);
+    expect(loadExecutionConfig("demo").londonStopMultiple).toBe(1);
   });
 
   it("mirrors a London or Tokyo breakout only while ON, configured, LIVE and unlocked", () => {

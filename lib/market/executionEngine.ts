@@ -10,6 +10,7 @@ import { checkExecutionPolicy, getExecutionPolicy, isWatchTierExecutable, type E
 import { loadExecutionConfig } from "./executionConfig";
 import { computeLotSize, confidenceAdjustedRiskPct, confluenceAdjustedMultiplier, roundToTick } from "./positionSizing";
 import { breakoutRiskPct, growthLadder } from "./growthLadder";
+import { entryDelayText } from "./entryDelay";
 import { tradeJournal, getConfidenceCalibration, getConfluenceBreakdown, defaultCalibrationMinSamples } from "./tradeJournal";
 import { deEscalationSizeMultiplier } from "./deEscalation";
 import { normalizeRiskPctOverride } from "./riskOverride";
@@ -336,8 +337,8 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   // to the base after a 4R drawdown. Live London only -- never Tokyo, a manual trade, or an explicit
   // risk override -- and capped by GROWTH_LADDER_MAX_RISK_PCT. Off unless the dashboard turned it on.
   const ladder =
-    plainSizing && !tokyo && accountKey === "live" && riskPctOverride === undefined && config.growthLadderEnabled
-      ? growthLadder(tradeJournal.live(), config.riskPerTradePct, config.growthLadderMaxRiskPct)
+    plainSizing && !tokyo && riskPctOverride === undefined && config.growthLadderEnabled
+      ? growthLadder(tradeJournal.all(), config.riskPerTradePct, config.growthLadderMaxRiskPct, accountKey)
       : null;
   if (ladder && ladder.level > 0) {
     console.log(`[execution] growth ladder level ${ladder.level}: ${config.riskPerTradePct}% -> ${ladder.riskPct}% (${ladder.reason})`);
@@ -464,15 +465,16 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
     accountKey
   );
   riskState.recordTradeOpened(now, account.equity, accountKey);
+  const delayText = entryDelayText(signal.barClosedAt, filledAt);
   console.log(
-    `[execution] filled ${signal.direction} ${sizing.lots} lots ${signal.pair} @ ${result.filledEntry} (signal ${signal.id}, ${accountKey}, tier ${signal.tier}, risked ${riskPct.toFixed(3)}%)`
+    `[execution] filled ${signal.direction} ${sizing.lots} lots ${signal.pair} @ ${result.filledEntry} (signal ${signal.id}, ${accountKey}, tier ${signal.tier}, risked ${riskPct.toFixed(3)}%)${delayText ? ` -- ${delayText}` : ""}`
   );
   void sendNotification({
     category: "trade_opened",
     title: useLimitEntry ? `JUDE AI — Limit order placed: ${signal.pair}` : `JUDE AI — Position opened: ${signal.pair}`,
     body: useLimitEntry
       ? `${signal.direction === "long" ? "BUY" : "SELL"} ${sizing.lots} lots fills at ${formatPrice(signal.pair, entry)} if price comes back, or cancels by ${limitExpiresAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" })} (${accountKey})`
-      : `${signal.direction === "long" ? "LONG" : "SHORT"} ${sizing.lots} lots @ ${formatPrice(signal.pair, result.filledEntry)} (${accountKey})`,
+      : `${signal.direction === "long" ? "LONG" : "SHORT"} ${sizing.lots} lots @ ${formatPrice(signal.pair, result.filledEntry)} (${accountKey})${delayText ? ` · ${delayText}` : ""}`,
     data: { signalId: signal.id, pair: signal.pair, account: accountKey },
   });
   return {

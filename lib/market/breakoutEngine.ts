@@ -145,7 +145,7 @@ function checkOnce(now: number): void {
       void logEvaluation(pair, strategy.timeframe, strategy.source, evaluation, now);
       if (evaluation.status === "signal") {
         const id = breakoutSignalId(strategy.source, pair, evaluation.signal.direction, barTime);
-        const signal = { ...evaluation.signal, id, source: strategy.source, createdAt: now };
+        const signal = { ...evaluation.signal, id, source: strategy.source, createdAt: now, barClosedAt: barTime + barMs };
         console.log(`[breakout] ${strategy.source} ${pair} ${signal.direction} at ${signal.entry} (stop ${signal.stopLoss}, target ${signal.takeProfit})`);
         publishSignal(signal);
       }

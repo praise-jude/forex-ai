@@ -42,6 +42,11 @@ describe("ladderTrades", () => {
     ];
     expect(ladderTrades(entries)).toEqual([1, 0.5]);
   });
+
+  it("can read the demo account's own trades instead, for the demo practice", () => {
+    const entries = [entry(1), entry(2, { account: "demo" }), entry(-1, { account: "demo" })];
+    expect(ladderTrades(entries, "demo")).toEqual([2, -1]);
+  });
 });
 
 describe("growthLadder", () => {

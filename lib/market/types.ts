@@ -329,6 +329,9 @@ export interface Signal {
   session: Session;
   timeframe: Timeframe;
   createdAt: number;
+  /** Breakout signals only: when the bar the signal came from closed (ms). The trade-opened push and log
+   * show how long after this the order filled (entryDelay.ts). */
+  barClosedAt?: number;
   /** The real SMC order-block/FVG zone bounds behind `entry` (their midpoint), for
    * drawing an actual zone on the chart instead of approximating one from `entry`
    * alone. Optional -- TradingView-sourced signals have no zone concept and must not

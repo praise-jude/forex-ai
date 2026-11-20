@@ -72,17 +72,17 @@ export function breakoutRiskPct(input: { tokyo: boolean; baseRiskPct: number; to
 }
 
 /** Pure. The live London breakout trades that count, oldest first, as their R multiples. */
-export function ladderTrades(entries: JournalEntry[]): number[] {
+export function ladderTrades(entries: JournalEntry[], account: "live" | "demo" = "live"): number[] {
   return entries
-    .filter((e) => e.account === "live" && e.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) && !e.signalId.startsWith(TOKYO_SIGNAL_ID_PREFIX) && e.rMultiple !== null)
+    .filter((e) => e.account === account &&e.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) && !e.signalId.startsWith(TOKYO_SIGNAL_ID_PREFIX) && e.rMultiple !== null)
     .slice()
     .sort((a, b) => a.closedAt - b.closedAt)
     .map((e) => e.rMultiple as number);
 }
 
 /** Pure. Where the ladder stands for `baseRiskPct`, capped at `maxRiskPct`. */
-export function growthLadder(entries: JournalEntry[], baseRiskPct: number, maxRiskPct: number): LadderState {
-  const rs = ladderTrades(entries);
+export function growthLadder(entries: JournalEntry[], baseRiskPct: number, maxRiskPct: number, account: "live" | "demo" = "live"): LadderState {
+  const rs = ladderTrades(entries, account);
   let cumulative = 0;
   let peak = 0;
   for (const r of rs) {

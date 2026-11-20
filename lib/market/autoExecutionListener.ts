@@ -5,6 +5,8 @@ import { attemptExecution } from "./executionEngine";
 import { autoExecutionAccount, getEngineMode } from "./engineMode";
 import { getAccountInformation, getOpenPositions, isAccountConfigured } from "./metaApiConnection";
 import { isDemoShadowEnabled, shouldShadowToDemo } from "./demoShadowSetting";
+import { applyLondonStop } from "./londonStop";
+import { entryDelayText } from "./entryDelay";
 import { requiresAcknowledgement, riskState } from "./riskState";
 import { loadExecutionConfig } from "./executionConfig";
 import { positionStore } from "./positionStore";
@@ -235,11 +237,14 @@ export function startAutoExecutionListener(): void {
         autopilotSources,
       })
     ) {
-      const shadowed = event.signal;
+      // The demo copy practises the wider London stop (the live signal is only widened when LIVE's own
+      // switch is on, so never widen twice). Its id is unchanged: the ledger is keyed per account.
+      const widerStop = loadExecutionConfig("demo").londonStopMultiple;
+      const shadowed =
+        event.signal.source === "london_breakout" && loadExecutionConfig("live").londonStopMultiple <= 1 ? applyLondonStop(event.signal, widerStop) : event.signal;
       void attemptExecutionWithRetry(shadowed, "demo")
         .then((result) => {
-          const delaySec = Math.round((Date.now() - shadowed.createdAt) / 1000);
-          console.log(`[demo-shadow] ${shadowed.pair} ${shadowed.direction} ${shadowed.id}: ${result.status} (${delaySec}s after the signal)`);
+          console.log(`[demo-shadow] ${shadowed.pair} ${shadowed.direction} ${shadowed.id}: ${result.status} (${entryDelayText(shadowed.barClosedAt, Date.now()) ?? "no bar time"})`);
         })
         .catch((error: unknown) => console.error(`[demo-shadow] error on ${shadowed.pair} ${shadowed.id} (ignored, live unaffected):`, error));
     }

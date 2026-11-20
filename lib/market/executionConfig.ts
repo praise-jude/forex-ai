@@ -6,6 +6,7 @@ import { getGrowthLadderOverride } from "./growthLadderSetting";
 import { LONDON_WIDER_STOP_MULTIPLE } from "./londonStop";
 import { getLondonStopOverride } from "./londonStopSetting";
 import { getTokyoOverride } from "./tokyoSetting";
+import { isDemoShadowEnabled } from "./demoShadowSetting";
 
 /** The Tokyo breakout joins an explicit AUTOPILOT_SOURCES list while its switch is on
  * (tokyoSetting.ts). An empty list already means every engine, so it is left as it is. */
@@ -228,9 +229,12 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     ),
     tokyoRiskPerTradePct: envNumber(`${prefix}TOKYO_RISK_PER_TRADE_PCT`, 0.25),
     // The ladder only ever applies to the live account, and only when the operator turned it on.
-    growthLadderEnabled: account === "live" && (getGrowthLadderOverride() ?? envBoolean("GROWTH_LADDER_ENABLED", false)),
+    // The demo account PRACTISES the growth ladder and the wider London stop while the Demo shadow is on
+    // (demoShadowSetting.ts), whatever the live switches say, using its own demo trades -- that is the
+    // two-week trial before either is turned on for live.
+    growthLadderEnabled: account === "live" ? (getGrowthLadderOverride() ?? envBoolean("GROWTH_LADDER_ENABLED", false)) : isDemoShadowEnabled(),
     growthLadderMaxRiskPct: envNumber("GROWTH_LADDER_MAX_RISK_PCT", 1.5),
-    londonStopMultiple: account === "live" && (getLondonStopOverride() ?? envBoolean("LONDON_WIDER_STOP_ENABLED", false)) ? LONDON_WIDER_STOP_MULTIPLE : 1,
+    londonStopMultiple: (account === "live" ? (getLondonStopOverride() ?? envBoolean("LONDON_WIDER_STOP_ENABLED", false)) : isDemoShadowEnabled()) ? LONDON_WIDER_STOP_MULTIPLE : 1,
     maxConcurrentPositions: envNumber(`${prefix}MAX_CONCURRENT_POSITIONS`, 3),
     maxCorrelatedPositions: envNumber(`${prefix}MAX_CORRELATED_POSITIONS`, 1),
     maxDailyLossPct: envNumber(`${prefix}MAX_DAILY_LOSS_PCT`, 1),
