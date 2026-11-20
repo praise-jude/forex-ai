@@ -96,7 +96,7 @@ function buildReadinessLine(): string | null {
 
 function buildDigestMessage(now: Date): { title: string; body: string } {
   const cutoff = startOfUtcDay(now);
-  const todaysEntries = tradeJournal.all().filter((e) => e.closedAt >= cutoff);
+  const todaysEntries = tradeJournal.live().filter((e) => e.closedAt >= cutoff);
   const stats = getPerformanceStats(todaysEntries);
 
   const readinessLine = buildReadinessLine();

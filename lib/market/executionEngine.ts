@@ -102,7 +102,7 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   // calibration read further below.
   const policy = getExecutionPolicy();
   const policyCalibration = policy.calibratedGateEnabled
-    ? getConfidenceCalibration(tradeJournal.all(), defaultCalibrationMinSamples())
+    ? getConfidenceCalibration(tradeJournal.live(), defaultCalibrationMinSamples())
     : undefined;
   const policyCheck = checkExecutionPolicy(signal, policy, policyCalibration);
   if (!manualOverride && !policyCheck.allowed) {
@@ -286,8 +286,8 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   // Calibration/breakdown are only computed when their own sizing toggle is actually
   // enabled -- a cheap, synchronous read over the in-memory journal either way, but no
   // reason to do it on every execution attempt for accounts that never opted in.
-  const calibration = config.confidenceSizingEnabled ? getConfidenceCalibration(tradeJournal.all(), defaultCalibrationMinSamples()) : undefined;
-  const confluenceBreakdown = config.confluenceSizingEnabled ? getConfluenceBreakdown(tradeJournal.all()) : undefined;
+  const calibration = config.confidenceSizingEnabled ? getConfidenceCalibration(tradeJournal.live(), defaultCalibrationMinSamples()) : undefined;
+  const confluenceBreakdown = config.confluenceSizingEnabled ? getConfluenceBreakdown(tradeJournal.live()) : undefined;
 
   // Graduated de-escalation + adaptive engine/session sizing. All three are size-only
   // levers that can only ever SHRINK a position (multiplier <= 1), never grow one, and
@@ -295,7 +295,7 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   // manual-override trade (already exempted from the account-level gates above). Each is
   // computed only when its own toggle is on -- the journal read is cheap but pointless
   // for accounts that never opted in. See deEscalation.ts / adaptiveEdge.ts.
-  const journalEntries = config.deEscalationEnabled || config.adaptiveEngineSizingEnabled || config.sessionEdgeSizingEnabled ? tradeJournal.all() : [];
+  const journalEntries = config.deEscalationEnabled || config.adaptiveEngineSizingEnabled || config.sessionEdgeSizingEnabled ? tradeJournal.live() : [];
   const deEscalation =
     config.deEscalationEnabled && !manualOverride && riskPctOverride === undefined
       ? deEscalationSizeMultiplier({
@@ -337,7 +337,7 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   // risk override -- and capped by GROWTH_LADDER_MAX_RISK_PCT. Off unless the dashboard turned it on.
   const ladder =
     plainSizing && !tokyo && accountKey === "live" && riskPctOverride === undefined && config.growthLadderEnabled
-      ? growthLadder(tradeJournal.all(), config.riskPerTradePct, config.growthLadderMaxRiskPct)
+      ? growthLadder(tradeJournal.live(), config.riskPerTradePct, config.growthLadderMaxRiskPct)
       : null;
   if (ladder && ladder.level > 0) {
     console.log(`[execution] growth ladder level ${ladder.level}: ${config.riskPerTradePct}% -> ${ladder.riskPct}% (${ladder.reason})`);

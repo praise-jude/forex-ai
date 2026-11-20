@@ -3,7 +3,8 @@ import { isAutoExecutionEligible } from "./types";
 import { eventBus } from "./eventBus";
 import { attemptExecution } from "./executionEngine";
 import { autoExecutionAccount, getEngineMode } from "./engineMode";
-import { getAccountInformation, getOpenPositions } from "./metaApiConnection";
+import { getAccountInformation, getOpenPositions, isAccountConfigured } from "./metaApiConnection";
+import { isDemoShadowEnabled, shouldShadowToDemo } from "./demoShadowSetting";
 import { requiresAcknowledgement, riskState } from "./riskState";
 import { loadExecutionConfig } from "./executionConfig";
 import { positionStore } from "./positionStore";
@@ -219,6 +220,28 @@ export function startAutoExecutionListener(): void {
       console.log(`[auto-execution] skip ${event.signal.pair} ${event.signal.id}: autopilot is locked`);
       recordOutcome(event.signal, null, "blocked: autopilot_locked");
       return;
+    }
+
+    // Demo shadow (demoShadowSetting.ts): a second, independent attempt on the demo account so the engine
+    // can be watched with no money at risk. Fire-and-forget with its own catch -- it can never delay,
+    // block or alter the live attempt below, and it logs how long after the signal the order went out.
+    if (
+      shouldShadowToDemo({
+        enabled: isDemoShadowEnabled(),
+        demoConfigured: isAccountConfigured("demo"),
+        mode: getEngineMode(),
+        locked: false, // the lock check above already returned when the autopilot is locked
+        source: event.signal.source,
+        autopilotSources,
+      })
+    ) {
+      const shadowed = event.signal;
+      void attemptExecutionWithRetry(shadowed, "demo")
+        .then((result) => {
+          const delaySec = Math.round((Date.now() - shadowed.createdAt) / 1000);
+          console.log(`[demo-shadow] ${shadowed.pair} ${shadowed.direction} ${shadowed.id}: ${result.status} (${delaySec}s after the signal)`);
+        })
+        .catch((error: unknown) => console.error(`[demo-shadow] error on ${shadowed.pair} ${shadowed.id} (ignored, live unaffected):`, error));
     }
 
     const accountKey = autoExecutionAccount(getEngineMode());

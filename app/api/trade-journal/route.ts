@@ -83,7 +83,7 @@ function openPositionCount(): number {
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const filter = filterFromParams(searchParams);
-  const entries = tradeJournal.all();
+  const entries = tradeJournal.live();
   // While only the London breakout trades (operator request 2026-11-11: "the ones that keep our
   // record on London breakout"), every score, table and slippage figure below covers its trades
   // alone, and the SMC-only tables come back empty so web and mobile hide them. `entries` (the

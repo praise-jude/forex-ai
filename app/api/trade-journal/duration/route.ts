@@ -35,5 +35,5 @@ export async function GET(request: Request) {
   if (isPair(pair)) filter.pair = pair;
   if (isTimeframe(timeframe)) filter.timeframe = timeframe;
 
-  return Response.json(computeDurationStats(tradeJournal.all(), filter));
+  return Response.json(computeDurationStats(tradeJournal.live(), filter));
 }

@@ -203,7 +203,7 @@ export default function SettingsPage() {
   const demoConfigured = isAccountConfigured("demo");
   const demoConfig = demoConfigured ? loadExecutionConfig("demo") : null;
   const minSamples = defaultCalibrationMinSamples();
-  const journalEntries = tradeJournal.all();
+  const journalEntries = tradeJournal.live();
   const calibration = getConfidenceCalibration(journalEntries, minSamples);
   const signerBCalibration = getSignerBCalibration(journalEntries, minSamples);
   // Both scorecards grade SMC's confidence tiers, which mean nothing while SMC is off.

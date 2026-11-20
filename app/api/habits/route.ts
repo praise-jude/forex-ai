@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function snapshot(): HabitsSnapshot {
-  const habits = buildTradingHabits(tradeJournal.all(), positionStore.all(), Date.now(), getAccountInformation("live")?.equity ?? null, getManualTradesPerDay());
+  const habits = buildTradingHabits(tradeJournal.live(), positionStore.all(), Date.now(), getAccountInformation("live")?.equity ?? null, getManualTradesPerDay());
   const tools = getBeginnerTools();
   return { ...habits, warning: tools.stopWarnings ? habits.warning : null, tools };
 }

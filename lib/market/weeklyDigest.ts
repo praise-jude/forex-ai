@@ -60,9 +60,9 @@ function buildDigestMessage(now: number): { title: string; body: string } {
   const cutoff = now - SEVEN_DAYS_MS;
   // Plain-English report card (see weeklyReportCard.ts) -- by pair, engine, session and
   // score, with "what to do" advice once a group has enough trades to mean something.
-  const report = buildWeeklyReportCard(tradeJournal.all().filter((e) => e.closedAt >= cutoff));
+  const report = buildWeeklyReportCard(tradeJournal.live().filter((e) => e.closedAt >= cutoff));
   // The London breakout's live scorecard against its honest backtest (londonScorecard.ts) leads.
-  return { title: report.title, body: `${londonScorecardText(buildLondonScorecard(tradeJournal.all(), now))}
+  return { title: report.title, body: `${londonScorecardText(buildLondonScorecard(tradeJournal.live(), now))}
 
 ${report.body}` };
 }

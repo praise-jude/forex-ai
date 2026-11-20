@@ -187,7 +187,7 @@ async function tick(): Promise<void> {
   const config = loadExecutionConfig("live");
   const ladderLine = config.growthLadderEnabled
     ? `
-Growth ladder: ${growthLadder(tradeJournal.all(), config.riskPerTradePct, config.growthLadderMaxRiskPct).reason}`
+Growth ladder: ${growthLadder(tradeJournal.live(), config.riskPerTradePct, config.growthLadderMaxRiskPct).reason}`
     : "";
   await sendNotification({ category: "engine_health", title, body: body + ladderLine });
 }

@@ -282,6 +282,12 @@ class TradeJournalStore {
     return Array.from(this.entries.values()).sort((a, b) => b.closedAt - a.closedAt);
   }
 
+  /** Only the real-money account's trades. Every score, the equity curve, the growth ladder and the
+   * sizing rules read this, so the demo shadow account (demoShadowSetting.ts) can never move them. */
+  live(): JournalEntry[] {
+    return this.all().filter((entry) => entry.account !== "demo");
+  }
+
   /** Called from the execute route (approved/expired/blocked) and the reject route
    * (rejected) -- purely a recording step, never gates or alters execution itself. */
   recordSignalOutcome(outcome: SignalOutcome): void {

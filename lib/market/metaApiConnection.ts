@@ -684,9 +684,9 @@ async function ingestCandle(pair: Pair, timeframe: Timeframe, candle: Candle): P
     if (timeframe === "15m") {
       // Computed once per candle-close, not per position -- every position reaching
       // this loop already shares this same `pair` (filtered just below), so the
-      // duration-stats read (a full tradeJournal.all() scan) never needs repeating for
+      // duration-stats read (a full tradeJournal.live() scan) never needs repeating for
       // however many positions happen to be open on it.
-      const durationStats = computeDurationStats(tradeJournal.all(), { pair }, DEFAULT_DURATION_MIN_SAMPLES);
+      const durationStats = computeDurationStats(tradeJournal.live(), { pair }, DEFAULT_DURATION_MIN_SAMPLES);
 
       for (const position of getOpenPositions("live")) {
         if (position.pair !== pair) continue;
@@ -1283,7 +1283,7 @@ function checkCalibrationMilestone(): void {
   // The tiers it counts are SMC's; nothing to report while SMC is off.
   if (!isEngineOn("smc")) return;
   const minSamples = defaultCalibrationMinSamples();
-  const buckets = getConfidenceCalibration(tradeJournal.all(), minSamples);
+  const buckets = getConfidenceCalibration(tradeJournal.live(), minSamples);
   for (const notification of calibrationMilestoneNotifications(buckets, minSamples)) {
     void sendNotification({ category: "calibration_update", title: notification.title, body: notification.body });
   }

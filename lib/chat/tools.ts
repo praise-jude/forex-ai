@@ -209,7 +209,7 @@ export function buildTools(ctx: ToolContext): ToolDef[] {
       },
     },
     run: async (input) => {
-      const entries = tradeJournal.all();
+      const entries = tradeJournal.live();
       const stats = getPerformanceStats(entries, tradeJournalFilterFrom(input));
       return JSON.stringify({
         stats,
@@ -476,7 +476,7 @@ export function buildTools(ctx: ToolContext): ToolDef[] {
         trade = { kind: "signal", direction: sig.direction, entry: sig.entry, stopLoss: sig.stopLoss, takeProfit: sig.takeProfit, confidence: sig.confidence, confluences: sig.confluences };
       }
       const noTradeReason = prediction?.evaluation.status === "no_trade" ? beginnerNoTradeReason(prediction.evaluation.reason) : null;
-      const tp = computeDurationStats(tradeJournal.all(), { pair, timeframe }).takeProfit;
+      const tp = computeDurationStats(tradeJournal.live(), { pair, timeframe }).takeProfit;
       const pastTargetDuration =
         tp.status === "calibrated" && tp.p25Ms !== null && tp.p75Ms !== null ? { loMs: tp.p25Ms, hiMs: tp.p75Ms, sampleSize: tp.sampleSize } : null;
 

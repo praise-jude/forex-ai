@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 // turning it on. Takes effect on the next trade -- no restart.
 function snapshot() {
   const config = loadExecutionConfig("live");
-  const ladder = growthLadder(tradeJournal.all(), config.riskPerTradePct, config.growthLadderMaxRiskPct);
+  const ladder = growthLadder(tradeJournal.live(), config.riskPerTradePct, config.growthLadderMaxRiskPct);
   return {
     enabled: config.growthLadderEnabled,
     source: getGrowthLadderOverride() === null ? "railway" : "dashboard",
