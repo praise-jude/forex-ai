@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { hasAdverseOpenPosition, isNotConnectedRejection, isTransientConnectionError } from "../autoExecutionListener";
-import type { ExecutedTrade, OpenPosition } from "../types";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { hasAdverseOpenPosition, isNotConnectedRejection, isTransientConnectionError, signalForAccount } from "../autoExecutionListener";
+import { resetDemoShadowSettingForTests, setDemoShadowOverride } from "../demoShadowSetting";
+import type { ExecutedTrade, OpenPosition, Signal } from "../types";
 
 function buildTrade(overrides: Partial<ExecutedTrade> = {}): ExecutedTrade {
   return {
@@ -126,5 +127,29 @@ describe("isNotConnectedRejection", () => {
   it("does NOT retry genuine broker refusals or a missing message", () => {
     expect(isNotConnectedRejection("Insufficient margin")).toBe(false);
     expect(isNotConnectedRejection(undefined)).toBe(false);
+  });
+});
+
+describe("signalForAccount", () => {
+  afterEach(() => {
+    resetDemoShadowSettingForTests();
+    vi.unstubAllEnvs();
+  });
+  const london = { source: "london_breakout", direction: "long", entry: 1.1, stopLoss: 1.09, takeProfit: 1.115, takeProfit2: 1.115 } as unknown as Signal;
+
+  it("widens a London breakout for demo only while the demo practice is on", () => {
+    expect(signalForAccount(london, "demo")).toBe(london);
+    setDemoShadowOverride(true);
+    const widened = signalForAccount(london, "demo");
+    expect(widened.stopLoss).toBeCloseTo(1.085, 5);
+    expect(widened.takeProfit).toBeCloseTo(1.1225, 5);
+  });
+
+  it("never touches the live signal, a non-London signal, or one live already widened", () => {
+    setDemoShadowOverride(true);
+    expect(signalForAccount(london, "live")).toBe(london);
+    expect(signalForAccount({ ...london, source: "tokyo_breakout" } as Signal, "demo").stopLoss).toBe(1.09);
+    vi.stubEnv("LONDON_WIDER_STOP_ENABLED", "true");
+    expect(signalForAccount(london, "demo")).toBe(london);
   });
 });

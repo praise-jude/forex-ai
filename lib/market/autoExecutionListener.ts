@@ -103,6 +103,16 @@ function notifyBlocked(signal: Signal, reason: string): void {
   });
 }
 
+/** The signal as the DEMO account should trade it: a London breakout gets the demo account's own stop
+ * multiple (the wider-stop trial, on while the Demo shadow is on). When LIVE's own switch is already on,
+ * the published signal is already widened, so it is never widened twice. Everything else is untouched.
+ * The id is unchanged -- the execution ledger is keyed per account. */
+export function signalForAccount(signal: Signal, accountKey: AccountKey): Signal {
+  if (accountKey !== "demo" || signal.source !== "london_breakout") return signal;
+  if (loadExecutionConfig("live").londonStopMultiple > 1) return signal;
+  return applyLondonStop(signal, loadExecutionConfig("demo").londonStopMultiple);
+}
+
 /** Records this signal's outcome in the in-memory activity trail (see
  * autoExecutionActivity.ts's own doc comment) -- called at every exit point below,
  * including the early gates that stop a signal before attemptExecution is ever called,
@@ -239,9 +249,7 @@ export function startAutoExecutionListener(): void {
     ) {
       // The demo copy practises the wider London stop (the live signal is only widened when LIVE's own
       // switch is on, so never widen twice). Its id is unchanged: the ledger is keyed per account.
-      const widerStop = loadExecutionConfig("demo").londonStopMultiple;
-      const shadowed =
-        event.signal.source === "london_breakout" && loadExecutionConfig("live").londonStopMultiple <= 1 ? applyLondonStop(event.signal, widerStop) : event.signal;
+      const shadowed = signalForAccount(event.signal, "demo");
       void attemptExecutionWithRetry(shadowed, "demo")
         .then((result) => {
           console.log(`[demo-shadow] ${shadowed.pair} ${shadowed.direction} ${shadowed.id}: ${result.status} (${entryDelayText(shadowed.barClosedAt, Date.now()) ?? "no bar time"})`);
@@ -321,7 +329,10 @@ export function startAutoExecutionListener(): void {
       return;
     }
 
-    attemptExecutionWithRetry(event.signal, accountKey)
+    // In DEMO mode the demo account is the one trading, so it gets its own stop (the wider London stop
+    // trial) exactly as the shadow copy does; a LIVE-mode attempt keeps the signal as published.
+    const toTrade = accountKey === "demo" ? signalForAccount(event.signal, "demo") : event.signal;
+    attemptExecutionWithRetry(toTrade, accountKey)
       .then((result) => {
         // "duplicate"/"rejected"/"filled" are either uninteresting (idempotency replay)
         // or already notified elsewhere (order_rejected in executionEngine.ts itself,

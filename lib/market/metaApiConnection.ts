@@ -88,8 +88,12 @@ import {
  * see backends/mt5Bridge/bridgeConnection.ts. Every exported function in this file keeps
  * its exact signature on both, so nothing outside this file knows or cares which is live.
  */
-export function usesMt5Bridge(): boolean {
-  return process.env.MARKET_BACKEND === "mt5bridge";
+export function usesMt5Bridge(accountKey?: AccountKey): boolean {
+  if (process.env.MARKET_BACKEND === "mt5bridge") return true;
+  // Per-account override (operator request 2026-11-20): the DEMO account alone can run through the
+  // self-hosted bridge on the VPS while LIVE stays on MetaApi, so the demo trial never depends on
+  // MetaApi's broker login. Live is never switched by this -- it needs MARKET_BACKEND itself.
+  return accountKey === "demo" && process.env.MARKET_BACKEND_DEMO === "mt5bridge";
 }
 
 // Three independent signal engines run concurrently per pair, one per timeframe --
@@ -1325,7 +1329,7 @@ const ACCOUNT_ENV_VARS: Record<AccountKey, { token: string; accountId: string }>
 /** Env-var presence only — no SDK call. Used to fail closed (reject a DEMO-mode switch,
  * or a demo auto-execution attempt) before ever assuming a demo connection exists. */
 export function isAccountConfigured(accountKey: AccountKey): boolean {
-  if (usesMt5Bridge()) return isBridgeConfigured(accountKey);
+  if (usesMt5Bridge(accountKey)) return isBridgeConfigured(accountKey);
   const vars = ACCOUNT_ENV_VARS[accountKey];
   return Boolean(process.env[vars.token] && process.env[vars.accountId]);
 }
@@ -1405,7 +1409,7 @@ function primeAfterSeed(): void {
 
 /** REST candle source for whichever backend is active -- null when this account has none yet. */
 function candleSourceFor(accountKey: AccountKey): HistoricalCandleSource | null {
-  if (usesMt5Bridge()) return isBridgeConfigured(accountKey) ? bridgeCandleSource(accountKey) : null;
+  if (usesMt5Bridge(accountKey)) return isBridgeConfigured(accountKey) ? bridgeCandleSource(accountKey) : null;
   return stateFor(accountKey).account;
 }
 
@@ -1433,7 +1437,7 @@ function connectBridge(accountKey: AccountKey): Promise<void> {
 }
 
 async function connect(accountKey: AccountKey): Promise<void> {
-  if (usesMt5Bridge()) return connectBridge(accountKey);
+  if (usesMt5Bridge(accountKey)) return connectBridge(accountKey);
   const myGeneration = (connectGeneration.get(accountKey) ?? 0) + 1;
   connectGeneration.set(accountKey, myGeneration);
   const isSuperseded = () => connectGeneration.get(accountKey) !== myGeneration;
@@ -1619,7 +1623,7 @@ export type ConnectionStatus = "live" | "reconnecting" | "disconnected";
  * to distinguish which specific link dropped.
  */
 export function getConnectionStatus(accountKey: AccountKey = "live"): { status: ConnectionStatus; lastUpdateAt: number | null } {
-  if (usesMt5Bridge()) return bridgeConnectionStatus(accountKey);
+  if (usesMt5Bridge(accountKey)) return bridgeConnectionStatus(accountKey);
   const state = stateFor(accountKey);
   const connection = state.connection;
   if (!connection) return { status: "disconnected", lastUpdateAt: state.lastUpdateAt };
@@ -1653,7 +1657,7 @@ export async function fetchRecentCandles(pair: Pair, timeframe: Timeframe, barCo
 }
 
 export function getAccountInformation(accountKey: AccountKey = "live"): AccountInfo | undefined {
-  if (usesMt5Bridge()) return bridgeAccountInformation(accountKey);
+  if (usesMt5Bridge(accountKey)) return bridgeAccountInformation(accountKey);
   const info = stateFor(accountKey).connection?.terminalState.accountInformation;
   if (!info) return undefined;
   return { balance: info.balance, equity: info.equity, freeMargin: info.freeMargin, margin: info.margin, tradeAllowed: info.tradeAllowed };
@@ -1664,7 +1668,7 @@ export function getAccountInformation(accountKey: AccountKey = "live"): AccountI
  * needs never touch that sizing-relevant type. Same cached terminalState.specification()
  * read -- no new network call. */
 export function getSymbolTradingInfo(pair: Pair, accountKey: AccountKey = "live"): { tradeMode: string | undefined; stopsLevel: number } | undefined {
-  if (usesMt5Bridge()) return bridgeSymbolTradingInfo(pair, accountKey);
+  if (usesMt5Bridge(accountKey)) return bridgeSymbolTradingInfo(pair, accountKey);
   const spec = stateFor(accountKey).connection?.terminalState.specification(brokerSymbol(pair));
   if (!spec) return undefined;
   return { tradeMode: spec.tradeMode, stopsLevel: spec.stopsLevel };
@@ -1683,14 +1687,14 @@ export function getOpenPositionCount(accountKey: AccountKey = "live"): number {
 
 /** The broker ids behind getOpenPositionCount, so a caller can tell whose positions they are. */
 export function getOpenPositionIds(accountKey: AccountKey = "live"): string[] {
-  if (usesMt5Bridge()) return bridgeRawPositionIds(accountKey).filter((id) => !isPending(id));
+  if (usesMt5Bridge(accountKey)) return bridgeRawPositionIds(accountKey).filter((id) => !isPending(id));
   const positions = stateFor(accountKey).connection?.terminalState.positions ?? [];
   return positions.map((p) => String(p.id)).filter((id) => !isPending(id));
 }
 
 /** Open positions mapped to our tracked pairs only (skips symbols outside PAIRS, e.g. opened manually). */
 export function getOpenPositions(accountKey: AccountKey = "live"): OpenPosition[] {
-  if (usesMt5Bridge()) return bridgeOpenPositions(accountKey);
+  if (usesMt5Bridge(accountKey)) return bridgeOpenPositions(accountKey);
   const positions = stateFor(accountKey).connection?.terminalState.positions ?? [];
   const result: OpenPosition[] = [];
   for (const raw of positions) {
@@ -1713,7 +1717,7 @@ export function getOpenPositions(accountKey: AccountKey = "live"): OpenPosition[
 }
 
 export function getSymbolSpecification(pair: Pair, accountKey: AccountKey = "live"): SymbolSpec | undefined {
-  if (usesMt5Bridge()) return bridgeSymbolSpecification(pair, accountKey);
+  if (usesMt5Bridge(accountKey)) return bridgeSymbolSpecification(pair, accountKey);
   const spec = stateFor(accountKey).connection?.terminalState.specification(brokerSymbol(pair));
   if (!spec) return undefined;
   return { contractSize: spec.contractSize, volumeStep: spec.volumeStep, volumeMin: spec.minVolume, volumeMax: spec.maxVolume, point: spec.point };
@@ -1735,7 +1739,7 @@ export async function placeMarketOrder(
   requestedEntry: number,
   accountKey: AccountKey = "live"
 ): Promise<PlaceOrderResult> {
-  if (usesMt5Bridge()) return placeMarketOrderViaBridge(pair, direction, lots, stopLoss, takeProfit, requestedEntry, accountKey);
+  if (usesMt5Bridge(accountKey)) return placeMarketOrderViaBridge(pair, direction, lots, stopLoss, takeProfit, requestedEntry, accountKey);
   const connection = stateFor(accountKey).connection;
   if (!connection) return { success: false, message: `no active MetaApi connection (${accountKey})` };
   const symbol = brokerSymbol(pair);
@@ -1842,7 +1846,7 @@ export async function placeLimitOrder(
   expiresAt: Date,
   accountKey: AccountKey = "live"
 ): Promise<PlaceOrderResult> {
-  if (usesMt5Bridge()) return { success: false, message: "limit orders aren't supported over the MT5 bridge" };
+  if (usesMt5Bridge(accountKey)) return { success: false, message: "limit orders aren't supported over the MT5 bridge" };
   const connection = stateFor(accountKey).connection;
   if (!connection) return { success: false, message: `no active MetaApi connection (${accountKey})` };
   const symbol = brokerSymbol(pair);
@@ -1866,7 +1870,7 @@ export async function placeLimitOrder(
 /** Whether a limit order already waits on this pair and side, so a repeat signal from the
  * same zone can't stack a second one. */
 export function hasPendingLimitOrder(pair: Pair, direction: "long" | "short", accountKey: AccountKey = "live"): boolean {
-  if (usesMt5Bridge()) return false;
+  if (usesMt5Bridge(accountKey)) return false;
   const orders = stateFor(accountKey).connection?.terminalState.orders ?? [];
   const type = direction === "long" ? "ORDER_TYPE_BUY_LIMIT" : "ORDER_TYPE_SELL_LIMIT";
   return orders.some((order) => order.symbol === brokerSymbol(pair) && order.type === type);
@@ -1991,7 +1995,7 @@ export async function calculateOrderMargin(
   openPrice: number,
   accountKey: AccountKey = "live"
 ): Promise<MarginCheckResult> {
-  if (usesMt5Bridge()) {
+  if (usesMt5Bridge(accountKey)) {
     try {
       const result = await bridgeClient.calculateMargin(accountKey, { symbol: brokerSymbol(pair), direction, lots, openPrice });
       return result.success ? { success: true, marginRequired: result.requiredMargin ?? null } : { success: false, message: result.message ?? "margin check failed" };
@@ -2032,7 +2036,7 @@ export interface ModifyPositionInput {
  * failure and keep going rather than crash the whole cycle.
  */
 export async function modifyPosition(positionId: string, input: ModifyPositionInput, accountKey: AccountKey = "live"): Promise<ModifyPositionResult> {
-  if (usesMt5Bridge()) {
+  if (usesMt5Bridge(accountKey)) {
     const result = await bridgeTradeCall(accountKey, () => bridgeClient.modifyPosition(accountKey, positionId, { stopLoss: input.stopLoss, takeProfit: input.takeProfit }));
     // MT5 has no API-reachable trailing stop -- bridgeConnection.ts ratchets it instead
     // (see applyTrailingStops). Only armed once the initial modify actually succeeded.
@@ -2063,7 +2067,7 @@ export async function modifyPosition(positionId: string, input: ModifyPositionIn
  * rejection posture as modifyPosition/placeMarketOrder above.
  */
 export async function closePosition(positionId: string, accountKey: AccountKey = "live"): Promise<ModifyPositionResult> {
-  if (usesMt5Bridge()) return bridgeTradeCall(accountKey, () => bridgeClient.closePosition(accountKey, positionId));
+  if (usesMt5Bridge(accountKey)) return bridgeTradeCall(accountKey, () => bridgeClient.closePosition(accountKey, positionId));
   const connection = stateFor(accountKey).connection;
   if (!connection) return { success: false, message: `no active MetaApi connection (${accountKey})` };
 
@@ -2089,7 +2093,7 @@ export async function closePosition(positionId: string, accountKey: AccountKey =
  * doc comment on that decision.
  */
 export async function closePositionPartially(positionId: string, volume: number, accountKey: AccountKey = "live"): Promise<ModifyPositionResult> {
-  if (usesMt5Bridge()) return bridgeTradeCall(accountKey, () => bridgeClient.closePositionPartially(accountKey, positionId, volume));
+  if (usesMt5Bridge(accountKey)) return bridgeTradeCall(accountKey, () => bridgeClient.closePositionPartially(accountKey, positionId, volume));
   const connection = stateFor(accountKey).connection;
   if (!connection) return { success: false, message: `no active MetaApi connection (${accountKey})` };
 
@@ -2164,7 +2168,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
  * connection has been unhealthy long enough that it's very unlikely to self-recover.
  */
 export async function forceReconnect(accountKey: AccountKey): Promise<void> {
-  if (usesMt5Bridge()) {
+  if (usesMt5Bridge(accountKey)) {
     // Make sure the poll loops exist (a no-op if they already do), then have the bridge
     // re-run its own terminal login -- the HTTP side has no connection object to rebuild.
     await ensureMetaApiConnection(accountKey);
