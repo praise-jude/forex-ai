@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ASIAN_BARS_MIN_READY, buildReadiness, FEED_MAX_AGE_MS, readinessStage, type ReadinessInput, type ReadinessPair } from "../londonReadiness";
+import { ASIAN_BARS_EXPECTED, ASIAN_BARS_MIN_READY, buildReadiness, FEED_MAX_AGE_MS, pairsNeedingBackfill, readinessStage, type ReadinessInput, type ReadinessPair } from "../londonReadiness";
 
 // Monday 2026-11-16
 const at = (h: number, m = 0, day = 16) => Date.UTC(2026, 10, day, h, m);
@@ -83,5 +83,33 @@ describe("buildReadiness", () => {
     expect(buildReadiness(healthy({ halted: true }), now, "first").body).toContain("Daily loss limit");
     expect(buildReadiness(healthy(), at(6, 57), "recheck").title).toBe("London re-check: all clear now");
     expect(buildReadiness(healthy({ connection: "reconnecting" }), at(6, 57), "recheck").title).toBe("⚠ London re-check: still needs a look");
+  });
+});
+
+describe("pairsNeedingBackfill", () => {
+  it("picks the pairs with a hole in the overnight range, including one with no candles", () => {
+    const pairs = [goodPair("GBP/USD"), goodPair("EUR/USD", { asianBars: ASIAN_BARS_EXPECTED - 3 }), goodPair("AUD/JPY", { asianBars: 0, lastCandleAt: null })];
+    expect(pairsNeedingBackfill(pairs)).toEqual(["EUR/USD", "AUD/JPY"]);
+  });
+
+  it("picks nothing when every pair has its full overnight range", () => {
+    expect(pairsNeedingBackfill([goodPair("GBP/USD"), goodPair("EUR/USD")])).toEqual([]);
+  });
+});
+
+describe("buildReadiness after a self-repair", () => {
+  it("tells the operator what it fixed, and is all clear once the repaired pair is whole", () => {
+    const r = buildReadiness(healthy({ repaired: [{ pair: "EUR/USD", before: 22, after: 27 }] }), now, "first");
+    expect(r.problem).toBe(false);
+    expect(r.body).toContain("🔧 Auto-repaired EUR/USD: filled 5 missing candles (22 -> 27 of 27).");
+    expect(r.title).toBe("London opens in 15 min: all ready");
+  });
+
+  it("says 'candle' for a single one, and still flags a pair the repair could not fix", () => {
+    const stillBroken = goodPair("AUD/JPY", { asianBars: ASIAN_BARS_MIN_READY - 1 });
+    const r = buildReadiness(healthy({ pairs: [goodPair("GBP/USD"), stillBroken], repaired: [{ pair: "GBP/USD", before: 26, after: 27 }] }), now, "first");
+    expect(r.body).toContain("filled 1 missing candle (26 -> 27 of 27)");
+    expect(r.body).toContain("AUD/JPY: overnight range has only");
+    expect(r.problem).toBe(true);
   });
 });

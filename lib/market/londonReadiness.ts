@@ -3,7 +3,7 @@ import { getEngineMode, type EngineMode } from "./engineMode";
 import { isAutopilotLocked } from "./autopilotLock";
 import { loadExecutionConfig } from "./executionConfig";
 import { londonRange } from "./londonRange";
-import { getAccountInformation, getConnectionStatus, getSymbolSpecification } from "./metaApiConnection";
+import { backfillCandleGaps, getAccountInformation, getConnectionStatus, getSymbolSpecification } from "./metaApiConnection";
 import { computeLotSize } from "./positionSizing";
 import { sendNotification } from "./pushNotifier";
 import { riskState } from "./riskState";
@@ -22,6 +22,8 @@ import { AUTO_EXECUTION_EXCLUDED_PAIRS, PAIRS, type Pair, type Signal } from "./
 
 /** 15m bars that should exist for the 00:00-06:59 range by 06:45 is 27; the engine itself needs 20 of 28. */
 export const ASIAN_BARS_MIN_READY = 22;
+/** 15m bars that exist for the 00:00-06:59 range once 06:30's bar has closed. Fewer means a hole. */
+export const ASIAN_BARS_EXPECTED = 27;
 /** At 06:45 the newest candle should be the 06:30 bar or newer; older than this means the feed stopped. */
 export const FEED_MAX_AGE_MS = 30 * 60_000;
 
@@ -38,6 +40,13 @@ export interface ReadinessPair {
   sizing: PairSizing;
 }
 
+/** A pair whose overnight candles the readiness check filled in itself before reporting. */
+export interface Repaired {
+  pair: Pair;
+  before: number;
+  after: number;
+}
+
 export interface ReadinessInput {
   connection: string;
   mode: EngineMode;
@@ -45,9 +54,17 @@ export interface ReadinessInput {
   halted: boolean;
   equity: number | null;
   pairs: ReadinessPair[];
+  /** Pairs the check repaired itself first (backfilled missing overnight candles). */
+  repaired?: Repaired[];
 }
 
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/** Pure. The pairs worth a backfill: a hole in the overnight range, or no candles at all. A stuck feed
+ * (old candles) is left to the periodic refresh, since a backfill fetches the same recent window. */
+export function pairsNeedingBackfill(pairs: ReadinessPair[]): Pair[] {
+  return pairs.filter((p) => p.asianBars < ASIAN_BARS_EXPECTED).map((p) => p.pair);
+}
 
 /** Pure. Which message is due at `now`: weekdays 06:45-06:56 UTC the first, 06:57-06:59 the re-check. */
 export function readinessStage(now: number): ReadinessStage | null {
@@ -95,6 +112,9 @@ export function buildReadiness(input: ReadinessInput, now: number, stage: Readin
   const lines: string[] = [];
   if (problem) lines.push(...problems.map((line) => `⚠ ${line}`));
   if (okPairs.length > 0) lines.push(`✓ Ready: ${okPairs.join(", ")}`);
+  for (const r of input.repaired ?? []) {
+    lines.push(`🔧 Auto-repaired ${r.pair}: filled ${r.after - r.before} missing candle${r.after - r.before === 1 ? "" : "s"} (${r.before} -> ${r.after} of ${ASIAN_BARS_EXPECTED}).`);
+  }
   lines.push(...headsUp);
   lines.push(problem ? "The window opens at 07:00 UTC. Fix this now, or take any break by hand." : "The window opens at 07:00 UTC.");
 
@@ -141,10 +161,26 @@ async function tick(): Promise<void> {
   if (stage === "recheck" && marker !== `${day}:problem`) return;
 
   const equity = getAccountInformation("live")?.equity ?? null;
-  const pairs = PAIRS.filter((pair) => !AUTO_EXECUTION_EXCLUDED_PAIRS.has(pair)).map((pair) => readinessPair(pair, now, equity));
+  const livePairs = PAIRS.filter((pair) => !AUTO_EXECUTION_EXCLUDED_PAIRS.has(pair));
+  const connection = getConnectionStatus("live").status;
+  let pairs = livePairs.map((pair) => readinessPair(pair, now, equity));
+  // Self-repair before reporting: fill any hole in a pair's overnight candles (a disconnect or a
+  // rate-limit storm leaves one, and the London range can't be built around it). Only while the broker
+  // connection is live -- there is nothing to fetch from otherwise. Adds candles only; never trades.
+  const repaired: Repaired[] = [];
+  if (connection === "live") {
+    for (const pair of pairsNeedingBackfill(pairs)) {
+      const before = pairs.find((p) => p.pair === pair)?.asianBars ?? 0;
+      const result = await backfillCandleGaps(pair, "15m", 120);
+      if (!result.ok || result.filled === 0) continue;
+      const refreshed = readinessPair(pair, now, equity);
+      pairs = pairs.map((p) => (p.pair === pair ? refreshed : p));
+      repaired.push({ pair, before, after: refreshed.asianBars });
+    }
+  }
   const risk = riskState.peek(now);
   const result = buildReadiness(
-    { connection: getConnectionStatus("live").status, mode: getEngineMode(), locked: isAutopilotLocked(), halted: risk?.haltedForToday ?? false, equity, pairs },
+    { connection, mode: getEngineMode(), locked: isAutopilotLocked(), halted: risk?.haltedForToday ?? false, equity, pairs, repaired },
     now,
     stage
   );

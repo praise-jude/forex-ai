@@ -62,6 +62,7 @@ import { positionStore } from "./positionStore";
 import { consume as consumeInvalidationMark } from "./invalidationMarker";
 import { dealDedup } from "./dealDedup";
 import { recordFillPriceCheck } from "./fillPriceCheckLog";
+import { candlesToBackfill } from "./candleBackfill";
 import { limitedGetHistoricalCandles, type HistoricalCandleSource } from "./candleSource";
 import { isBridgeConfigured, bridgeClient } from "./backends/mt5Bridge/bridgeClient";
 import {
@@ -1103,6 +1104,31 @@ export async function repairStaleMarketData(pair: Pair, timeframe: Timeframe, ac
   await refreshPairTimeframeFromRest(account, pair, timeframe, "maintenance-repair");
   const stillStale = isPairTimeframeStale(pair, timeframe);
   return { success: !stillStale, stillStale };
+}
+
+/**
+ * Fills holes in the middle of a pair's candle history by re-fetching the last `bars` bars and adding
+ * only the ones the store is missing (candleBackfill.ts). The REST refreshers only ever fetch from the
+ * newest stored bar forward, so a hole left by a disconnect or a rate-limit storm stayed forever --
+ * and the London range needs the overnight bars. Adds data only: existing bars are never replaced, no
+ * evaluation is triggered (the bars are old), no order is placed. Fails closed: returns ok:false with
+ * nothing changed when there is no data account or the fetch fails. Queued behind the account-wide
+ * request limit like every other historical call.
+ */
+export async function backfillCandleGaps(pair: Pair, timeframe: Timeframe, bars = 120, accountKey: AccountKey = dataAccountKey()): Promise<{ ok: boolean; filled: number }> {
+  const account = candleSourceFor(accountKey);
+  if (!account) return { ok: false, filled: 0 };
+  try {
+    const raw = await limitedGetHistoricalCandles(account, brokerSymbol(pair), timeframe, new Date(), bars, "high");
+    const fetched = raw.map((c): Candle => ({ time: c.time.getTime(), open: c.open, high: c.high, low: c.low, close: c.close, tickVolume: c.tickVolume }));
+    const missing = candlesToBackfill(candleStore.get(pair, timeframe), fetched, Date.now(), TIMEFRAME_MS[timeframe]);
+    for (const candle of missing) candleStore.upsert(pair, timeframe, candle);
+    if (missing.length > 0) console.log(`[market] backfilled ${missing.length} missing ${timeframe} candle(s) for ${pair}`);
+    return { ok: true, filled: missing.length };
+  } catch (error) {
+    console.error(`[market] candle backfill failed for ${pair} ${timeframe}:`, error);
+    return { ok: false, filled: 0 };
+  }
 }
 
 async function refreshStaleLivePairsOnce(account: HistoricalCandleSource): Promise<void> {
