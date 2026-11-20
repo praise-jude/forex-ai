@@ -15,7 +15,7 @@ import type {
   TrailingStopLoss,
 } from "metaapi.cloud-sdk/node";
 import type { AccountInfo, AccountKey, Candle, OpenPosition, Pair, SetupValidity, SymbolSpec, Timeframe } from "./types";
-import { PAIRS } from "./types";
+import { AUTO_EXECUTION_EXCLUDED_PAIRS, PAIRS } from "./types";
 import { candleStore, isValidCandle } from "./candleStore";
 import { priceStore } from "./priceStore";
 import { eventBus } from "./eventBus";
@@ -62,6 +62,7 @@ import { positionStore } from "./positionStore";
 import { consume as consumeInvalidationMark } from "./invalidationMarker";
 import { dealDedup } from "./dealDedup";
 import { recordFillPriceCheck } from "./fillPriceCheckLog";
+import { fastPollDue } from "./breakoutBarPoll";
 import { candlesToBackfill } from "./candleBackfill";
 import { limitedGetHistoricalCandles, type HistoricalCandleSource } from "./candleSource";
 import { isBridgeConfigured, bridgeClient } from "./backends/mt5Bridge/bridgeClient";
@@ -966,6 +967,7 @@ async function ingestCandle(pair: Pair, timeframe: Timeframe, candle: Candle): P
 }
 
 const DOWNGRADED_REFRESH_INTERVAL_MS = 60_000;
+const FAST_POLL_INTERVAL_MS = 4_000;
 // A real production bug (2026-09-01): a fixed count of 5 assumed this poll is normally
 // only ever a bar or two behind, which is true for a single short downgrade but silently
 // truncated the catch-up to the last 5 bars regardless of how far behind candleStore
@@ -1175,6 +1177,22 @@ function startDowngradedCandleRefresh(account: HistoricalCandleSource): void {
       });
     }
   }, DOWNGRADED_REFRESH_INTERVAL_MS);
+  // Fast poll for the breakout bar (breakoutBarPoll.ts): the pairs fed only by REST get the just-closed 15m
+  // bar within seconds of the close instead of up to a minute later, while a breakout window is open.
+  let fastRunning = false;
+  setInterval(() => {
+    const account = downgradedRefreshState.account;
+    if (!account || fastRunning) return;
+    const now = Date.now();
+    const due = Array.from(new Set<Pair>([...downgradedPairs, ...REDUCED_CANDLE_PAIRS])).filter(
+      (pair) => !AUTO_EXECUTION_EXCLUDED_PAIRS.has(pair) && fastPollDue(now, candleStore.get(pair, "15m").at(-1)?.time)
+    );
+    if (due.length === 0) return;
+    fastRunning = true;
+    void Promise.all(due.map((pair) => refreshPairTimeframeFromRest(account, pair, "15m", "breakout-fast"))).finally(() => {
+      fastRunning = false;
+    });
+  }, FAST_POLL_INTERVAL_MS);
 }
 
 const staleLiveRefreshStateKey = Symbol.for("forex-ai.metaApiConnection.staleLiveRefreshState");

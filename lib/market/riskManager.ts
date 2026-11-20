@@ -182,6 +182,13 @@ export interface PriceDriftInput {
   /** Current bid/ask, if a live price has been seen for this pair yet. */
   currentBid?: number;
   currentAsk?: number;
+  /** Count only the price MOVE, not the spread: a long fills at the ask but the bar's close is a bid-side
+   * price, so ask - entry already holds a whole spread before price has moved at all. The spread has its
+   * own check (checkSpread) and the breakout backtests already charge it as a cost, so counting it again
+   * here made a quiet pair fail the drift test on its spread alone. Used for the London breakout. */
+  netOfSpread?: boolean;
+  /** The tolerance as a fraction of the stop distance; STALE_PRICE_FRACTION_OF_STOP when omitted. */
+  toleranceFraction?: number;
 }
 
 // A fraction of stop-distance, not a flat pip count -- consistent with this codebase's
@@ -231,8 +238,11 @@ export function checkPriceDrift(input: PriceDriftInput): RiskCheckResult {
   const stopDistance = Math.abs(input.entry - input.stopLoss);
   if (stopDistance <= 0) return { allowed: true };
 
-  const drift = Math.abs(referencePrice - input.entry);
-  const tolerance = STALE_PRICE_FRACTION_OF_STOP * stopDistance;
+  let drift = Math.abs(referencePrice - input.entry);
+  if (input.netOfSpread && input.currentBid !== undefined && input.currentAsk !== undefined) {
+    drift = Math.max(0, drift - Math.max(0, input.currentAsk - input.currentBid));
+  }
+  const tolerance = (input.toleranceFraction ?? STALE_PRICE_FRACTION_OF_STOP) * stopDistance;
   if (drift > tolerance) {
     return {
       allowed: false,

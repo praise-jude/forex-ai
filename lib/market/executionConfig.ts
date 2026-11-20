@@ -76,6 +76,9 @@ export interface ExecutionConfig {
    * checkSpread's own new outcome logging so this can be revisited with real evidence in
    * a few weeks, same "revert if it doesn't hold up" posture as the ADX change. */
   maxSpreadFractionOfStop: number;
+  /** How far price may move from a signal's entry before the autopilot refuses it, as a fraction of the
+   * stop distance (MAX_PRICE_DRIFT_FRACTION_OF_STOP; default 0.15, the long-standing value). */
+  maxPriceDriftFractionOfStop: number;
   /** See positionManager.ts -- the R-multiple (computed off the trade's own original
    * entry/stop, never a since-moved live SL) at which the live stop loss moves to
    * breakeven. */
@@ -237,6 +240,7 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     // 15% of stop distance is deliberately generous -- catches a genuinely blown-out
     // spread (news spike, market open, weekend-gap-adjacent quote), not normal noise.
     maxSpreadFractionOfStop: envNumber(`${prefix}MAX_SPREAD_FRACTION_OF_STOP`, 0.2),
+    maxPriceDriftFractionOfStop: envNumber(`${prefix}MAX_PRICE_DRIFT_FRACTION_OF_STOP`, 0.15),
     breakEvenTriggerR: envNumber(`${prefix}BREAK_EVEN_TRIGGER_R`, 1.0),
     trailingArmTriggerR: envNumber(`${prefix}TRAILING_ARM_TRIGGER_R`, 1.5),
     trailingDistanceFractionOfStop: envNumber(`${prefix}TRAILING_DISTANCE_FRACTION_OF_STOP`, 1.0),

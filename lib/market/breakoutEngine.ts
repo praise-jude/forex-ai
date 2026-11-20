@@ -41,7 +41,12 @@ const STRATEGIES: BreakoutStrategy[] = [
   { source: "breakout_4h", timeframe: "4h", evaluate: evaluateBreakout4h, maxLatenessMs: 30 * 60_000 },
 ];
 
-const CHECK_INTERVAL_MS = 60_000;
+// Checked every few seconds, not once a minute: the order goes out as soon as the newly closed bar is
+// in the store. Once a minute, a breakout waited 0-60s (30s on average) after its bar closed, and the
+// price-drift check refuses a trade whose price has moved more than 15% of its stop since the bar
+// close -- breakouts move fast, so the wait alone could cost the trade. Each check is a cheap in-memory
+// look (barToEvaluate returns null unless a new bar closed), and lastEvaluated stops any repeat.
+const CHECK_INTERVAL_MS = 5_000;
 
 const globalKey = Symbol.for("forex-ai.breakoutEngine");
 type State = { started: boolean; lastEvaluated: Map<string, number> };

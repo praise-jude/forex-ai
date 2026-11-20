@@ -291,3 +291,37 @@ describe("isEnvKillSwitchActive", () => {
     expect(isEnvKillSwitchActive()).toBe(true);
   });
 });
+
+describe("checkPriceDrift for a breakout (netOfSpread, toleranceFraction)", () => {
+  // Entry 1.1000 is the bar's BID-side close; stop 1.0900 (0.0100 away, 15% tolerance = 0.0015).
+  // The spread is 0.0012 (bid 1.0999 / ask 1.1011): a long fills at the ask, already 0.0011 above entry
+  // before price has moved at all.
+  const quiet = (over: Partial<PriceDriftInput> = {}) => buildDriftInput({ currentBid: 1.0999, currentAsk: 1.1011, ...over });
+
+  it("counts the spread as drift by default, so a quiet pair with a wide spread can be refused for the spread alone", () => {
+    // ask 1.1016 -> drift 0.0016 > 0.0015
+    expect(checkPriceDrift(quiet({ currentAsk: 1.1016, currentBid: 1.1004 })).allowed).toBe(false);
+  });
+
+  it("counts only the price MOVE when netOfSpread is on: the same quote now passes", () => {
+    expect(checkPriceDrift(quiet({ currentAsk: 1.1016, currentBid: 1.1004, netOfSpread: true })).allowed).toBe(true);
+  });
+
+  it("still blocks a real move beyond the tolerance once the spread is taken out", () => {
+    // ask 1.1040, bid 1.1028 (spread 0.0012): drift 0.0040, net 0.0028 > 0.0015
+    const result = checkPriceDrift(quiet({ currentAsk: 1.104, currentBid: 1.1028, netOfSpread: true }));
+    expect(result.allowed).toBe(false);
+    expect((result as { code: string }).code).toBe("stale_price");
+  });
+
+  it("never lets the spread adjustment make the drift negative, and ignores it without both quotes", () => {
+    expect(checkPriceDrift(quiet({ currentAsk: 1.1002, currentBid: 1.0998, netOfSpread: true })).allowed).toBe(true);
+    expect(checkPriceDrift(buildDriftInput({ currentAsk: 1.1016, currentBid: undefined, netOfSpread: true })).allowed).toBe(false);
+  });
+
+  it("uses toleranceFraction when given, and the 0.15 default when not", () => {
+    const input = buildDriftInput({ currentAsk: 1.1025, currentBid: 1.1023 }); // drift 0.0025
+    expect(checkPriceDrift(input).allowed).toBe(false);
+    expect(checkPriceDrift({ ...input, toleranceFraction: 0.3 }).allowed).toBe(true);
+  });
+});

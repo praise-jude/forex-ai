@@ -219,6 +219,10 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
     stopLoss: signal.stopLoss,
     currentBid: currentPrice?.bid,
     currentAsk: currentPrice?.ask,
+    // A breakout enters at the bar close with the spread charged as a cost (the backtest); the spread
+    // must not also be counted as "drift" -- see PriceDriftInput.netOfSpread.
+    netOfSpread: signal.id.startsWith(BREAKOUT_SIGNAL_ID_PREFIX),
+    toleranceFraction: config.maxPriceDriftFractionOfStop,
   });
   // Limit entry (operator request 2026-11-03): an SMC entry is the zone's own level, and by
   // the bar close price has usually run past it -- 15 of 28 autopilot attempts in a week
