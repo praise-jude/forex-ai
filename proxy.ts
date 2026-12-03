@@ -65,6 +65,8 @@ export function proxy(request: NextRequest) {
   if (
     pathname.startsWith("/_next/") ||
     pathname.startsWith("/api/webhooks/tradingview") ||
+    // Paystack's server calls this with no dashboard password; the route checks Paystack's own signature.
+    pathname === "/api/webhooks/paystack" ||
     pathname === "/api/login" ||
     pathname.startsWith("/legal/") ||
     pathname === "/account" ||

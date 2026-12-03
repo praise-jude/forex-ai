@@ -2,6 +2,8 @@ import { listUsers } from "@/lib/account/users";
 import { loadAllSetups } from "@/lib/account/customerSetup";
 import { EMPTY_SETUP } from "@/lib/account/customerSetupModel";
 import { loadAllConsents } from "@/lib/account/consent";
+import { loadAllBilling } from "@/lib/account/billing";
+import { EMPTY_BILLING, billingStatus, readBillingConfig } from "@/lib/account/billingModel";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +14,9 @@ export const dynamic = "force-dynamic";
  * Google id, no tokens.
  */
 export async function GET() {
-  const [users, setups, consents] = await Promise.all([listUsers(), loadAllSetups(), loadAllConsents()]);
+  const [users, setups, consents, billing] = await Promise.all([listUsers(), loadAllSetups(), loadAllConsents(), loadAllBilling()]);
+  const config = readBillingConfig();
+  const now = Date.now();
   return Response.json({
     customers: users.map((u) => ({
       id: u.id,
@@ -23,6 +27,11 @@ export async function GET() {
       createdAt: u.createdAt.getTime(),
       setup: setups.get(u.id) ?? EMPTY_SETUP,
       consent: consents.get(u.id) ?? null,
+      billing: {
+        enabled: config.enabled,
+        status: billingStatus(billing.get(u.id) ?? EMPTY_BILLING, now, config.graceDays),
+        paidUntil: billing.get(u.id)?.paidUntil ?? 0,
+      },
     })),
   });
 }

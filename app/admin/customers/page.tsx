@@ -21,6 +21,7 @@ interface Customer {
   createdAt: number;
   setup: CustomerSetup;
   consent: { version: string; at: number } | null;
+  billing: { enabled: boolean; status: "none" | "active" | "past_due"; paidUntil: number };
 }
 
 const STAGE_TONE: Record<SetupStage, string> = {
@@ -116,6 +117,32 @@ function CustomerCard({ customer, onDeleted }: { customer: Customer; onDeleted: 
     }
   }
 
+  /** Gives the customer free paid days (a pilot member, a gift). Works whether or not billing is switched on yet. */
+  async function giveDays() {
+    const typed = window.prompt(`How many free days for ${customer.email}? (1 to 365)`, "30");
+    if (!typed) return;
+    const days = Number(typed);
+    if (!Number.isInteger(days) || days < 1 || days > 365) {
+      setMessage({ ok: false, text: "Enter a whole number of days from 1 to 365." });
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/admin/customers/${customer.id}/grant`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ days }),
+      });
+      const json = (await res.json()) as { message?: string; paidUntil?: number };
+      setMessage(res.ok ? { ok: true, text: `Paid until ${new Date(json.paidUntil ?? 0).toLocaleDateString()}.` } : { ok: false, text: json.message ?? "Could not grant." });
+    } catch {
+      setMessage({ ok: false, text: "Network error." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   /** Deactivate or reactivate. Deactivating signs the customer out everywhere straight away. */
   async function toggleDisabled() {
     const next = !disabled;
@@ -188,6 +215,15 @@ function CustomerCard({ customer, onDeleted }: { customer: Customer; onDeleted: 
             {customer.emailVerified ? "Email verified" : "Email not verified"}
           </span>
           {customer.googleLinked && <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-sky-400">Google</span>}
+          {customer.billing.enabled && tier !== "vip" && (
+            <span
+              className={`rounded-full px-2 py-0.5 ${
+                customer.billing.status === "active" ? "bg-emerald-500/15 text-emerald-400" : customer.billing.status === "past_due" ? "bg-rose-500/15 text-rose-300" : "bg-zinc-500/15 text-zinc-300"
+              }`}
+            >
+              {customer.billing.status === "active" ? `Paid until ${new Date(customer.billing.paidUntil).toLocaleDateString()}` : customer.billing.status === "past_due" ? "Payment overdue" : "Not paid"}
+            </span>
+          )}
           {disabled && <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-rose-300">Deactivated</span>}
           {tier === "vip" && <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-violet-300">VIP</span>}
           <span className={`rounded-full px-2 py-0.5 ${STAGE_TONE[stage]}`}>{SETUP_STAGE_LABEL[stage]}</span>
@@ -248,6 +284,9 @@ function CustomerCard({ customer, onDeleted }: { customer: Customer; onDeleted: 
             Resend verification email
           </button>
         )}
+        <button type="button" onClick={giveDays} disabled={busy} className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-60">
+          Give free days
+        </button>
         <button type="button" onClick={toggleDisabled} disabled={busy} className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-amber-300 hover:bg-amber-500/20 disabled:opacity-60">
           {disabled ? "Reactivate" : "Deactivate"}
         </button>

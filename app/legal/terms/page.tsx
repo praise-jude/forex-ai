@@ -1,9 +1,14 @@
 import Link from "next/link";
 import { LegalPage, Section } from "../LegalPage";
+import { readBillingConfig } from "@/lib/account/billingModel";
 
 export const metadata = { title: "Terms of service" };
 
+export const dynamic = "force-dynamic";
+
 export default function TermsPage() {
+  const billing = readBillingConfig();
+  const money = `${billing.currency === "USD" ? "$" : `${billing.currency} `}${billing.price.toLocaleString()}`;
   return (
     <LegalPage title="Terms of service">
       <Section heading="1. What this service is">
@@ -35,10 +40,21 @@ export default function TermsPage() {
         </p>
       </Section>
       <Section heading="5. Fees">
-        <p>
-          There is no charge today. If a fee is introduced, you will be shown the price and asked to agree to it before you pay anything. A
-          fee is not a promise of any result.
-        </p>
+        {billing.enabled ? (
+          <>
+            <p>
+              Access to trade ideas costs <strong>{money}</strong> for 30 days, paid through Paystack. Paying again before the time ends adds to
+              the time you have left. When your paid time ends ({billing.graceDays} extra days are allowed), access stops until you pay again. There
+              is no automatic charge.
+            </p>
+            <p>A fee buys access to information. It is not a promise of any trading result. [The owner and a lawyer should state the refund policy here.]</p>
+          </>
+        ) : (
+          <p>
+            There is no charge today. If a fee is introduced, you will be shown the price and asked to agree to it before you pay anything. A fee
+            is not a promise of any result.
+          </p>
+        )}
       </Section>
       <Section heading="6. Acceptable use">
         <p>

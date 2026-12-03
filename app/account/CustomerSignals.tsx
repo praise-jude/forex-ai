@@ -52,6 +52,15 @@ export function CustomerSignals() {
     async function load() {
       try {
         const res = await fetch("/api/account/signals", { cache: "no-store" });
+        if (res.status === 402) {
+          // Billing is on and this customer has not paid (or their time ran out): show the server's own words.
+          const body = (await res.json().catch(() => null)) as { message?: string } | null;
+          if (!cancelled) {
+            setFeed(null);
+            setError(body?.message ?? "Subscribe to see trade ideas.");
+          }
+          return;
+        }
         if (!res.ok) throw new Error(res.status === 401 ? "Please sign in again." : "Could not load signals.");
         const json = (await res.json()) as CustomerFeed;
         if (!cancelled) {

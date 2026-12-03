@@ -1,6 +1,7 @@
 import { getCustomerUserId } from "@/lib/account/customerAuth";
 import { customerSignalList } from "@/lib/account/customerView";
 import { findUserById } from "@/lib/account/users";
+import { customerAccess } from "@/lib/account/billing";
 import { getMarketNewsSnapshot } from "@/lib/market/marketNews";
 import { priceStore } from "@/lib/market/priceStore";
 import { signalStore } from "@/lib/market/signalStore";
@@ -20,6 +21,18 @@ export async function GET(request: Request) {
   const user = userId ? await findUserById(userId) : undefined;
   if (!user) {
     return Response.json({ error: "unauthorized", message: "Sign in to see signals." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+  }
+
+  // Trade ideas are the paid product. With billing off everyone sees them; VIP is always free.
+  const access = await customerAccess(user.id);
+  if (access.blocked) {
+    return Response.json(
+      {
+        error: "payment_required",
+        message: access.status === "past_due" ? "Your paid time has run out. Renew to see trade ideas again." : "Subscribe to see trade ideas.",
+      },
+      { status: 402, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const now = Date.now();
