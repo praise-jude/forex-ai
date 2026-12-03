@@ -59,5 +59,8 @@ export async function POST(request: Request) {
   });
   await setSessionCookie(session);
 
-  return Response.json({ id: user.id, email: user.email, emailVerified: false });
+  // The mobile app has no cookie jar to rely on, so it asks (x-client: mobile) for the session token
+  // in the response body and sends it back as `Authorization: Bearer`. Browsers never get it in JSON.
+  const sessionToken = request.headers.get("x-client") === "mobile" ? session.rawToken : undefined;
+  return Response.json({ id: user.id, email: user.email, emailVerified: false, ...(sessionToken ? { sessionToken } : {}) });
 }

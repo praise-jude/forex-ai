@@ -73,6 +73,14 @@ function LoginForm() {
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
+
+      <p className="mt-5 text-center text-xs text-zinc-500">
+        New here?{" "}
+        <a href="/account/signup" className="text-sky-400 hover:underline">
+          Create a customer account
+        </a>{" "}
+        to see trade ideas.
+      </p>
     </div>
   );
 }

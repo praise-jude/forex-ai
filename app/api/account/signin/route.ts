@@ -42,5 +42,7 @@ export async function POST(request: Request) {
   });
   await setSessionCookie(session);
 
-  return Response.json({ id: user.id, email: user.email, emailVerified: Boolean(user.emailVerifiedAt) });
+  // See signup/route.ts: only the mobile app (x-client: mobile) gets the token in the body.
+  const sessionToken = request.headers.get("x-client") === "mobile" ? session.rawToken : undefined;
+  return Response.json({ id: user.id, email: user.email, emailVerified: Boolean(user.emailVerifiedAt), ...(sessionToken ? { sessionToken } : {}) });
 }
