@@ -6,6 +6,9 @@ import { capitalGuide } from "@/lib/market/capitalGuide";
 // /api/system-health returns one block per account; the guide reads the live account.
 interface SystemHealth {
   live?: { accountInfo: { balance?: number; equity?: number } | null };
+  // null when no demo account is set up. Shown beside the live balance so the demo trial's
+  // money is visible too; the pair guide below still reads the LIVE balance only.
+  demo?: { accountInfo: { balance?: number; equity?: number } | null } | null;
 }
 
 const POLL_MS = 60_000;
@@ -18,6 +21,8 @@ const fetchHealth = async (): Promise<SystemHealth> => (await fetch("/api/system
 export function SmallCapitalGuide() {
   const { data } = usePolledResource<SystemHealth>("system-health", fetchHealth, POLL_MS);
   const balance = data?.live?.accountInfo?.balance ?? null;
+  const demoConfigured = data?.demo !== undefined && data?.demo !== null;
+  const demoBalance = data?.demo?.accountInfo?.balance ?? null;
   const g = capitalGuide(balance);
   const money = (n: number) => `$${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
@@ -25,7 +30,10 @@ export function SmallCapitalGuide() {
     <section className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3.5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-emerald-300">📌 Small capital reminder</h2>
-        <span className="text-xs text-zinc-400">Balance: {balance === null ? "…" : money(balance)}</span>
+        <span className="text-xs text-zinc-400">
+          Live balance: {balance === null ? "…" : money(balance)}
+          {demoConfigured && <> · Demo balance: {demoBalance === null ? "…" : money(demoBalance)}</>}
+        </span>
       </div>
 
       <ul className="mt-2 flex flex-col gap-1.5 text-sm">
