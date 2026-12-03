@@ -1,0 +1,167 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { SETUP_STAGES, SETUP_STAGE_LABEL, type CustomerSetup, type SetupStage } from "@/lib/account/customerSetup";
+
+interface Customer {
+  id: string;
+  email: string;
+  name: string | null;
+  emailVerified: boolean;
+  googleLinked: boolean;
+  createdAt: number;
+  setup: CustomerSetup;
+}
+
+const STAGE_TONE: Record<SetupStage, string> = {
+  signed_up: "bg-zinc-500/15 text-zinc-300",
+  broker_account: "bg-sky-500/15 text-sky-300",
+  metaapi_account: "bg-sky-500/15 text-sky-300",
+  connected: "bg-emerald-500/15 text-emerald-300",
+  ready: "bg-emerald-500/25 text-emerald-200",
+  paused: "bg-amber-500/15 text-amber-300",
+};
+
+/** The operator's customer list: who signed up, and how far along each is with the broker and MetaApi. */
+export default function AdminCustomersPage() {
+  const [customers, setCustomers] = useState<Customer[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const res = await fetch("/api/admin/customers", { cache: "no-store" });
+        if (!res.ok) throw new Error(`Could not load customers (${res.status}).`);
+        const json = (await res.json()) as { customers: Customer[] };
+        if (!cancelled) {
+          setCustomers(json.customers);
+          setError(null);
+        }
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Could not load customers.");
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <main className="min-h-dvh bg-zinc-950 p-5 text-zinc-100">
+      <div className="mx-auto w-full max-w-4xl">
+        <Link href="/dashboard" className="text-xs text-sky-400 hover:underline">
+          ← Dashboard
+        </Link>
+        <h1 className="mt-3 text-xl font-semibold">Customers</h1>
+        <p className="mt-1 text-sm text-zinc-500">
+          Track how far each customer is with their broker account and MetaApi. This list is for your notes only: it does not connect or trade
+          anything.
+        </p>
+        <div className="mt-3 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+          Never type a customer&apos;s broker password, trading password or MetaApi token here. The notes are plain text. The form refuses anything
+          that looks like a token.
+        </div>
+
+        {error && <p className="mt-4 text-sm text-rose-400">{error}</p>}
+        {!customers && !error && <p className="mt-4 text-sm text-zinc-500">Loading…</p>}
+        {customers && customers.length === 0 && <p className="mt-4 text-sm text-zinc-500">No customers have signed up yet.</p>}
+
+        <ul className="mt-4 flex flex-col gap-3">
+          {customers?.map((c) => (
+            <CustomerCard key={c.id} customer={c} />
+          ))}
+        </ul>
+      </div>
+    </main>
+  );
+}
+
+function CustomerCard({ customer }: { customer: Customer }) {
+  const [stage, setStage] = useState<SetupStage>(customer.setup.stage);
+  const [broker, setBroker] = useState(customer.setup.broker);
+  const [contact, setContact] = useState(customer.setup.contact);
+  const [notes, setNotes] = useState(customer.setup.notes);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/admin/customers/${customer.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stage, broker, contact, notes }),
+      });
+      const json = (await res.json()) as { message?: string };
+      setMessage(res.ok ? { ok: true, text: "Saved." } : { ok: false, text: json.message ?? "Could not save." });
+    } catch {
+      setMessage({ ok: false, text: "Network error." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const input = "w-full rounded-md border border-white/10 bg-zinc-800 px-2.5 py-1.5 text-sm outline-none focus:border-zinc-500";
+
+  return (
+    <li className="rounded-xl border border-white/10 bg-zinc-900 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div className="text-sm font-semibold">{customer.name ?? customer.email}</div>
+          <div className="text-xs text-zinc-500">
+            {customer.name ? `${customer.email} · ` : ""}joined {new Date(customer.createdAt).toLocaleDateString()}
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 text-[11px] font-semibold">
+          <span className={`rounded-full px-2 py-0.5 ${customer.emailVerified ? "bg-emerald-500/15 text-emerald-400" : "bg-amber-500/15 text-amber-400"}`}>
+            {customer.emailVerified ? "Email verified" : "Email not verified"}
+          </span>
+          {customer.googleLinked && <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-sky-400">Google</span>}
+          <span className={`rounded-full px-2 py-0.5 ${STAGE_TONE[stage]}`}>{SETUP_STAGE_LABEL[stage]}</span>
+        </div>
+      </div>
+
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <label className="flex flex-col gap-1 text-xs text-zinc-400">
+          Stage
+          <select className={input} value={stage} onChange={(e) => setStage(e.target.value as SetupStage)}>
+            {SETUP_STAGES.map((s) => (
+              <option key={s} value={s}>
+                {SETUP_STAGE_LABEL[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-zinc-400">
+          Broker (name only)
+          <input className={input} value={broker} maxLength={60} onChange={(e) => setBroker(e.target.value)} placeholder="e.g. EBC" />
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-zinc-400">
+          How to reach them
+          <input className={input} value={contact} maxLength={120} onChange={(e) => setContact(e.target.value)} placeholder="phone or WhatsApp" />
+        </label>
+      </div>
+      <label className="mt-3 flex flex-col gap-1 text-xs text-zinc-400">
+        Notes (no passwords or tokens)
+        <textarea className={`${input} min-h-20`} value={notes} maxLength={2000} onChange={(e) => setNotes(e.target.value)} />
+      </label>
+
+      <div className="mt-3 flex items-center gap-3">
+        <button
+          type="button"
+          onClick={save}
+          disabled={busy}
+          className="rounded-md bg-sky-600 px-3 py-1.5 text-sm font-semibold text-white transition hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {busy ? "Saving…" : "Save"}
+        </button>
+        {message && <span className={`text-xs ${message.ok ? "text-emerald-400" : "text-rose-400"}`}>{message.text}</span>}
+        {customer.setup.updatedAt > 0 && <span className="text-[11px] text-zinc-600">updated {new Date(customer.setup.updatedAt).toLocaleString()}</span>}
+      </div>
+    </li>
+  );
+}

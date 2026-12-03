@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { db } from "../db/client";
 import { users } from "../db/schema";
 
@@ -24,6 +24,12 @@ export async function findUserByEmail(email: string): Promise<User | undefined> 
 export async function findUserByGoogleSub(googleSub: string): Promise<User | undefined> {
   const [user] = await db.select().from(users).where(eq(users.googleSub, googleSub)).limit(1);
   return user;
+}
+
+/** Newest first. Only for the operator's admin page; never exposes password hashes to a caller that
+ * maps to the admin view's own safe shape (see app/api/admin/customers). */
+export async function listUsers(): Promise<User[]> {
+  return db.select().from(users).orderBy(desc(users.createdAt));
 }
 
 export async function findUserById(id: string): Promise<User | undefined> {
