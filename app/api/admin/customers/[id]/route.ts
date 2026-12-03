@@ -1,4 +1,5 @@
-import { SetupPatchSchema, saveSetup } from "@/lib/account/customerSetup";
+import { saveSetup } from "@/lib/account/customerSetup";
+import { SetupPatchSchema } from "@/lib/account/customerSetupModel";
 import { findUserById } from "@/lib/account/users";
 
 export const runtime = "nodejs";

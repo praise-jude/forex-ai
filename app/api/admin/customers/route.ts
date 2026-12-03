@@ -1,5 +1,6 @@
 import { listUsers } from "@/lib/account/users";
-import { EMPTY_SETUP, loadAllSetups } from "@/lib/account/customerSetup";
+import { loadAllSetups } from "@/lib/account/customerSetup";
+import { EMPTY_SETUP } from "@/lib/account/customerSetupModel";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

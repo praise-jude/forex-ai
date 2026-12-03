@@ -2,7 +2,15 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { SETUP_STAGES, SETUP_STAGE_LABEL, type CustomerSetup, type SetupStage } from "@/lib/account/customerSetup";
+import {
+  SETUP_STAGES,
+  SETUP_STAGE_LABEL,
+  SETUP_TIERS,
+  SETUP_TIER_LABEL,
+  type CustomerSetup,
+  type SetupStage,
+  type SetupTier,
+} from "@/lib/account/customerSetupModel";
 
 interface Customer {
   id: string;
@@ -81,6 +89,7 @@ export default function AdminCustomersPage() {
 
 function CustomerCard({ customer }: { customer: Customer }) {
   const [stage, setStage] = useState<SetupStage>(customer.setup.stage);
+  const [tier, setTier] = useState<SetupTier>(customer.setup.tier);
   const [broker, setBroker] = useState(customer.setup.broker);
   const [contact, setContact] = useState(customer.setup.contact);
   const [notes, setNotes] = useState(customer.setup.notes);
@@ -94,7 +103,7 @@ function CustomerCard({ customer }: { customer: Customer }) {
       const res = await fetch(`/api/admin/customers/${customer.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stage, broker, contact, notes }),
+        body: JSON.stringify({ stage, tier, broker, contact, notes }),
       });
       const json = (await res.json()) as { message?: string };
       setMessage(res.ok ? { ok: true, text: "Saved." } : { ok: false, text: json.message ?? "Could not save." });
@@ -121,11 +130,22 @@ function CustomerCard({ customer }: { customer: Customer }) {
             {customer.emailVerified ? "Email verified" : "Email not verified"}
           </span>
           {customer.googleLinked && <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-sky-400">Google</span>}
+          {tier === "vip" && <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-violet-300">VIP</span>}
           <span className={`rounded-full px-2 py-0.5 ${STAGE_TONE[stage]}`}>{SETUP_STAGE_LABEL[stage]}</span>
         </div>
       </div>
 
-      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+      <div className="mt-3 grid gap-3 sm:grid-cols-4">
+        <label className="flex flex-col gap-1 text-xs text-zinc-400">
+          Tier
+          <select className={input} value={tier} onChange={(e) => setTier(e.target.value as SetupTier)}>
+            {SETUP_TIERS.map((t) => (
+              <option key={t} value={t}>
+                {SETUP_TIER_LABEL[t]}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="flex flex-col gap-1 text-xs text-zinc-400">
           Stage
           <select className={input} value={stage} onChange={(e) => setStage(e.target.value as SetupStage)}>
