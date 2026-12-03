@@ -66,6 +66,7 @@ export function proxy(request: NextRequest) {
     pathname.startsWith("/_next/") ||
     pathname.startsWith("/api/webhooks/tradingview") ||
     pathname === "/api/login" ||
+    pathname.startsWith("/legal/") ||
     pathname === "/account" ||
     pathname.startsWith("/account/") ||
     pathname === "/api/account" ||

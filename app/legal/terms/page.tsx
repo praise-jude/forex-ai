@@ -1,0 +1,70 @@
+import Link from "next/link";
+import { LegalPage, Section } from "../LegalPage";
+
+export const metadata = { title: "Terms of service" };
+
+export default function TermsPage() {
+  return (
+    <LegalPage title="Terms of service">
+      <Section heading="1. What this service is">
+        <p>
+          Forex AI shows trade ideas, prices and market news produced by software, and may offer help setting up a trading account with a broker
+          and a connection service (such as MetaApi). It is an information service. It is not a bank, a broker or an investment adviser.
+        </p>
+      </Section>
+      <Section heading="2. Not advice, no guarantee">
+        <p>
+          Nothing here is financial advice. Trading is risky and you can lose money. Please read the{" "}
+          <Link href="/legal/risk" className="text-sky-400 hover:underline">
+            risk warning
+          </Link>
+          . No profit is promised.
+        </p>
+      </Section>
+      <Section heading="3. Your account">
+        <p>
+          You must give a real email address and keep your password private. You are responsible for what happens on your account. You must be
+          old enough to enter a contract where you live (at least 18), and you must follow the laws that apply to you, including any rules about
+          trading where you live.
+        </p>
+      </Section>
+      <Section heading="4. Your broker and connection accounts">
+        <p>
+          Your broker account and your MetaApi account belong to you. Never share your broker trading password with anyone, including us. We
+          never need it. Costs charged by your broker, by MetaApi or by anyone else are yours to pay.
+        </p>
+      </Section>
+      <Section heading="5. Fees">
+        <p>
+          There is no charge today. If a fee is introduced, you will be shown the price and asked to agree to it before you pay anything. A
+          fee is not a promise of any result.
+        </p>
+      </Section>
+      <Section heading="6. Acceptable use">
+        <p>
+          Do not try to break, overload or misuse the service, copy it to resell it, or use it for anything illegal. We may deactivate an
+          account that does.
+        </p>
+      </Section>
+      <Section heading="7. Availability and changes">
+        <p>
+          The service can be slow, wrong or unavailable, and we may change or stop it at any time. We will try to give notice of big changes.
+        </p>
+      </Section>
+      <Section heading="8. Limits on our responsibility">
+        <p>
+          To the most the law allows, we are not responsible for trading losses, missed or late signals, or problems caused by your broker,
+          MetaApi, your internet connection or other outside services. [A lawyer should set the exact wording and limits here.]
+        </p>
+      </Section>
+      <Section heading="9. Ending your account">
+        <p>
+          You can ask us to delete your account at any time. We may deactivate or delete an account that breaks these terms.
+        </p>
+      </Section>
+      <Section heading="10. Questions">
+        <p>Use the support contact shown on this page, if one is listed.</p>
+      </Section>
+    </LegalPage>
+  );
+}

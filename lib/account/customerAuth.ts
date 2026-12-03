@@ -1,4 +1,5 @@
 import { bearerToken } from "./bearer";
+import { isCustomerDisabled } from "./customerSetup";
 import { getSessionCookie } from "./sessionCookie";
 import { getSessionUserId } from "./sessions";
 
@@ -10,5 +11,8 @@ import { getSessionUserId } from "./sessions";
 export async function getCustomerUserId(request: Request): Promise<string | null> {
   const token = bearerToken(request.headers.get("authorization")) ?? (await getSessionCookie());
   if (!token) return null;
-  return getSessionUserId(token);
+  const userId = await getSessionUserId(token);
+  // A deactivated customer's open sessions stop working straight away.
+  if (userId && (await isCustomerDisabled(userId))) return null;
+  return userId;
 }

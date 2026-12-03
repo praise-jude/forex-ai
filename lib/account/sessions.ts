@@ -30,6 +30,11 @@ export async function getSessionUserId(rawToken: string): Promise<string | null>
   return session.userId;
 }
 
+/** Ends every session a customer has (used when the operator deactivates or deletes them). */
+export async function revokeAllSessions(userId: string): Promise<void> {
+  await db.delete(sessions).where(eq(sessions.userId, userId));
+}
+
 export async function revokeSession(rawToken: string): Promise<void> {
   await db.delete(sessions).where(eq(sessions.tokenHash, hashToken(rawToken)));
 }

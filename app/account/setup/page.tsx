@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionCookie } from "@/lib/account/sessionCookie";
 import { getSessionUserId } from "@/lib/account/sessions";
+import { isCustomerDisabled } from "@/lib/account/customerSetup";
+import { SupportLine } from "../SupportLine";
 
 // A plain guide for members: how a broker account and a MetaApi account fit together. Information
 // only -- nothing on this page collects a password, token or account number, and connecting a member's
@@ -9,7 +11,7 @@ import { getSessionUserId } from "@/lib/account/sessions";
 export default async function SetupGuidePage() {
   const rawToken = await getSessionCookie();
   const userId = rawToken ? await getSessionUserId(rawToken) : null;
-  if (!userId) redirect("/account/signin");
+  if (!userId || (await isCustomerDisabled(userId))) redirect("/account/signin");
 
   return (
     <main className="min-h-dvh bg-zinc-950 p-5 text-zinc-100">
@@ -83,6 +85,8 @@ export default async function SetupGuidePage() {
             <li>Always use a stop loss.</li>
           </ul>
         </section>
+
+        <SupportLine className="mt-6" />
       </div>
     </main>
   );

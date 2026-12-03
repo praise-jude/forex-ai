@@ -36,12 +36,12 @@ describe("parseSetup / applyPatch", () => {
     expect(parseSetup(JSON.stringify({ stage: "nonsense", broker: 5 }))).toEqual(EMPTY_SETUP);
   });
   it("reads a saved record back", () => {
-    const saved = { stage: "ready", tier: "vip", broker: "EBC", contact: "0801", notes: "n", updatedAt: 5 };
+    const saved = { stage: "ready", tier: "vip", disabled: true, broker: "EBC", contact: "0801", notes: "n", updatedAt: 5 };
     expect(parseSetup(JSON.stringify(saved))).toEqual(saved);
   });
   it("applies only the fields that were sent and stamps the time", () => {
     const next = applyPatch({ ...EMPTY_SETUP, broker: "EBC", notes: "keep" }, { stage: "connected" }, 99);
-    expect(next).toEqual({ stage: "connected", tier: "standard", broker: "EBC", contact: "", notes: "keep", updatedAt: 99 });
+    expect(next).toEqual({ stage: "connected", tier: "standard", disabled: false, broker: "EBC", contact: "", notes: "keep", updatedAt: 99 });
   });
   it("keeps the VIP tier when only other fields change, and rejects an unknown tier", () => {
     const vip = { ...EMPTY_SETUP, tier: "vip" as const };

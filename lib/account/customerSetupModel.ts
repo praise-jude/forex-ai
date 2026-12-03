@@ -34,13 +34,15 @@ export const SETUP_TIER_LABEL: Record<SetupTier, string> = {
 export interface CustomerSetup {
   stage: SetupStage;
   tier: SetupTier;
+  /** Deactivated by the operator: the customer cannot sign in and any open session stops working. */
+  disabled: boolean;
   broker: string;
   contact: string;
   notes: string;
   updatedAt: number;
 }
 
-export const EMPTY_SETUP: CustomerSetup = { stage: "signed_up", tier: "standard", broker: "", contact: "", notes: "", updatedAt: 0 };
+export const EMPTY_SETUP: CustomerSetup = { stage: "signed_up", tier: "standard", disabled: false, broker: "", contact: "", notes: "", updatedAt: 0 };
 
 /** A 64-hex session/API-style token, a Resend/OpenAI-style key, or a JWT (which is what a MetaApi token is). */
 export function looksLikeSecret(text: string): boolean {
@@ -55,6 +57,7 @@ export const SetupPatchSchema = z
   .object({
     stage: z.enum(SETUP_STAGES).optional(),
     tier: z.enum(SETUP_TIERS).optional(),
+    disabled: z.boolean().optional(),
     broker: z.string().trim().max(60).optional(),
     contact: z.string().trim().max(120).optional(),
     notes: z.string().trim().max(2000).optional(),
@@ -72,6 +75,7 @@ export function parseSetup(raw: string | null | undefined): CustomerSetup {
     return {
       stage: SETUP_STAGES.includes(v.stage as SetupStage) ? (v.stage as SetupStage) : "signed_up",
       tier: SETUP_TIERS.includes(v.tier as SetupTier) ? (v.tier as SetupTier) : "standard",
+      disabled: v.disabled === true,
       broker: typeof v.broker === "string" ? v.broker : "",
       contact: typeof v.contact === "string" ? v.contact : "",
       notes: typeof v.notes === "string" ? v.notes : "",
@@ -86,6 +90,7 @@ export function applyPatch(current: CustomerSetup, patch: SetupPatch, now: numbe
   return {
     stage: patch.stage ?? current.stage,
     tier: patch.tier ?? current.tier,
+    disabled: patch.disabled ?? current.disabled,
     broker: patch.broker ?? current.broker,
     contact: patch.contact ?? current.contact,
     notes: patch.notes ?? current.notes,

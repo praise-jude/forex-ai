@@ -7,6 +7,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 const OAUTH_ERROR_MESSAGE: Record<string, string> = {
   google_state_mismatch: "The Google sign-in attempt expired or was invalid — please try again.",
   google_exchange_failed: "Google sign-in failed — please try again.",
+  terms_required: "Please create your account from the sign-up page and agree to the terms first.",
+  account_disabled: "This account has been deactivated. Please contact support.",
 };
 
 function SigninForm() {

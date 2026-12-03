@@ -20,6 +20,7 @@ interface Customer {
   googleLinked: boolean;
   createdAt: number;
   setup: CustomerSetup;
+  consent: { version: string; at: number } | null;
 }
 
 const STAGE_TONE: Record<SetupStage, string> = {
@@ -79,7 +80,7 @@ export default function AdminCustomersPage() {
 
         <ul className="mt-4 flex flex-col gap-3">
           {customers?.map((c) => (
-            <CustomerCard key={c.id} customer={c} />
+            <CustomerCard key={c.id} customer={c} onDeleted={(id) => setCustomers((list) => list?.filter((x) => x.id !== id) ?? null)} />
           ))}
         </ul>
       </div>
@@ -87,7 +88,8 @@ export default function AdminCustomersPage() {
   );
 }
 
-function CustomerCard({ customer }: { customer: Customer }) {
+function CustomerCard({ customer, onDeleted }: { customer: Customer; onDeleted: (id: string) => void }) {
+  const [disabled, setDisabled] = useState(customer.setup.disabled);
   const [stage, setStage] = useState<SetupStage>(customer.setup.stage);
   const [tier, setTier] = useState<SetupTier>(customer.setup.tier);
   const [broker, setBroker] = useState(customer.setup.broker);
@@ -114,6 +116,62 @@ function CustomerCard({ customer }: { customer: Customer }) {
     }
   }
 
+  /** Deactivate or reactivate. Deactivating signs the customer out everywhere straight away. */
+  async function toggleDisabled() {
+    const next = !disabled;
+    if (next && !window.confirm(`Deactivate ${customer.email}? They will be signed out and cannot sign in until you reactivate them.`)) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/admin/customers/${customer.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ disabled: next }),
+      });
+      const json = (await res.json()) as { message?: string };
+      if (res.ok) {
+        setDisabled(next);
+        setMessage({ ok: true, text: next ? "Deactivated." : "Reactivated." });
+      } else setMessage({ ok: false, text: json.message ?? "Could not change this." });
+    } catch {
+      setMessage({ ok: false, text: "Network error." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resendVerification() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/admin/customers/${customer.id}/resend-verification`, { method: "POST" });
+      const json = (await res.json()) as { message?: string };
+      setMessage(res.ok ? { ok: true, text: "Verification email sent." } : { ok: false, text: json.message ?? "Could not send." });
+    } catch {
+      setMessage({ ok: false, text: "Network error." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Permanent. A VIP account is refused by the server; the confirm box makes you type DELETE. */
+  async function remove() {
+    const typed = window.prompt(`This permanently deletes ${customer.email} and all their data. Type DELETE to confirm.`);
+    if (typed !== "DELETE") return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/admin/customers/${customer.id}`, { method: "DELETE" });
+      const json = (await res.json()) as { message?: string };
+      if (res.ok) onDeleted(customer.id);
+      else setMessage({ ok: false, text: json.message ?? "Could not delete." });
+    } catch {
+      setMessage({ ok: false, text: "Network error." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const input = "w-full rounded-md border border-white/10 bg-zinc-800 px-2.5 py-1.5 text-sm outline-none focus:border-zinc-500";
 
   return (
@@ -130,6 +188,7 @@ function CustomerCard({ customer }: { customer: Customer }) {
             {customer.emailVerified ? "Email verified" : "Email not verified"}
           </span>
           {customer.googleLinked && <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-sky-400">Google</span>}
+          {disabled && <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-rose-300">Deactivated</span>}
           {tier === "vip" && <span className="rounded-full bg-violet-500/20 px-2 py-0.5 text-violet-300">VIP</span>}
           <span className={`rounded-full px-2 py-0.5 ${STAGE_TONE[stage]}`}>{SETUP_STAGE_LABEL[stage]}</span>
         </div>
@@ -181,6 +240,29 @@ function CustomerCard({ customer }: { customer: Customer }) {
         </button>
         {message && <span className={`text-xs ${message.ok ? "text-emerald-400" : "text-rose-400"}`}>{message.text}</span>}
         {customer.setup.updatedAt > 0 && <span className="text-[11px] text-zinc-600">updated {new Date(customer.setup.updatedAt).toLocaleString()}</span>}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/5 pt-3 text-xs">
+        {!customer.emailVerified && (
+          <button type="button" onClick={resendVerification} disabled={busy} className="rounded-md border border-white/10 bg-zinc-800 px-2.5 py-1 text-zinc-300 hover:bg-zinc-700 disabled:opacity-60">
+            Resend verification email
+          </button>
+        )}
+        <button type="button" onClick={toggleDisabled} disabled={busy} className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-amber-300 hover:bg-amber-500/20 disabled:opacity-60">
+          {disabled ? "Reactivate" : "Deactivate"}
+        </button>
+        <button
+          type="button"
+          onClick={remove}
+          disabled={busy || tier === "vip"}
+          title={tier === "vip" ? "A VIP account cannot be deleted. Change its tier first." : undefined}
+          className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-rose-300 hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Delete
+        </button>
+        <span className="ml-auto text-[11px] text-zinc-600">
+          {customer.consent ? `Agreed to terms ${new Date(customer.consent.at).toLocaleDateString()} (${customer.consent.version})` : "No terms agreement on record (signed up before the box existed)"}
+        </span>
       </div>
     </li>
   );

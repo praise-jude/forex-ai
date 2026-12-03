@@ -1,24 +1,28 @@
 import { z } from "zod";
 import { hashPassword } from "@/lib/account/passwords";
 import { createUser, findUserByEmail } from "@/lib/account/users";
-import { generateToken } from "@/lib/account/tokens";
-import { db } from "@/lib/db/client";
-import { emailVerificationTokens } from "@/lib/db/schema";
-import { sendVerificationEmail } from "@/lib/account/email";
 import { createSession } from "@/lib/account/sessions";
 import { setSessionCookie } from "@/lib/account/sessionCookie";
+import { issueVerificationEmail } from "@/lib/account/verification";
+import { recordConsent } from "@/lib/account/consent";
+import { LEGAL_VERSION } from "@/lib/account/legal";
+import { clientIp, limiters, tooManyRequests } from "@/lib/account/rateLimit";
 
 export const runtime = "nodejs";
-
-const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
 
 const SignupSchema = z.object({
   email: z.string().trim().email(),
   password: z.string().min(8, "Password must be at least 8 characters"),
   name: z.string().trim().min(1).optional(),
+  // Required: a customer cannot create an account without agreeing to the terms, privacy policy and risk warning.
+  acceptTerms: z.literal(true, { message: "Please agree to the terms, privacy policy and risk warning." }),
 });
 
 export async function POST(request: Request) {
+  const ip = clientIp(request.headers);
+  const limit = limiters.signup.hit(ip);
+  if (!limit.allowed) return tooManyRequests(limit.retryAfterSeconds);
+
   const body = await request.json().catch(() => null);
   const parsed = SignupSchema.safeParse(body);
   if (!parsed.success) {
@@ -32,30 +36,15 @@ export async function POST(request: Request) {
 
   const passwordHash = await hashPassword(parsed.data.password);
   const user = await createUser({ email: parsed.data.email, passwordHash, name: parsed.data.name });
+  await recordConsent(user.id, LEGAL_VERSION);
 
-  const { raw, hash } = generateToken();
-  await db.insert(emailVerificationTokens).values({
-    tokenHash: hash,
-    userId: user.id,
-    email: user.email,
-    expiresAt: new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS),
-  });
-
-  const baseUrl = process.env.APP_BASE_URL ?? new URL(request.url).origin;
-  const verifyUrl = `${baseUrl}/api/account/verify-email?token=${raw}`;
-  const emailResult = await sendVerificationEmail(user.email, verifyUrl);
-  if (!emailResult.success) {
-    // Never fabricate success -- the account is genuinely created either way (this
-    // isn't fatal to signup), but the real delivery failure is logged so it's visible
-    // rather than silently swallowed.
-    console.error(`[account] failed to send verification email to ${user.email}: ${emailResult.message}`);
-  }
+  await issueVerificationEmail(user, request.url);
 
   // Signed in immediately -- email verification is tracked separately (emailVerifiedAt)
   // and surfaced on /account, not a gate on using the account at all in Stage 1.
   const session = await createSession(user.id, {
     userAgent: request.headers.get("user-agent") ?? undefined,
-    ip: request.headers.get("x-forwarded-for") ?? undefined,
+    ip,
   });
   await setSessionCookie(session);
 

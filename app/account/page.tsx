@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { getSessionCookie } from "@/lib/account/sessionCookie";
 import { getSessionUserId } from "@/lib/account/sessions";
 import { findUserById } from "@/lib/account/users";
+import { isCustomerDisabled } from "@/lib/account/customerSetup";
+import { SupportLine } from "./SupportLine";
 import { CustomerSignals } from "./CustomerSignals";
 import { SignOutButton } from "./SignOutButton";
 
@@ -14,7 +16,7 @@ export default async function AccountPage() {
   if (!userId) redirect("/account/signin");
 
   const user = await findUserById(userId);
-  if (!user) redirect("/account/signin");
+  if (!user || (await isCustomerDisabled(userId))) redirect("/account/signin");
 
   return (
     <main className="min-h-dvh bg-zinc-950 p-5 text-zinc-100">
@@ -43,6 +45,20 @@ export default async function AccountPage() {
         </div>
 
         <CustomerSignals />
+        <SupportLine className="mt-6" />
+        <p className="mt-2 text-[11px] text-zinc-600">
+          <Link href="/legal/terms" className="hover:underline">
+            Terms
+          </Link>{" "}
+          ·{" "}
+          <Link href="/legal/privacy" className="hover:underline">
+            Privacy
+          </Link>{" "}
+          ·{" "}
+          <Link href="/legal/risk" className="hover:underline">
+            Risk warning
+          </Link>
+        </p>
       </div>
     </main>
   );

@@ -4,6 +4,7 @@ import { generateToken } from "@/lib/account/tokens";
 import { db } from "@/lib/db/client";
 import { passwordResetTokens } from "@/lib/db/schema";
 import { sendPasswordResetEmail } from "@/lib/account/email";
+import { clientIp, limiters, tooManyRequests } from "@/lib/account/rateLimit";
 
 export const runtime = "nodejs";
 
@@ -17,6 +18,9 @@ const RequestResetSchema = z.object({ email: z.string().trim().email() });
 const GENERIC_RESPONSE = { ok: true, message: "If an account exists for that email, a reset link has been sent." };
 
 export async function POST(request: Request) {
+  const limit = limiters.reset.hit(clientIp(request.headers));
+  if (!limit.allowed) return tooManyRequests(limit.retryAfterSeconds);
+
   const body = await request.json().catch(() => null);
   const parsed = RequestResetSchema.safeParse(body);
   if (!parsed.success) {

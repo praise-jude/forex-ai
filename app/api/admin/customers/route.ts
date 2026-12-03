@@ -1,6 +1,7 @@
 import { listUsers } from "@/lib/account/users";
 import { loadAllSetups } from "@/lib/account/customerSetup";
 import { EMPTY_SETUP } from "@/lib/account/customerSetupModel";
+import { loadAllConsents } from "@/lib/account/consent";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
  * Google id, no tokens.
  */
 export async function GET() {
-  const [users, setups] = await Promise.all([listUsers(), loadAllSetups()]);
+  const [users, setups, consents] = await Promise.all([listUsers(), loadAllSetups(), loadAllConsents()]);
   return Response.json({
     customers: users.map((u) => ({
       id: u.id,
@@ -21,6 +22,7 @@ export async function GET() {
       googleLinked: Boolean(u.googleSub),
       createdAt: u.createdAt.getTime(),
       setup: setups.get(u.id) ?? EMPTY_SETUP,
+      consent: consents.get(u.id) ?? null,
     })),
   });
 }

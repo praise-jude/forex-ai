@@ -32,6 +32,11 @@ export async function listUsers(): Promise<User[]> {
   return db.select().from(users).orderBy(desc(users.createdAt));
 }
 
+/** Removes the account. Sessions and email/reset tokens go with it (the database cascades). */
+export async function deleteUser(id: string): Promise<void> {
+  await db.delete(users).where(eq(users.id, id));
+}
+
 export async function findUserById(id: string): Promise<User | undefined> {
   const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
   return user;

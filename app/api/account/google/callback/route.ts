@@ -4,6 +4,10 @@ import { createUser, findUserByEmail, findUserByGoogleSub, linkGoogleAccount, ma
 import { createSession } from "@/lib/account/sessions";
 import { setSessionCookie } from "@/lib/account/sessionCookie";
 import { publicOrigin } from "@/lib/account/publicOrigin";
+import { cookies } from "next/headers";
+import { isCustomerDisabled } from "@/lib/account/customerSetup";
+import { recordConsent } from "@/lib/account/consent";
+import { TERMS_COOKIE_NAME } from "@/lib/account/legal";
 
 export const runtime = "nodejs";
 
@@ -43,14 +47,23 @@ export async function GET(request: Request) {
       if (!existingByEmail.emailVerifiedAt) await markEmailVerified(existingByEmail.id);
       user = existingByEmail;
     } else {
+      // A brand-new account must have agreed to the terms first (the sign-up page's box sets this cookie).
+      // Signing in with an existing Google account never needs it.
+      const store = await cookies();
+      const agreed = store.get(TERMS_COOKIE_NAME)?.value;
+      store.delete(TERMS_COOKIE_NAME);
+      if (!agreed) return redirectToSignin(origin, "terms_required");
       user = await createUser({
         email: identity.email,
         googleSub: identity.sub,
         name: identity.name,
         emailVerified: identity.emailVerified,
       });
+      await recordConsent(user.id, agreed);
     }
   }
+
+  if (await isCustomerDisabled(user.id)) return redirectToSignin(origin, "account_disabled");
 
   const session = await createSession(user.id, {
     userAgent: request.headers.get("user-agent") ?? undefined,

@@ -9,6 +9,7 @@ export default function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,7 +21,7 @@ export default function SignupPage() {
       const res = await fetch("/api/account/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, name: name || undefined }),
+        body: JSON.stringify({ email, password, name: name || undefined, acceptTerms: agreed }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -75,11 +76,30 @@ export default function SignupPage() {
             <span className="text-[11px] text-zinc-500">At least 8 characters.</span>
           </label>
 
+          <label className="flex items-start gap-2 text-xs leading-relaxed text-zinc-400">
+            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-0.5" />
+            <span>
+              I have read and agree to the{" "}
+              <Link href="/legal/terms" target="_blank" className="text-sky-400 hover:underline">
+                terms
+              </Link>
+              , the{" "}
+              <Link href="/legal/privacy" target="_blank" className="text-sky-400 hover:underline">
+                privacy policy
+              </Link>{" "}
+              and the{" "}
+              <Link href="/legal/risk" target="_blank" className="text-sky-400 hover:underline">
+                risk warning
+              </Link>
+              . I understand I can lose money.
+            </span>
+          </label>
+
           {error && <p className="text-xs text-rose-400">{error}</p>}
 
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || !agreed}
             className="mt-1 rounded-md bg-sky-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {busy ? "Creating account…" : "Create account"}
@@ -93,8 +113,11 @@ export default function SignupPage() {
         </div>
 
         <a
-          href="/api/account/google/start"
-          className="flex w-full items-center justify-center gap-2 rounded-md border border-white/10 bg-zinc-800 px-3 py-2 text-sm font-medium text-zinc-200 transition hover:bg-zinc-700"
+          href={agreed ? "/api/account/google/start?terms=1" : undefined}
+          aria-disabled={!agreed}
+          className={`flex w-full items-center justify-center gap-2 rounded-md border border-white/10 bg-zinc-800 px-3 py-2 text-sm font-medium text-zinc-200 transition hover:bg-zinc-700 ${
+            agreed ? "" : "pointer-events-none opacity-50"
+          }`}
         >
           Continue with Google
         </a>
