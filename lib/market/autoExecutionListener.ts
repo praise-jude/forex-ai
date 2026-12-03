@@ -5,6 +5,8 @@ import { attemptExecution } from "./executionEngine";
 import { autoExecutionAccount, getEngineMode } from "./engineMode";
 import { getAccountInformation, getOpenPositions, isAccountConfigured } from "./metaApiConnection";
 import { isDemoShadowEnabled, shouldShadowToDemo } from "./demoShadowSetting";
+import { copySignalToMembers } from "../members/pilotCopier";
+import { shouldCopyToMembers } from "../members/pilotModel";
 import { applyLondonStop } from "./londonStop";
 import { entryDelayText } from "./entryDelay";
 import { requiresAcknowledgement, riskState } from "./riskState";
@@ -255,6 +257,17 @@ export function startAutoExecutionListener(): void {
           console.log(`[demo-shadow] ${shadowed.pair} ${shadowed.direction} ${shadowed.id}: ${result.status} (${entryDelayText(shadowed.barClosedAt, Date.now()) ?? "no bar time"})`);
         })
         .catch((error: unknown) => console.error(`[demo-shadow] error on ${shadowed.pair} ${shadowed.id} (ignored, live unaffected):`, error));
+    }
+
+    // Member demo pilot (lib/members): the same London/Tokyo breakout is also placed on each approved member's own DEMO
+    // account. Fire-and-forget with its own catch, like the demo shadow above, so it can never delay, block or alter
+    // the owner's own trade. Off unless the pilot's master switch is on and a credential key is set.
+    if (shouldCopyToMembers({ enabled: true, mode: getEngineMode(), source: event.signal.source, autopilotSources })) {
+      void copySignalToMembers(event.signal)
+        .then((r) => {
+          if (r.attempted > 0) console.log(`[member-pilot] ${event.signal.pair} ${event.signal.direction} ${event.signal.id}: ${r.placed}/${r.attempted} members copied`);
+        })
+        .catch((error: unknown) => console.error(`[member-pilot] error on ${event.signal.pair} ${event.signal.id} (ignored, owner's engine unaffected):`, error));
     }
 
     const accountKey = autoExecutionAccount(getEngineMode());

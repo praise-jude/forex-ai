@@ -3,6 +3,7 @@ import { SetupPatchSchema } from "@/lib/account/customerSetupModel";
 import { deleteConsent } from "@/lib/account/consent";
 import { revokeAllSessions } from "@/lib/account/sessions";
 import { deleteUser, findUserById } from "@/lib/account/users";
+import { deletePilotMember, loadPilotMember, savePilotMember } from "@/lib/members/pilotStore";
 
 export const runtime = "nodejs";
 
@@ -18,7 +19,12 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     return Response.json({ error: "invalid_input", message: parsed.error.issues[0]?.message ?? "Invalid input" }, { status: 400 });
   }
   const setup = await saveSetup(user.id, parsed.data);
-  if (parsed.data.disabled === true) await revokeAllSessions(user.id);
+  if (parsed.data.disabled === true) {
+    await revokeAllSessions(user.id);
+    // A deactivated customer's demo copying stops too.
+    const pilot = await loadPilotMember(user.id);
+    if (pilot?.status === "approved") await savePilotMember(user.id, { ...pilot, status: "paused", pausedBy: "admin" });
+  }
   return Response.json({ setup });
 }
 
@@ -35,6 +41,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
   }
 
   await revokeAllSessions(user.id);
+  await deletePilotMember(user.id); // removes the stored (encrypted) token too
   await deleteSetup(user.id);
   await deleteConsent(user.id);
   await deleteUser(user.id);

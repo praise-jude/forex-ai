@@ -22,6 +22,15 @@ interface Customer {
   setup: CustomerSetup;
   consent: { version: string; at: number } | null;
   billing: { enabled: boolean; status: "none" | "active" | "past_due"; paidUntil: number };
+  pilot: {
+    status: "pending" | "approved" | "paused" | "rejected";
+    pausedBy: "member" | "admin" | "safety" | null;
+    server: string;
+    accountId: string;
+    riskPct: number;
+    tradesToday: number;
+    lastLog: { at: number; pair: string; outcome: "placed" | "skipped" | "error"; detail: string }[];
+  } | null;
 }
 
 const STAGE_TONE: Record<SetupStage, string> = {
@@ -37,6 +46,34 @@ const STAGE_TONE: Record<SetupStage, string> = {
 export default function AdminCustomersPage() {
   const [customers, setCustomers] = useState<Customer[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pilotSwitch, setPilotSwitch] = useState<{ enabled: boolean; keyConfigured: boolean } | null>(null);
+  const [switchMessage, setSwitchMessage] = useState<string | null>(null);
+
+  async function togglePilotSwitch() {
+    if (!pilotSwitch) return;
+    const next = !pilotSwitch.enabled;
+    if (next && !window.confirm("Turn the member demo pilot ON? Approved members' demo accounts will start receiving copies of the London and Tokyo breakouts.")) return;
+    setSwitchMessage(null);
+    const res = await fetch("/api/admin/pilot", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) });
+    const json = (await res.json().catch(() => ({}))) as { message?: string };
+    if (res.ok) setPilotSwitch({ ...pilotSwitch, enabled: next });
+    else setSwitchMessage(json.message ?? "Could not change the switch.");
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/admin/pilot", { cache: "no-store" });
+        if (res.ok && !cancelled) setPilotSwitch((await res.json()) as { enabled: boolean; keyConfigured: boolean });
+      } catch {
+        /* the switch just stays hidden */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,6 +112,25 @@ export default function AdminCustomersPage() {
           that looks like a token.
         </div>
 
+        {pilotSwitch && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-500/30 bg-violet-500/5 p-3 text-xs">
+            <div className="text-zinc-300">
+              <strong>Member demo pilot:</strong> {pilotSwitch.enabled ? "ON" : "OFF"}. Copies your London and Tokyo breakouts to approved members&apos; <em>demo</em> accounts only.
+              {!pilotSwitch.keyConfigured && <span className="ml-1 text-amber-300">MEMBER_CRED_KEY is not set on the server, so the pilot cannot start.</span>}
+            </div>
+            <button
+              type="button"
+              onClick={togglePilotSwitch}
+              className={`rounded-md border px-3 py-1.5 font-semibold ${
+                pilotSwitch.enabled ? "border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+              }`}
+            >
+              {pilotSwitch.enabled ? "Turn OFF (stops all copying)" : "Turn ON"}
+            </button>
+            {switchMessage && <p className="w-full text-rose-400">{switchMessage}</p>}
+          </div>
+        )}
+
         {error && <p className="mt-4 text-sm text-rose-400">{error}</p>}
         {!customers && !error && <p className="mt-4 text-sm text-zinc-500">Loading…</p>}
         {customers && customers.length === 0 && <p className="mt-4 text-sm text-zinc-500">No customers have signed up yet.</p>}
@@ -91,6 +147,7 @@ export default function AdminCustomersPage() {
 
 function CustomerCard({ customer, onDeleted }: { customer: Customer; onDeleted: (id: string) => void }) {
   const [disabled, setDisabled] = useState(customer.setup.disabled);
+  const [pilotStatus, setPilotStatus] = useState(customer.pilot?.status ?? null);
   const [stage, setStage] = useState<SetupStage>(customer.setup.stage);
   const [tier, setTier] = useState<SetupTier>(customer.setup.tier);
   const [broker, setBroker] = useState(customer.setup.broker);
@@ -110,6 +167,28 @@ function CustomerCard({ customer, onDeleted }: { customer: Customer; onDeleted: 
       });
       const json = (await res.json()) as { message?: string };
       setMessage(res.ok ? { ok: true, text: "Saved." } : { ok: false, text: json.message ?? "Could not save." });
+    } catch {
+      setMessage({ ok: false, text: "Network error." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Approve, pause, resume or reject a member's demo connection. */
+  async function pilotAction(action: "approve" | "pause" | "resume" | "reject") {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/admin/customers/${customer.id}/pilot`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const json = (await res.json()) as { message?: string; status?: "pending" | "approved" | "paused" | "rejected" };
+      if (res.ok && json.status) {
+        setPilotStatus(json.status);
+        setMessage({ ok: true, text: `Demo pilot: ${json.status}.` });
+      } else setMessage({ ok: false, text: json.message ?? "Could not change this." });
     } catch {
       setMessage({ ok: false, text: "Network error." });
     } finally {
@@ -277,6 +356,49 @@ function CustomerCard({ customer, onDeleted }: { customer: Customer; onDeleted: 
         {message && <span className={`text-xs ${message.ok ? "text-emerald-400" : "text-rose-400"}`}>{message.text}</span>}
         {customer.setup.updatedAt > 0 && <span className="text-[11px] text-zinc-600">updated {new Date(customer.setup.updatedAt).toLocaleString()}</span>}
       </div>
+
+      {customer.pilot && (
+        <div className="mt-3 rounded-lg border border-violet-500/20 bg-violet-500/5 p-3 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-zinc-300">
+              <strong>Demo pilot:</strong> {pilotStatus}
+              {pilotStatus === "paused" && customer.pilot.pausedBy ? ` (by ${customer.pilot.pausedBy})` : ""} · {customer.pilot.server} · account {customer.pilot.accountId} · risk{" "}
+              {customer.pilot.riskPct}% · trades today {customer.pilot.tradesToday}
+            </div>
+            <div className="flex gap-1.5">
+              {(pilotStatus === "pending" || pilotStatus === "rejected") && (
+                <button type="button" disabled={busy} onClick={() => pilotAction("approve")} className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-60">
+                  Approve
+                </button>
+              )}
+              {pilotStatus === "paused" && (
+                <button type="button" disabled={busy} onClick={() => pilotAction("resume")} className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-300 hover:bg-emerald-500/20 disabled:opacity-60">
+                  Resume
+                </button>
+              )}
+              {pilotStatus === "approved" && (
+                <button type="button" disabled={busy} onClick={() => pilotAction("pause")} className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-amber-300 hover:bg-amber-500/20 disabled:opacity-60">
+                  Pause
+                </button>
+              )}
+              {pilotStatus === "pending" && (
+                <button type="button" disabled={busy} onClick={() => pilotAction("reject")} className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-rose-300 hover:bg-rose-500/20 disabled:opacity-60">
+                  Reject
+                </button>
+              )}
+            </div>
+          </div>
+          {customer.pilot.lastLog.length > 0 && (
+            <ul className="mt-2 flex flex-col gap-0.5 text-[11px] text-zinc-500">
+              {customer.pilot.lastLog.map((l, i) => (
+                <li key={`${l.at}-${i}`}>
+                  {new Date(l.at).toLocaleString()} · {l.pair} · {l.outcome} · {l.detail}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/5 pt-3 text-xs">
         {!customer.emailVerified && (

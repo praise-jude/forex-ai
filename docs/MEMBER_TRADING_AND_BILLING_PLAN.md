@@ -45,3 +45,29 @@ This is a different product from today's single-owner engine. Required before an
 
 Suggested order: legal review, then billing for (A)/(B), then a closed pilot with one or two members on **demo
 accounts only**, then live.
+
+---
+
+## Update 2026-12-03: the demo-only member pilot is built
+
+Billing (Paystack) and the demo pilot are built; both are OFF until the owner switches them on.
+
+**How the pilot works.** It is an add-on, not a rewrite of the owner's engine. When the owner's autopilot takes a
+London or Tokyo breakout, `lib/members/pilotCopier.ts` also places that trade on each approved member's own MetaApi
+DEMO account, using MetaApi's REST API (no streaming connection per member), sized from that account's own equity.
+It runs fire-and-forget with its own catch, so it cannot delay or change the owner's trade.
+
+**Safety rules (all tested):**
+- Master switch on the admin Customers page, off by default; turning it off stops all copying at once.
+- Needs `MEMBER_CRED_KEY` (32 bytes, base64) in the server settings. Tokens are stored AES-256-GCM encrypted; no API
+  returns a token. A root-only copy of the key is in `/var/backups/forex-ai-keys/`.
+- Demo only, checked on every copy: the broker server name must contain "demo", otherwise nothing is sent and the
+  member is paused by the safety check.
+- Each member is approved by the owner first. Members can pause or disconnect (disconnect deletes the token).
+- Risk per trade capped at 1% of the member's own demo equity; max 3 trades a day; copying stops for the day after a
+  2% drop from the day's starting equity; a signal older than 5 minutes is skipped; each signal is copied once.
+- A deactivated or deleted customer's pilot is paused or removed.
+
+**Limits to know:** it assumes the same symbol names as the owner's broker (EBC style, ".s" suffix), so use EBC demo
+accounts for the pilot; "demo" is judged from the server name; and the engine only copies while its mode is not
+Analysis. Going live for members is NOT built, on purpose.

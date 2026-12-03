@@ -3,6 +3,7 @@ import { loadAllSetups } from "@/lib/account/customerSetup";
 import { EMPTY_SETUP } from "@/lib/account/customerSetupModel";
 import { loadAllConsents } from "@/lib/account/consent";
 import { loadAllBilling } from "@/lib/account/billing";
+import { loadAllPilotMembers } from "@/lib/members/pilotStore";
 import { EMPTY_BILLING, billingStatus, readBillingConfig } from "@/lib/account/billingModel";
 
 export const runtime = "nodejs";
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
  * Google id, no tokens.
  */
 export async function GET() {
-  const [users, setups, consents, billing] = await Promise.all([listUsers(), loadAllSetups(), loadAllConsents(), loadAllBilling()]);
+  const [users, setups, consents, billing, pilots] = await Promise.all([listUsers(), loadAllSetups(), loadAllConsents(), loadAllBilling(), loadAllPilotMembers()]);
   const config = readBillingConfig();
   const now = Date.now();
   return Response.json({
@@ -27,6 +28,18 @@ export async function GET() {
       createdAt: u.createdAt.getTime(),
       setup: setups.get(u.id) ?? EMPTY_SETUP,
       consent: consents.get(u.id) ?? null,
+      // Never includes the token. The owner sees status, server and the last few log lines.
+      pilot: pilots.get(u.id)
+        ? {
+            status: pilots.get(u.id)!.status,
+            pausedBy: pilots.get(u.id)!.pausedBy ?? null,
+            server: pilots.get(u.id)!.server,
+            accountId: `…${pilots.get(u.id)!.accountId.slice(-6)}`,
+            riskPct: pilots.get(u.id)!.riskPct,
+            tradesToday: pilots.get(u.id)!.day.trades,
+            lastLog: pilots.get(u.id)!.log.slice(-3).reverse(),
+          }
+        : null,
       billing: {
         enabled: config.enabled,
         status: billingStatus(billing.get(u.id) ?? EMPTY_BILLING, now, config.graceDays),
