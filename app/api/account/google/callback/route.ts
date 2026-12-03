@@ -3,6 +3,7 @@ import { consumeOAuthState } from "@/lib/account/oauthState";
 import { createUser, findUserByEmail, findUserByGoogleSub, linkGoogleAccount, markEmailVerified } from "@/lib/account/users";
 import { createSession } from "@/lib/account/sessions";
 import { setSessionCookie } from "@/lib/account/sessionCookie";
+import { publicOrigin } from "@/lib/account/publicOrigin";
 
 export const runtime = "nodejs";
 
@@ -12,12 +13,14 @@ function redirectToSignin(origin: string, error: string): Response {
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
+  // The public address for every redirect below (see publicOrigin.ts), not the tunnel's internal one.
+  const origin = publicOrigin(request.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const expectedState = await consumeOAuthState();
 
   if (!code || !state || !expectedState || state !== expectedState) {
-    return redirectToSignin(url.origin, "google_state_mismatch");
+    return redirectToSignin(origin, "google_state_mismatch");
   }
 
   let identity: Awaited<ReturnType<typeof exchangeGoogleCode>>;
@@ -25,7 +28,7 @@ export async function GET(request: Request) {
     identity = await exchangeGoogleCode(code);
   } catch (error) {
     console.error("[account] Google code exchange failed:", error);
-    return redirectToSignin(url.origin, "google_exchange_failed");
+    return redirectToSignin(origin, "google_exchange_failed");
   }
 
   let user = await findUserByGoogleSub(identity.sub);
@@ -55,5 +58,5 @@ export async function GET(request: Request) {
   });
   await setSessionCookie(session);
 
-  return Response.redirect(`${url.origin}/account`, 303);
+  return Response.redirect(`${origin}/account`, 303);
 }

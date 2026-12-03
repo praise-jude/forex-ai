@@ -3,6 +3,7 @@ import { db } from "@/lib/db/client";
 import { emailVerificationTokens } from "@/lib/db/schema";
 import { hashToken, isExpired } from "@/lib/account/tokens";
 import { markEmailVerified } from "@/lib/account/users";
+import { publicOrigin } from "@/lib/account/publicOrigin";
 
 export const runtime = "nodejs";
 
@@ -13,7 +14,9 @@ export const runtime = "nodejs";
 // "click a link in your email" flow.
 export async function GET(request: Request) {
   const token = new URL(request.url).searchParams.get("token");
-  const redirectTo = (status: "verified" | "invalid") => Response.redirect(`${new URL(request.url).origin}/account/verify-email?status=${status}`, 303);
+  // The public address, not the app's internal one (see publicOrigin.ts): behind the tunnel the request
+  // looks like it came from http://localhost:3400, which sent people to a page that could not load.
+  const redirectTo = (status: "verified" | "invalid") => Response.redirect(`${publicOrigin(request.url)}/account/verify-email?status=${status}`, 303);
 
   if (!token) return redirectTo("invalid");
 
