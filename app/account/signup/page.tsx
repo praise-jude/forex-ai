@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { PasswordInput } from "../PasswordInput";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -65,14 +66,7 @@ export default function SignupPage() {
           </label>
           <label className="flex flex-col gap-1 text-sm">
             <span className="text-zinc-400">Password</span>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="rounded-md border border-white/10 bg-zinc-800 px-3 py-2 text-sm outline-none focus:border-zinc-500"
-            />
+            <PasswordInput required minLength={8} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
             <span className="text-[11px] text-zinc-500">At least 8 characters.</span>
           </label>
 
