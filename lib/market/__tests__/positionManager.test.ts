@@ -107,6 +107,22 @@ describe("evaluatePositionForManagement", () => {
     });
   });
 
+  describe("breakout protection (opt-in)", () => {
+    const BREAKOUT_CONFIG: PositionManagementConfig = { ...CONFIG, breakoutPartialAtR: 1 };
+    const trade = buildTrade({ direction: "long", requestedEntry: 1.1, stopLoss: 1.09, takeProfit: 1.12 });
+
+    it("does nothing before 1R", () => {
+      expect(evaluatePositionForManagement(trade, 1.105, BREAKOUT_CONFIG, FRESH_STATE)).toEqual({ type: "none" });
+    });
+    it("takes the partial at 1R, and only once", () => {
+      expect(evaluatePositionForManagement(trade, 1.11, BREAKOUT_CONFIG, FRESH_STATE)).toEqual({ type: "partial_close" });
+      expect(evaluatePositionForManagement(trade, 1.115, BREAKOUT_CONFIG, { ...FRESH_STATE, partialCloseApplied: true })).toEqual({ type: "none" });
+    });
+    it("never arms trailing for a breakout", () => {
+      expect(evaluatePositionForManagement(trade, 1.2, BREAKOUT_CONFIG, { ...FRESH_STATE, partialCloseApplied: true })).toEqual({ type: "none" });
+    });
+  });
+
   describe("partial-close (TP1) trigger", () => {
     const PARTIAL_CONFIG: PositionManagementConfig = { ...CONFIG, partialCloseEnabled: true };
 

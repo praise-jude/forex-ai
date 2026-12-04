@@ -10,6 +10,8 @@ export interface PositionManagementConfig {
   trailingArmTriggerR: number;
   trailingDistanceFractionOfStop: number;
   partialCloseEnabled: boolean;
+  /** Set only for breakout trades with protection on: partial close (then break-even) at this R, nothing else. */
+  breakoutPartialAtR?: number;
 }
 
 export interface PositionManagementState {
@@ -46,6 +48,11 @@ export function evaluatePositionForManagement(
 ): PositionManagementAction {
   const stopDistance = Math.abs(trade.requestedEntry - trade.stopLoss);
   if (stopDistance <= 0) return { type: "none" };
+
+  if (config.breakoutPartialAtR !== undefined) {
+    const move = trade.direction === "long" ? currentPrice - trade.requestedEntry : trade.requestedEntry - currentPrice;
+    return move / stopDistance >= config.breakoutPartialAtR && !state.partialCloseApplied ? { type: "partial_close" } : { type: "none" };
+  }
 
   if (config.partialCloseEnabled && !state.partialCloseApplied) {
     const reachedTp1 = trade.direction === "long" ? currentPrice >= trade.takeProfit : currentPrice <= trade.takeProfit;
@@ -119,7 +126,9 @@ async function runAccountCycle(accountKey: AccountKey): Promise<void> {
     if (!live) continue; // already closed naturally -- onDealAdded/recordJournalOutcome already handled it
     // The 4h breakout only makes money with a plain stop and target (breakoutEngine.ts), so
     // no break-even, trailing or partial close ever touches its trades.
-    if (trade.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX)) continue;
+    // Unless the operator switched breakout protection on (executionConfig.ts), which adds the partial/break-even below.
+    const isBreakout = trade.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX);
+    if (isBreakout && !config.breakoutProtectionEnabled) continue;
 
     const stateKey = stateKeyFor(accountKey, brokerPositionId);
     const positionState = globalState.positionStates.get(stateKey) ?? { breakEvenApplied: false, trailingArmed: false, partialCloseApplied: false };
@@ -129,6 +138,7 @@ async function runAccountCycle(accountKey: AccountKey): Promise<void> {
       trailingArmTriggerR: config.trailingArmTriggerR,
       trailingDistanceFractionOfStop: config.trailingDistanceFractionOfStop,
       partialCloseEnabled: config.partialCloseEnabled,
+      breakoutPartialAtR: isBreakout ? config.breakoutPartialAtR : undefined,
     };
     const action = evaluatePositionForManagement(trade, live.currentPrice, managementConfig, positionState);
     if (action.type === "none") continue;
@@ -145,7 +155,10 @@ async function runAccountCycle(accountKey: AccountKey): Promise<void> {
       // way this isn't a valid partial close. Mark it applied anyway so this doesn't get
       // re-logged and re-attempted every 30s cycle for the life of the position.
       if (volume < spec.volumeMin || volume >= live.lots) {
-        globalState.positionStates.set(stateKey, { ...positionState, partialCloseApplied: true });
+        // A breakout whose lot is too small to split (a small account) still gets the break-even half of the protection.
+        const beOnly = isBreakout ? await modifyPosition(brokerPositionId, { stopLoss: trade.requestedEntry, takeProfit: live.takeProfit }, accountKey) : null;
+        globalState.positionStates.set(stateKey, { ...positionState, partialCloseApplied: true, breakEvenApplied: beOnly?.success ? true : positionState.breakEvenApplied });
+        if (beOnly) console.log(`[position-manager] ${trade.pair} (${brokerPositionId}, ${accountKey}) too small to split: ${beOnly.success ? "moved to break-even" : `break-even move failed: ${beOnly.message}`}`);
         console.log(`[position-manager] skipping partial close for ${trade.pair} (${brokerPositionId}, ${accountKey}): computed volume ${volume} invalid (live lots ${live.lots}, broker min ${spec.volumeMin})`);
         continue;
       }

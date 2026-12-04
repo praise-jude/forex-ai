@@ -170,7 +170,11 @@ const LIVE_MARKET_DATA_SUBSCRIPTIONS: MarketDataSubscription[] = [
 // still arrive by REST (refreshStaleLivePairsOnce / refreshDowngradedPairsOnce).
 // 2026-11-07: gold and silver left PAIRS for AUD/USD and AUD/JPY, which join USD/CAD and USOIL on
 // quotes + 1h -- 16 live streams in all, down from 24 before the 11-04 storm.
-const QUOTE_ONLY_PAIRS = new Set<Pair>([]);
+// 2026-12-04: AUD/JPY, USD/CAD and AUD/USD still asked for a streamed 1h candle and were downgraded
+// ~2,400 times in 20 hours (the server removes it every time). They get every candle by REST anyway (they
+// stay in REDUCED_CANDLE_PAIRS, which the per-minute REST refresh and the fast breakout poll read), so
+// the stream was pure rate-limit cost. Quotes only: same trades, no downgrade storm.
+const QUOTE_ONLY_PAIRS = new Set<Pair>(["AUD/JPY", "USD/CAD", "AUD/USD"]);
 const REDUCED_CANDLE_PAIRS = new Set<Pair>(["USD/CAD", "USOIL", "AUD/USD", "AUD/JPY"]);
 
 function liveSubscriptionsForPair(pair: Pair): MarketDataSubscription[] {

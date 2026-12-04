@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLondonScorecard, londonScorecardText } from "../londonScorecard";
+import { buildLondonScorecard, edgeFadingAlert, londonScorecardText } from "../londonScorecard";
 import type { JournalEntry } from "../tradeJournal";
 
 const now = Date.UTC(2026, 10, 7, 12, 0);
@@ -27,5 +27,21 @@ describe("buildLondonScorecard", () => {
 
   it("reads plainly as text", () => {
     expect(londonScorecardText(buildLondonScorecard([trade(7.82, 1)], now))).toContain("This week: 1 trade, 1 win, +$7.82");
+  });
+});
+
+describe("edgeFadingAlert", () => {
+  const many = (wins: number, losses: number) => [
+    ...Array.from({ length: wins }, () => trade(5, 1)),
+    ...Array.from({ length: losses }, () => trade(-5, 1)),
+  ];
+  it("stays quiet while too early or on track", () => {
+    expect(edgeFadingAlert(buildLondonScorecard([trade(5, 1)], now))).toBeNull();
+    expect(edgeFadingAlert(buildLondonScorecard(many(20, 10), now))).toBeNull();
+  });
+  it("warns when live results are below the test", () => {
+    const alert = edgeFadingAlert(buildLondonScorecard(many(5, 25), now));
+    expect(alert?.title).toContain("Edge check");
+    expect(alert?.body).toContain("30 trades");
   });
 });

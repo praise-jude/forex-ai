@@ -38,6 +38,15 @@ export interface ExecutionConfig {
   growthLadderEnabled: boolean;
   /** The most the growth ladder may ever risk per trade, % of balance (never below the base risk). */
   growthLadderMaxRiskPct: number;
+  /** Halve breakout risk while the live London trades sit 4R below their best (equityBrake.ts). OFF by default. */
+  equityBrakeEnabled: boolean;
+  /** Absolute per-pair spread ceiling in pips (spreadGate.ts). OFF by default. */
+  spreadGateEnabled: boolean;
+  /** London/Tokyo breakout protection (positionManager.ts): at breakoutPartialAtR take half off and move the rest to
+   * break-even (or just break-even when the lot is too small to split). OFF by default: the backtest only proved a
+   * plain stop and target, so this is opt-in until it is tested. */
+  breakoutProtectionEnabled: boolean;
+  breakoutPartialAtR: number;
   /** How far the London stop sits from the entry, as a multiple of the live stop (the far side of the
    * Asian range): 1 = the live stop, LONDON_WIDER_STOP_MULTIPLE = the wider one. 1 unless the operator
    * turned the wider stop on (londonStop.ts), and always 1 for the demo account. */
@@ -234,6 +243,10 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     // two-week trial before either is turned on for live.
     growthLadderEnabled: account === "live" ? (getGrowthLadderOverride() ?? envBoolean("GROWTH_LADDER_ENABLED", false)) : isDemoShadowEnabled(),
     growthLadderMaxRiskPct: envNumber("GROWTH_LADDER_MAX_RISK_PCT", 1.5),
+    equityBrakeEnabled: envBoolean(`${prefix}EQUITY_BRAKE_ENABLED`, false),
+    spreadGateEnabled: envBoolean(`${prefix}SPREAD_GATE_ENABLED`, false),
+    breakoutProtectionEnabled: envBoolean(`${prefix}BREAKOUT_PROTECTION_ENABLED`, false),
+    breakoutPartialAtR: envNumber(`${prefix}BREAKOUT_PARTIAL_AT_R`, 1.0),
     londonStopMultiple: (account === "live" ? (getLondonStopOverride() ?? envBoolean("LONDON_WIDER_STOP_ENABLED", false)) : isDemoShadowEnabled()) ? LONDON_WIDER_STOP_MULTIPLE : 1,
     maxConcurrentPositions: envNumber(`${prefix}MAX_CONCURRENT_POSITIONS`, 3),
     maxCorrelatedPositions: envNumber(`${prefix}MAX_CORRELATED_POSITIONS`, 1),

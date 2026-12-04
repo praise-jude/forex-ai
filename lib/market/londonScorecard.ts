@@ -87,3 +87,17 @@ export function londonScorecardText(card: LondonScorecard): string {
     card.advice,
   ].join("\n");
 }
+
+/** Pure. The weekly "is the edge fading?" alert: null while the strategy is on track or too early to judge,
+ * otherwise a short warning with the scorecard's own plain advice. It only informs; it never changes trading. */
+export function edgeFadingAlert(scorecard: LondonScorecard): { title: string; body: string } | null {
+  if (scorecard.verdict !== "below_test" && scorecard.verdict !== "well_below_test") return null;
+  const { sinceStart, week } = scorecard;
+  const signed = (n: number) => `${n >= 0 ? "+" : "-"}$${Math.abs(n).toFixed(2)}`;
+  const severity = scorecard.verdict === "well_below_test" ? "Edge check: well below the test" : "Edge check: below the test";
+  const factor = sinceStart.profitFactor !== null ? `, profit factor ${sinceStart.profitFactor}` : "";
+  return {
+    title: `⚠️ ${severity}`,
+    body: `London breakout, live: ${sinceStart.trades} trades since start, ${sinceStart.wins} wins, net ${signed(sinceStart.netUsd)}${factor}. This week: ${week.trades} trades, net ${signed(week.netUsd)}. ${scorecard.advice}`,
+  };
+}

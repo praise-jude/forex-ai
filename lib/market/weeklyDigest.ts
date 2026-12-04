@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { tradeJournal } from "./tradeJournal";
 import { buildWeeklyReportCard } from "./weeklyReportCard";
-import { buildLondonScorecard, londonScorecardText } from "./londonScorecard";
+import { buildLondonScorecard, edgeFadingAlert, londonScorecardText } from "./londonScorecard";
 import { sendNotification } from "./pushNotifier";
 import { readSentMarker, writeSentMarker } from "./sentMarker";
 
@@ -89,6 +89,9 @@ async function tick(): Promise<void> {
   await writeSentMarker(MARKER_ID, `${STORE_FILE}.marker`, weekKey);
   const { title, body } = buildDigestMessage(now.getTime());
   await sendNotification({ category: "weekly_digest", title, body });
+  // A separate, louder message only when the live results have slipped below the backtest.
+  const alert = edgeFadingAlert(buildLondonScorecard(tradeJournal.live(), now.getTime()));
+  if (alert) await sendNotification({ category: "weekly_digest", title: alert.title, body: alert.body });
 }
 
 // Checked hourly, not weekly -- a coarse timer compared against a persisted week key is

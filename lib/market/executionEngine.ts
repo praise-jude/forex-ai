@@ -9,6 +9,8 @@ import { BREAKOUT_SIGNAL_ID_PREFIX } from "./strategies/candidates";
 import { checkExecutionPolicy, getExecutionPolicy, isWatchTierExecutable, type ExecutionPolicyBlockCode } from "./executionPolicy";
 import { loadExecutionConfig } from "./executionConfig";
 import { computeLotSize, confidenceAdjustedRiskPct, confluenceAdjustedMultiplier, roundToTick } from "./positionSizing";
+import { equityBrake } from "./equityBrake";
+import { pipSize } from "./symbols";
 import { breakoutRiskPct, growthLadder } from "./growthLadder";
 import { entryDelayText } from "./entryDelay";
 import { tradeJournal, getConfidenceCalibration, getConfluenceBreakdown, defaultCalibrationMinSamples } from "./tradeJournal";
@@ -29,6 +31,7 @@ import {
 import { sendNotification } from "./pushNotifier";
 import { correlationTier } from "./rollingCorrelation";
 import { recordSpreadBlock } from "./spreadBlockLog";
+import { checkSpreadPips } from "./spreadGate";
 import { formatPrice } from "./format";
 
 export type ExecutionResult =
@@ -271,6 +274,13 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
     });
     return { status: "blocked", code: spreadCheck.code, reason: spreadCheck.reason };
   }
+  // Absolute per-pair ceiling (spreadGate.ts), when switched on: catches a spread several times normal that a wide
+  // breakout stop would let through the fraction-of-stop check above.
+  const pipsCheck = config.spreadGateEnabled ? checkSpreadPips({ pair: signal.pair, bid: currentPrice?.bid, ask: currentPrice?.ask, pip: pipSize(signal.pair) }) : { allowed: true as const };
+  if (!pipsCheck.allowed) {
+    console.log(`[execution] skip ${signal.pair} ${signal.id} (${accountKey}): ${pipsCheck.reason}`);
+    return { status: "blocked", code: pipsCheck.code, reason: pipsCheck.reason };
+  }
 
   const spec = getSymbolSpecification(signal.pair, accountKey);
   if (!spec) {
@@ -343,11 +353,15 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
   if (ladder && ladder.level > 0) {
     console.log(`[execution] growth ladder level ${ladder.level}: ${config.riskPerTradePct}% -> ${ladder.riskPct}% (${ladder.reason})`);
   }
+  // Equity-curve brake (equityBrake.ts), when switched on: breakout risk halves while the live London trades sit 4R
+  // below their best and returns to full once they recover. Only ever shrinks; never for an explicit override.
+  const brake = plainSizing && riskPctOverride === undefined && config.equityBrakeEnabled ? equityBrake(tradeJournal.all(), accountKey) : null;
+  if (brake?.active) console.log(`[execution] equity brake: ${brake.reason}`);
   const riskPct =
     riskPctOverride !== undefined && Number.isFinite(riskPctOverride) && riskPctOverride > 0
       ? riskPctOverride
       : plainSizing
-        ? breakoutRiskPct({ tokyo, baseRiskPct: config.riskPerTradePct, tokyoRiskPct: config.tokyoRiskPerTradePct, ladder, correlationMultiplier: correlationCheck.sizeMultiplier })
+        ? breakoutRiskPct({ tokyo, baseRiskPct: config.riskPerTradePct, tokyoRiskPct: config.tokyoRiskPerTradePct, ladder, correlationMultiplier: correlationCheck.sizeMultiplier }) * (brake?.multiplier ?? 1)
         : confidenceAdjustedRiskPct(config.riskPerTradePct, signal.tier, config, calibration) *
         correlationCheck.sizeMultiplier *
         confluenceAdjustedMultiplier(signal.confluences, config, confluenceBreakdown) *
