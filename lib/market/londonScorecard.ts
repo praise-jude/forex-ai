@@ -47,9 +47,9 @@ function stats(entries: JournalEntry[]): ScorecardStats {
 
 /** Pure. Live London breakout trades are the journal's live entries whose signal id carries
  * the breakout prefix (BREAKOUT_SIGNAL_ID_PREFIX). */
-export function buildLondonScorecard(entries: JournalEntry[], now: number): LondonScorecard {
+export function buildLondonScorecard(entries: JournalEntry[], now: number, account: "live" | "demo" = "live"): LondonScorecard {
   const london = entries.filter(
-    (e) => e.account === "live" && e.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) && !e.signalId.startsWith(TOKYO_SIGNAL_ID_PREFIX)
+    (e) => (account === "demo" ? e.account === "demo" : e.account === "live") && e.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) && !e.signalId.startsWith(TOKYO_SIGNAL_ID_PREFIX)
   );
   const sinceStart = stats(london);
   const week = stats(london.filter((e) => e.closedAt >= now - WEEK_MS));

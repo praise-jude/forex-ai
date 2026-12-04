@@ -1,12 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
 import type { LondonScorecard, ScorecardStats } from "@/lib/market/londonScorecard";
 
 type Response = LondonScorecard & { test: { winRatePct: number; averageR: number; profitFactor: number }; minTrades: number };
 
 const POLL_MS = 5 * 60_000;
-const fetchScorecard = async (): Promise<Response> => (await fetch("/api/london-scorecard", { cache: "no-store" })).json();
+const fetchScorecard = async (account: "live" | "demo"): Promise<Response> =>
+  (await fetch(`/api/london-scorecard?account=${account}`, { cache: "no-store" })).json();
 
 const VERDICT_STYLE: Record<LondonScorecard["verdict"], string> = {
   too_early: "text-zinc-300",
@@ -30,11 +32,35 @@ function Row({ label, stats }: { label: string; stats: ScorecardStats }) {
 
 /** The London breakout's live results against its honest backtest (lib/market/londonScorecard.ts). */
 export function LondonScorecardCard() {
-  const { data } = usePolledResource("london-scorecard", fetchScorecard, POLL_MS);
-  if (!data) return null;
+  const [account, setAccount] = useState<"live" | "demo">("live");
+  return <ScorecardView key={account} account={account} onAccount={setAccount} />;
+}
+
+function ScorecardView({ account, onAccount }: { account: "live" | "demo"; onAccount: (a: "live" | "demo") => void }) {
+  const { data } = usePolledResource(`london-scorecard:${account}`, () => fetchScorecard(account), POLL_MS);
+  // Before the first response the card still shows its switch, so the viewer can always go back.
+  if (!data && account === "live") return null;
   return (
     <section className="rounded-xl border border-white/10 bg-zinc-900 p-3.5">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-300">📊 London breakout scorecard</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-300">📊 London breakout scorecard</h2>
+        <div className="inline-flex rounded-md border border-white/10 p-0.5 text-[11px]">
+          {(["live", "demo"] as const).map((key) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => onAccount(key)}
+              aria-pressed={account === key}
+              className={`rounded px-2 py-0.5 font-semibold capitalize ${account === key ? "bg-zinc-700 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}
+            >
+              {key}
+            </button>
+          ))}
+        </div>
+      </div>
+      {!data ? (
+        <p className="mt-2 text-sm text-zinc-500">Loading…</p>
+      ) : (
       <div className="mt-2 flex flex-col gap-1">
         <Row label="This week" stats={data.week} />
         <Row label="Since start" stats={data.sinceStart} />
@@ -43,6 +69,7 @@ export function LondonScorecardCard() {
         </p>
         <p className={`mt-1 text-sm font-semibold ${VERDICT_STYLE[data.verdict]}`}>{data.advice}</p>
       </div>
+      )}
     </section>
   );
 }
