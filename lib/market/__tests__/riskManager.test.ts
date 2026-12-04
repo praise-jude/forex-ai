@@ -211,6 +211,13 @@ describe("checkCorrelatedExposure", () => {
     expect((result as { tier: string }).tier).toBe("extreme");
   });
 
+  it("blockTier \"strong\" blocks at least everything the default blocks, and still allows an unrelated pair", () => {
+    const same = buildCorrelationInput({ openPositions: [{ pair: "GBP/USD", direction: "long" }], blockTier: "strong" });
+    expect(checkCorrelatedExposure(same).allowed).toBe(false);
+    const unrelated = buildCorrelationInput({ openPositions: [{ pair: "BTC/USD", direction: "long" }], blockTier: "strong" });
+    expect(checkCorrelatedExposure(unrelated)).toEqual({ allowed: true, sizeMultiplier: 1, tier: "none", reason: null });
+  });
+
   it("respects a higher configured cap -- allowed, but still sized down hard (extreme tier isn't gated by the cap for sizing)", () => {
     const input = buildCorrelationInput({ openPositions: [{ pair: "GBP/USD", direction: "long" }], maxCorrelatedPositions: 2 });
     const result = checkCorrelatedExposure(input);

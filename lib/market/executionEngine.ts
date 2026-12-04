@@ -227,6 +227,7 @@ async function attemptExecutionNow(signal: Signal, accountKey: AccountKey, riskP
           ),
         ],
         maxCorrelatedPositions: config.maxCorrelatedPositions,
+        blockTier: signal.id.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) && config.breakoutSameBetStrict ? "strong" : "extreme",
       });
   if (!correlationCheck.allowed) {
     console.log(`[execution] skip ${signal.pair} ${signal.id} (${accountKey}): ${correlationCheck.reason}`);

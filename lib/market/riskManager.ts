@@ -118,11 +118,14 @@ export interface CorrelatedExposureInput {
    * one doesn't exist yet. */
   openPositions: { pair: Pair; direction: "long" | "short" }[];
   maxCorrelatedPositions: number;
+  /** The weakest correlation tier that counts toward the block. "extreme" (the long-standing default) blocks only
+   * near-duplicate bets; "strong" also blocks pairs like EUR/USD and GBP/USD that are mostly the same dollar bet. */
+  blockTier?: "strong" | "extreme";
 }
 
 export type CorrelatedExposureResult =
   | { allowed: true; sizeMultiplier: number; tier: CorrelationTier; reason: string | null }
-  | { allowed: false; code: "correlated_exposure"; reason: string; tier: "extreme" };
+  | { allowed: false; code: "correlated_exposure"; reason: string; tier: CorrelationTier };
 
 const TIER_RANK: Record<CorrelationTier, number> = { none: 0, moderate: 1, strong: 2, extreme: 3 };
 // Position-size multiplier applied when allowed at each tier -- documented starting
@@ -152,13 +155,14 @@ const SIZE_MULTIPLIER_BY_TIER: Record<CorrelationTier, number> = { none: 1, mode
 export function checkCorrelatedExposure(input: CorrelatedExposureInput): CorrelatedExposureResult {
   const tiers = input.openPositions.map((p) => correlationTier(input.pair, input.direction, p.pair, p.direction));
 
-  const extremeCount = tiers.filter((t) => t === "extreme").length;
+  const blockRank = TIER_RANK[input.blockTier ?? "extreme"];
+  const extremeCount = tiers.filter((t) => TIER_RANK[t] >= blockRank).length;
   if (extremeCount >= input.maxCorrelatedPositions) {
     return {
       allowed: false,
       code: "correlated_exposure",
-      tier: "extreme",
-      reason: `${extremeCount} tightly correlated position(s) already open (max ${input.maxCorrelatedPositions}) -- ${input.pair} ${input.direction} would stack the same directional bet`,
+      tier: input.blockTier ?? "extreme",
+      reason: `${extremeCount} ${input.blockTier === "strong" ? "closely" : "tightly"} correlated position(s) already open (max ${input.maxCorrelatedPositions}) -- ${input.pair} ${input.direction} would stack the same directional bet`,
     };
   }
 

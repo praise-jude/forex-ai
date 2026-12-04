@@ -59,6 +59,9 @@ export interface ExecutionConfig {
    * request 2026-11-10). Off by default: it lowered profit in both windows (90 days +39.8R ->
    * +10.6R, 180 days +5.6R -> 0R). */
   breakoutOneOpenPerPair: boolean;
+  /** With the same-bet guard on, a London/Tokyo breakout is blocked (not just made smaller) when an open trade is a STRONG
+   * or extreme match (e.g. EUR/USD short beside GBP/USD short). Default on (operator 2026-12-04). */
+  breakoutSameBetStrict: boolean;
   maxConcurrentPositions: number;
   /** See riskManager.ts's checkCorrelatedExposure / pairCorrelation.ts -- how many
    * already-open positions may share the same implied directional bet (e.g. EUR/USD
@@ -229,6 +232,7 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     limitEntryBars: envNumber(`${prefix}LIMIT_ENTRY_BARS`, 2),
     breakoutCorrelationCapEnabled: getSameBetOverride() ?? envBoolean(`${prefix}BREAKOUT_CORRELATION_CAP_ENABLED`, false),
     breakoutOneOpenPerPair: envBoolean(`${prefix}BREAKOUT_ONE_OPEN_PER_PAIR`, false),
+    breakoutSameBetStrict: envBoolean(`${prefix}BREAKOUT_SAME_BET_STRICT`, true),
     autopilotSources: withTokyo(
       (process.env[`${prefix}AUTOPILOT_SOURCES`] ?? "")
         .split(",")
