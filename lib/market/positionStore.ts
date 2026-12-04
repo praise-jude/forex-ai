@@ -92,6 +92,11 @@ class PositionStore {
     return `${account}:${signalId}`;
   }
 
+  /** Empties the in-memory ledger. For tests only: the real ledger is never cleared while the app runs. */
+  clearForTests(): void {
+    this.byKey.clear();
+  }
+
   /** True once a signal has been attempted for this account, regardless of outcome. */
   hasExecuted(signalId: string, account: AccountKey = "live"): boolean {
     return this.byKey.has(this.key(signalId, account));

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AccountKey, ExecutedTrade, Signal } from "./types";
+import type { AccountKey, ExecutedTrade, OpenPosition, Signal } from "./types";
 import { positionStore } from "./positionStore";
 import { priceStore } from "./priceStore";
 import { riskState } from "./riskState";
@@ -57,7 +57,39 @@ export type ExecutionResult =
  * by presence/absence alone -- see that block's own doc comment) and capped to a sane
  * ceiling, before anything else in this function reads it.
  */
-export async function attemptExecution(signal: Signal, accountKey: AccountKey = "live", riskPctOverride?: number): Promise<ExecutionResult> {
+export function attemptExecution(signal: Signal, accountKey: AccountKey = "live", riskPctOverride?: number): Promise<ExecutionResult> {
+  return runSerially(accountKey, () => attemptExecutionNow(signal, accountKey, riskPctOverride));
+}
+
+// One attempt at a time per account (2026-12-04). Four London signals landed in the same second on the demo account and
+// every one of them saw "nothing open yet", so the concurrent-position cap (3) and the same-bet guard both let all four
+// through: three were the same dollar bet. Run one after another, each attempt sees the one before it. A stuck broker
+// call can never freeze the queue: the next attempt waits at most LOCK_WAIT_MS.
+const LOCK_WAIT_MS = 45_000;
+const accountQueues = new Map<AccountKey, Promise<unknown>>();
+function runSerially<T>(accountKey: AccountKey, task: () => Promise<T>): Promise<T> {
+  const previous = accountQueues.get(accountKey) ?? Promise.resolve();
+  const turn = Promise.race([previous.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, LOCK_WAIT_MS))]).then(task);
+  accountQueues.set(accountKey, turn.catch(() => undefined));
+  return turn;
+}
+
+/** Trades this app has sent but the broker's position list may not show yet: reserved ("pending", for up to a minute so a crashed attempt can never count forever), or filled in the last
+ * 20 seconds and not yet in the open list. Counted as open by the caps so a trade placed a moment ago is never invisible. */
+function unconfirmedAutomatedTrades(accountKey: AccountKey, now: number): ExecutedTrade[] {
+  const openIds = new Set(getOpenPositionIds(accountKey));
+  return positionStore
+    .all()
+    .filter(
+      (t) =>
+        t.account === accountKey &&
+        !t.signalId.startsWith("manual-") &&
+        ((t.status === "pending" && now - t.attemptedAt < 60_000) || (t.status === "filled" && t.filledAt !== undefined && now - t.filledAt < 20_000)) &&
+        !(t.brokerPositionId && openIds.has(t.brokerPositionId))
+    );
+}
+
+async function attemptExecutionNow(signal: Signal, accountKey: AccountKey, riskPctOverride?: number): Promise<ExecutionResult> {
   // Primary idempotency guard. Must run synchronously, before the first `await` in
   // this function, so it's race-free against a duplicate click (or two browser tabs)
   // arriving while an earlier attempt for the same signal is still in flight.
@@ -132,7 +164,7 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
       haltedForToday: dayState.haltedForToday,
       now,
       cooldownUntil: dayState.cooldownUntil,
-      openPositionCount: positionsCountedFor(signal, getOpenPositionIds(accountKey), positionStore.all(), accountKey),
+      openPositionCount: positionsCountedFor(signal, getOpenPositionIds(accountKey), positionStore.all(), accountKey) + unconfirmedAutomatedTrades(accountKey, now).length,
       maxConcurrentPositions: config.maxConcurrentPositions,
       tradesOpenedToday: dayState.tradesOpenedToday,
       maxTradesPerDay: config.maxTradesPerDay,
@@ -188,7 +220,12 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
     : checkCorrelatedExposure({
         pair: signal.pair,
         direction: signal.direction,
-        openPositions: getOpenPositions(accountKey),
+        openPositions: [
+          ...getOpenPositions(accountKey),
+          ...unconfirmedAutomatedTrades(accountKey, now).map(
+            (t): OpenPosition => ({ id: t.brokerPositionId ?? t.id, pair: t.pair, direction: t.direction, lots: t.requestedLots, openPrice: t.requestedEntry, currentPrice: t.requestedEntry, profit: 0 })
+          ),
+        ],
         maxCorrelatedPositions: config.maxCorrelatedPositions,
       });
   if (!correlationCheck.allowed) {
@@ -206,8 +243,10 @@ export async function attemptExecution(signal: Signal, accountKey: AccountKey = 
       const ownerSignalId = position.pair === signal.pair ? positionStore.signalIdForBrokerPosition(position.id) : undefined;
       return ownerSignalId !== undefined && !ownerSignalId.startsWith("manual-");
     });
-    if (ownOpen) {
-      const reason = `an autopilot ${ownOpen.direction} on ${signal.pair} is still open`;
+    const justSent = unconfirmedAutomatedTrades(accountKey, now).find((t) => t.pair === signal.pair);
+    const ownDirection = ownOpen?.direction ?? justSent?.direction;
+    if (ownDirection) {
+      const reason = `an autopilot ${ownDirection} on ${signal.pair} is still open`;
       console.log(`[execution] skip ${signal.pair} ${signal.id} (${accountKey}): ${reason}`);
       return { status: "blocked", code: "pair_already_open", reason };
     }

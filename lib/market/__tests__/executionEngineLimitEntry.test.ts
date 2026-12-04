@@ -34,7 +34,8 @@ describe("attemptExecution -- breakout sizing", () => {
   beforeAll(async () => {
     await import("../executionEngine");
   }, 60_000);
-  beforeEach(() => {
+  beforeEach(async () => {
+    (await import("../positionStore")).positionStore.clearForTests();
     vi.stubEnv("KILL_SWITCH_FILE", "./__no_kill_switch_here__");
     vi.stubEnv("RISK_PER_TRADE_PCT", "0.5");
     vi.stubEnv("CONFIDENCE_SIZING_ENABLED", "true");
@@ -104,12 +105,31 @@ describe("attemptExecution -- breakout sizing", () => {
     const open = (id: string) => [{ id, pair: "GBP/USD", direction: "long", lots: 0.01, openPrice: 1.348, currentPrice: 1.348, profit: 0 }];
     openPositions = open("888");
     expect(await runGbp("breakout-gbp-again")).toMatchObject({ status: "blocked", code: "pair_already_open" });
+    // Position 888 is now long gone (the engine only treats a trade as "just sent" for 20 seconds).
+    const { positionStore } = await import("../positionStore");
+    for (const t of positionStore.all()) if (t.filledAt !== undefined) t.filledAt -= 60_000;
     openPositions = open("999");
     expect((await runGbp("breakout-gbp-beside-manual")).status).toBe("filled");
+    for (const t of positionStore.all()) if (t.filledAt !== undefined) t.filledAt -= 60_000;
     openPositions = open("888");
     vi.stubEnv("BREAKOUT_ONE_OPEN_PER_PAIR", "false");
     expect((await runGbp("breakout-gbp-switched-off")).status).toBe("filled");
     openPositions = [];
+  });
+
+  // 2026-12-04 07:15 UTC: four London signals landed in the same second on the demo account and every one saw "nothing
+  // open yet", so the cap of three let all four in (three of them the same dollar bet). They now run one at a time.
+  it("holds the concurrent-position cap when several signals arrive at the same instant", async () => {
+    const { priceStore } = await import("../priceStore");
+    const { attemptExecution } = await import("../executionEngine");
+    vi.stubEnv("MAX_CONCURRENT_POSITIONS", "2");
+    vi.stubEnv("BREAKOUT_CORRELATION_CAP_ENABLED", "false");
+    openPositions = [];
+    const pairs = ["EUR/USD", "GBP/USD", "AUD/USD", "USD/CAD"] as const;
+    for (const pair of pairs) priceStore.set({ pair, time: Date.now(), bid: 1.1049, ask: 1.1051 });
+    const results = await Promise.all(pairs.map((pair, i) => attemptExecution(buildSignal({ id: `breakout-same-instant-${i}`, pair }), "live")));
+    expect(results.filter((r) => r.status === "filled")).toHaveLength(2);
+    expect(results.filter((r) => r.status === "blocked" && r.code === "max_positions")).toHaveLength(2);
   });
 
   it("places a breakout at the broker minimum when plain risk is a little under it", async () => {
@@ -125,7 +145,8 @@ describe("attemptExecution -- limit entry", () => {
     await import("../executionEngine");
   }, 60_000);
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    (await import("../positionStore")).positionStore.clearForTests();
     vi.stubEnv("LIMIT_ENTRY_ENABLED", "true");
     vi.stubEnv("LIMIT_ENTRY_BARS", "2");
     vi.stubEnv("KILL_SWITCH_FILE", "./__no_kill_switch_here__");
