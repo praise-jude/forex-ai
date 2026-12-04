@@ -21,7 +21,8 @@ import { hydrateBeginnerTools } from "./beginnerTools";
 import { hydrateHandsOffLock } from "./handsOffLock";
 import { startConnectionWatcher } from "./connectionWatcher";
 import { startConnectionWatchdog } from "./connectionWatchdog";
-import { startNewsFilter } from "./newsFilter";
+import { setCalendarArchiver, startNewsFilter } from "./newsFilter";
+import { recordCalendarEvents } from "../calendar/calendarStore";
 import { startCurrencyStrength } from "./currencyStrength";
 import { startRollingCorrelation } from "./rollingCorrelation";
 import { startPositionManager } from "./positionManager";
@@ -194,6 +195,7 @@ export function startMarketEngine(): void {
   startBreakoutEngine();
   startLostFillRecovery();
   startConnectionWatchdog();
+  setCalendarArchiver(recordCalendarEvents);
   startNewsFilter();
   startCurrencyStrength();
   startRollingCorrelation();

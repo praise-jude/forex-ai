@@ -223,8 +223,9 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     // Tightened from the original 1% / 5% defaults -- more conservative starting point,
     // still just a starting point (tune via env vars per README), not a claim that
     // 0.25%/1% is somehow "correct" for every account size or risk tolerance.
-    // A dashboard choice (riskSetting.ts) overrides Railway's RISK_PER_TRADE_PCT -- live only.
-    riskPerTradePct: (account === "live" ? getRiskPctOverride() : null) ?? envNumber(`${prefix}RISK_PER_TRADE_PCT`, 0.25),
+    // A dashboard choice (riskSetting.ts) overrides RISK_PER_TRADE_PCT for BOTH accounts (2026-12-04: the demo is the
+    // rehearsal for live, so it must trade the same size; before this it quietly used its own 0.25%).
+    riskPerTradePct: getRiskPctOverride() ?? envNumber(`${prefix}RISK_PER_TRADE_PCT`, 0.25),
     // 2026-11-03, operator request: default ON at 2% in code (operator manages from a
     // phone, can't reach Railway env). Set AUTOPILOT_MIN_LOT_MAX_RISK_PCT=0 to disable.
     autopilotMinLotMaxRiskPct: envNumber(`${prefix}AUTOPILOT_MIN_LOT_MAX_RISK_PCT`, 2),
@@ -238,7 +239,7 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean),
-      (account === "live" ? getTokyoOverride() : null) ?? envBoolean(`${prefix}TOKYO_BREAKOUT_ENABLED`, true)
+      getTokyoOverride() ?? envBoolean(`${prefix}TOKYO_BREAKOUT_ENABLED`, true)
     ),
     tokyoRiskPerTradePct: envNumber(`${prefix}TOKYO_RISK_PER_TRADE_PCT`, 0.25),
     // The ladder only ever applies to the live account, and only when the operator turned it on.

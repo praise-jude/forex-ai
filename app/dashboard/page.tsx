@@ -12,6 +12,7 @@ import { EngineModeControl } from "@/components/dashboard/EngineModeControl";
 import { ExecutionPolicyControl } from "@/components/dashboard/ExecutionPolicyControl";
 import { RiskSettingControl } from "@/components/dashboard/RiskSettingControl";
 import { SameBetGuardControl } from "@/components/dashboard/SameBetGuardControl";
+import { ParityCard } from "@/components/dashboard/ParityCard";
 import { GrowthLadderControl } from "@/components/dashboard/GrowthLadderControl";
 import { LondonStopControl } from "@/components/dashboard/LondonStopControl";
 import { DemoShadowControl } from "@/components/dashboard/DemoShadowControl";
@@ -80,6 +81,9 @@ export default function DashboardPage() {
           <EmergencyStopControl />
         </div>
       </header>
+      <div className="px-3 pt-3 sm:px-5">
+        <ParityCard />
+      </div>
       <Dashboard />
       <DisclaimerFooter />
     </main>

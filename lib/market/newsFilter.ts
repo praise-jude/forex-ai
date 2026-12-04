@@ -1,5 +1,11 @@
-import { parseFullCalendar } from "../calendar/calendarModel";
-import { recordCalendarEvents } from "../calendar/calendarStore";
+import { parseFullCalendar, type CalendarEvent } from "../calendar/calendarModel";
+
+// The calendar archive writes to the database, which browser code must never import (this file is reachable from client
+// components). bootstrap.ts, which only runs on the server, registers the writer here.
+let calendarArchiver: ((events: CalendarEvent[]) => Promise<void>) | null = null;
+export function setCalendarArchiver(fn: (events: CalendarEvent[]) => Promise<void>): void {
+  calendarArchiver = fn;
+}
 import { newsPauseFor } from "./newsPause";
 import type { Pair } from "./types";
 
@@ -240,7 +246,7 @@ async function refreshOnce(): Promise<void> {
     }
     // Our own calendar archive (lib/calendar): every event, all impacts, kept and merged. Fire-and-forget with
     // its own catch, so it can never slow or break the news gate above.
-    void recordCalendarEvents(archive).catch((error) => console.error("[calendar] archive failed:", error));
+    if (calendarArchiver) void calendarArchiver(archive).catch((error) => console.error("[calendar] archive failed:", error));
 
     state.events = events;
     state.lastFetchOk = true;
