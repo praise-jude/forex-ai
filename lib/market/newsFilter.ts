@@ -1,3 +1,5 @@
+import { parseFullCalendar } from "../calendar/calendarModel";
+import { recordCalendarEvents } from "../calendar/calendarStore";
 import { newsPauseFor } from "./newsPause";
 import type { Pair } from "./types";
 
@@ -220,16 +222,25 @@ async function refreshOnce(): Promise<void> {
       state.lastFetchOk = false;
       return;
     }
-    const events = parseFreeCalendar(await thisWeek.json());
+    const thisWeekJson: unknown = await thisWeek.json();
+    const events = parseFreeCalendar(thisWeekJson);
+    const archive = parseFullCalendar(thisWeekJson);
 
     // Next week's file only exists late in the week -- a 404 (or any failure) before then
     // is the normal state, never a reason to fail the refresh or discard this week's data.
     try {
       const nextWeek = await fetch(FREE_CALENDAR_NEXT_WEEK_URL, { headers: FREE_CALENDAR_HEADERS });
-      if (nextWeek.ok) events.push(...parseFreeCalendar(await nextWeek.json()));
+      if (nextWeek.ok) {
+        const nextWeekJson: unknown = await nextWeek.json();
+        events.push(...parseFreeCalendar(nextWeekJson));
+        archive.push(...parseFullCalendar(nextWeekJson));
+      }
     } catch {
       /* optional -- see above */
     }
+    // Our own calendar archive (lib/calendar): every event, all impacts, kept and merged. Fire-and-forget with
+    // its own catch, so it can never slow or break the news gate above.
+    void recordCalendarEvents(archive).catch((error) => console.error("[calendar] archive failed:", error));
 
     state.events = events;
     state.lastFetchOk = true;
