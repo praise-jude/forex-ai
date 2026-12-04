@@ -59,8 +59,10 @@ const CONFLUENCE_MIN_SAMPLES = 10;
 // live-trading surface (see Dashboard.tsx's SSE stream for that).
 const POLL_INTERVAL_MS = 15000;
 
-async function fetchJournal(): Promise<JournalResponse> {
-  const res = await fetch("/api/trade-journal");
+type JournalAccount = "live" | "demo";
+
+async function fetchJournal(account: JournalAccount): Promise<JournalResponse> {
+  const res = await fetch(`/api/trade-journal?account=${account}`);
   return res.json();
 }
 
@@ -622,8 +624,31 @@ function EntryRow({ entry }: { entry: JournalEntry }) {
   );
 }
 
+/** Live | Demo switch. The view below is remounted per account so one account's numbers never show under the other's label. */
 export function JournalPanel() {
-  const { data } = usePolledResource("trade-journal", fetchJournal, POLL_INTERVAL_MS);
+  const [account, setAccount] = useState<JournalAccount>("live");
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="inline-flex self-start rounded-md border border-white/10 bg-zinc-900 p-0.5 text-xs">
+        {(["live", "demo"] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setAccount(key)}
+            aria-pressed={account === key}
+            className={`rounded px-3 py-1 font-semibold capitalize ${account === key ? "bg-zinc-700 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}
+          >
+            {key}
+          </button>
+        ))}
+      </div>
+      <JournalView key={account} account={account} />
+    </div>
+  );
+}
+
+function JournalView({ account }: { account: JournalAccount }) {
+  const { data } = usePolledResource(`trade-journal:${account}`, () => fetchJournal(account), POLL_INTERVAL_MS);
 
   return (
     <div className="flex flex-col gap-4">

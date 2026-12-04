@@ -75,15 +75,19 @@ function filterFromParams(searchParams: URLSearchParams): PerformanceFilter {
 // into the journal's own "Trades" count so it reflects every trade this app has ever
 // taken, not just the ones that have already closed (win/loss/R stats below still stay
 // closed-trades-only, since an open position has no final outcome yet to score).
-function openPositionCount(): number {
-  const accounts: AccountKey[] = ["live", ...(isAccountConfigured("demo") ? (["demo"] as const) : [])];
+function openPositionCount(view: "live" | "demo"): number {
+  const accounts: AccountKey[] = view === "demo" ? (isAccountConfigured("demo") ? ["demo"] : []) : ["live", ...(isAccountConfigured("demo") ? (["demo"] as const) : [])];
   return accounts.reduce((sum, accountKey) => sum + getOpenPositions(accountKey).length, 0);
 }
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const filter = filterFromParams(searchParams);
-  const entries = tradeJournal.live();
+  // ?account=demo shows the demo account's own trades; the default stays the real-money view. Scores
+  // for sizing and risk rules elsewhere keep reading live() only (demo can never move them).
+  const view: "live" | "demo" = searchParams.get("account") === "demo" ? "demo" : "live";
+  const entries = view === "demo" ? tradeJournal.all().filter((e) => e.account === "demo") : tradeJournal.live();
+  const viewTrades = positionStore.all().filter((t) => (view === "demo" ? t.account === "demo" : t.account !== "demo"));
   // While only the London breakout trades (operator request 2026-11-11: "the ones that keep our
   // record on London breakout"), every score, table and slippage figure below covers its trades
   // alone, and the SMC-only tables come back empty so web and mobile hide them. `entries` (the
@@ -91,7 +95,7 @@ export async function GET(request: Request) {
   const londonOnly = !CONFLUENCE_ENGINES.some(isEngineOn);
   const isLondon = (signalId: string) => signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX);
   const scored = londonOnly ? entries.filter((e) => isLondon(e.signalId)) : entries;
-  const slippagePoints = getSlippagePoints(londonOnly ? positionStore.all().filter((t) => isLondon(t.signalId)) : positionStore.all());
+  const slippagePoints = getSlippagePoints(londonOnly ? viewTrades.filter((t) => isLondon(t.signalId)) : viewTrades);
   const outcomes = tradeJournal.allSignalOutcomes();
   const edgeMinSamples = loadExecutionConfig("live").edgeMinSamples;
 
@@ -102,7 +106,8 @@ export async function GET(request: Request) {
     // trade ever recorded (old SMC and demo trades included) read -11.68R, which looked like a loss.
     scoredEntries: scored,
     stats: getPerformanceStats(scored, filter),
-    openCount: openPositionCount(),
+    openCount: openPositionCount(view),
+    account: view,
     // Signal-decision funnel (approved/rejected/expired/blocked) -- distinct from
     // `stats` above, which only ever scores real closed trades. See getSignalFunnelStats
     // and SignalOutcome's own doc comment in tradeJournal.ts for why these are kept
