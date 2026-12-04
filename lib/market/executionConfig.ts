@@ -6,7 +6,6 @@ import { getGrowthLadderOverride } from "./growthLadderSetting";
 import { LONDON_WIDER_STOP_MULTIPLE } from "./londonStop";
 import { getLondonStopOverride } from "./londonStopSetting";
 import { getTokyoOverride } from "./tokyoSetting";
-import { isDemoShadowEnabled } from "./demoShadowSetting";
 
 /** The Tokyo breakout joins an explicit AUTOPILOT_SOURCES list while its switch is on
  * (tokyoSetting.ts). An empty list already means every engine, so it is left as it is. */
@@ -187,15 +186,23 @@ export interface ExecutionConfig {
 // fat-fingered "0" or a stray non-numeric env value would zero out or invert sizing) --
 // falls back to 1.0 (no scaling), same "invalid override ignored, safe default used"
 // posture as sessions.ts's envHour/envWindow.
-function envPositiveMultiplier(name: string, fallback: number): number {
+/** The demo account reads DEMO_NAME first and, when that is not set, the live NAME (operator 2026-12-04: demo must trade
+ * with the same settings as live, so its results can be trusted for live). Only an explicit DEMO_ value differs. */
+function envRaw(name: string): string | undefined {
   const raw = process.env[name];
+  if (raw !== undefined || !name.startsWith("DEMO_")) return raw;
+  return process.env[name.slice("DEMO_".length)];
+}
+
+function envPositiveMultiplier(name: string, fallback: number): number {
+  const raw = envRaw(name);
   if (raw === undefined) return fallback;
   const value = Number(raw);
   return Number.isFinite(value) && value > 0 ? value : 1.0;
 }
 
 function envNumber(name: string, fallback: number): number {
-  const raw = process.env[name];
+  const raw = envRaw(name);
   if (!raw) return fallback;
   const value = Number(raw);
   return Number.isFinite(value) ? value : fallback;
@@ -207,15 +214,14 @@ function envNumber(name: string, fallback: number): number {
 const FALSY_ENV_VALUES = new Set(["", "0", "false"]);
 
 function envBoolean(name: string, fallback: boolean): boolean {
-  const raw = process.env[name];
+  const raw = envRaw(name);
   if (raw === undefined) return fallback;
   return !FALSY_ENV_VALUES.has(raw.toLowerCase());
 }
 
 /** These are risk-tolerance numbers, not engineering defaults — tune via env vars per
- * README. `account` "demo" reads the `DEMO_`-prefixed vars, independent of live's —
- * falling back to the same defaults as live (not live's actual configured values) when
- * unset, so demo risk can be tuned without touching live's tuned settings. */
+ * README. `account` "demo" reads the `DEMO_`-prefixed vars first and, when one is not set, the live value of the same
+ * setting (so by default demo trades exactly like live; set a DEMO_ var only to make it differ on purpose). */
 export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConfig {
   const prefix = account === "demo" ? "DEMO_" : "";
   return {
@@ -242,17 +248,17 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
       getTokyoOverride() ?? envBoolean(`${prefix}TOKYO_BREAKOUT_ENABLED`, true)
     ),
     tokyoRiskPerTradePct: envNumber(`${prefix}TOKYO_RISK_PER_TRADE_PCT`, 0.25),
-    // The ladder only ever applies to the live account, and only when the operator turned it on.
-    // The demo account PRACTISES the growth ladder and the wider London stop while the Demo shadow is on
-    // (demoShadowSetting.ts), whatever the live switches say, using its own demo trades -- that is the
-    // two-week trial before either is turned on for live.
-    growthLadderEnabled: account === "live" ? (getGrowthLadderOverride() ?? envBoolean("GROWTH_LADDER_ENABLED", false)) : isDemoShadowEnabled(),
+    // The growth ladder and the wider London stop follow the dashboard's LIVE switches on BOTH accounts (operator
+    // 2026-12-04: "same settings on live and demo, so demo results can be trusted for live"). Before this the demo
+    // practised both whenever the Demo shadow was on, whatever the live switches said. The shadow now only decides
+    // whether live trades are also copied to the demo account.
+    growthLadderEnabled: getGrowthLadderOverride() ?? envBoolean("GROWTH_LADDER_ENABLED", false),
     growthLadderMaxRiskPct: envNumber("GROWTH_LADDER_MAX_RISK_PCT", 1.5),
     equityBrakeEnabled: envBoolean(`${prefix}EQUITY_BRAKE_ENABLED`, false),
     spreadGateEnabled: envBoolean(`${prefix}SPREAD_GATE_ENABLED`, false),
     breakoutProtectionEnabled: envBoolean(`${prefix}BREAKOUT_PROTECTION_ENABLED`, false),
     breakoutPartialAtR: envNumber(`${prefix}BREAKOUT_PARTIAL_AT_R`, 1.0),
-    londonStopMultiple: (account === "live" ? (getLondonStopOverride() ?? envBoolean("LONDON_WIDER_STOP_ENABLED", false)) : isDemoShadowEnabled()) ? LONDON_WIDER_STOP_MULTIPLE : 1,
+    londonStopMultiple: (getLondonStopOverride() ?? envBoolean("LONDON_WIDER_STOP_ENABLED", false)) ? LONDON_WIDER_STOP_MULTIPLE : 1,
     maxConcurrentPositions: envNumber(`${prefix}MAX_CONCURRENT_POSITIONS`, 3),
     maxCorrelatedPositions: envNumber(`${prefix}MAX_CORRELATED_POSITIONS`, 1),
     maxDailyLossPct: envNumber(`${prefix}MAX_DAILY_LOSS_PCT`, 1),

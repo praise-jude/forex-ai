@@ -137,12 +137,11 @@ describe("signalForAccount", () => {
   });
   const london = { source: "london_breakout", direction: "long", entry: 1.1, stopLoss: 1.09, takeProfit: 1.115, takeProfit2: 1.115 } as unknown as Signal;
 
-  it("widens a London breakout for demo only while the demo practice is on", () => {
+  it("demo mirrors live: the demo signal is unchanged whatever the Demo shadow says, since live's own stop switch decides", () => {
     expect(signalForAccount(london, "demo")).toBe(london);
     setDemoShadowOverride(true);
-    const widened = signalForAccount(london, "demo");
-    expect(widened.stopLoss).toBeCloseTo(1.085, 5);
-    expect(widened.takeProfit).toBeCloseTo(1.1225, 5);
+    expect(signalForAccount(london, "demo").stopLoss).toBeCloseTo(london.stopLoss, 8);
+    expect(signalForAccount(london, "demo").takeProfit).toBeCloseTo(london.takeProfit, 8);
   });
 
   it("never touches the live signal, a non-London signal, or one live already widened", () => {

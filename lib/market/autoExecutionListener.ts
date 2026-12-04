@@ -106,7 +106,7 @@ function notifyBlocked(signal: Signal, reason: string): void {
 }
 
 /** The signal as the DEMO account should trade it: a London breakout gets the demo account's own stop
- * multiple (the wider-stop trial, on while the Demo shadow is on). When LIVE's own switch is already on,
+ * multiple, which now mirrors live's wider-stop switch. When LIVE's own switch is already on,
  * the published signal is already widened, so it is never widened twice. Everything else is untouched.
  * The id is unchanged -- the execution ledger is keyed per account. */
 export function signalForAccount(signal: Signal, accountKey: AccountKey): Signal {

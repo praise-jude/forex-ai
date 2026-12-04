@@ -165,17 +165,17 @@ describe("loadExecutionConfig", () => {
     });
   });
 
-  it("reads the spread tolerance independently per account too", () => {
+  it("demo inherits the spread tolerance from live", () => {
     process.env.MAX_SPREAD_FRACTION_OF_STOP = "0.3";
     expect(loadExecutionConfig("live").maxSpreadFractionOfStop).toBe(0.3);
-    expect(loadExecutionConfig("demo").maxSpreadFractionOfStop).toBe(0.2); // falls back to the shared default
+    expect(loadExecutionConfig("demo").maxSpreadFractionOfStop).toBe(0.3); // inherits live
   });
 
-  it("reads the position-management thresholds independently per account too", () => {
+  it("inherits position-management thresholds from live unless a DEMO_ value is set", () => {
     process.env.BREAK_EVEN_TRIGGER_R = "0.5";
     process.env.DEMO_TRAILING_ARM_TRIGGER_R = "2.5";
     expect(loadExecutionConfig("live").breakEvenTriggerR).toBe(0.5);
-    expect(loadExecutionConfig("demo").breakEvenTriggerR).toBe(1.0); // falls back to the shared default
+    expect(loadExecutionConfig("demo").breakEvenTriggerR).toBe(0.5); // inherits live
     expect(loadExecutionConfig("live").trailingArmTriggerR).toBe(1.5); // falls back to the shared default
     expect(loadExecutionConfig("demo").trailingArmTriggerR).toBe(2.5);
   });
@@ -190,6 +190,18 @@ describe("loadExecutionConfig", () => {
     expect(loadExecutionConfig("demo").positionManagementEnabled).toBe(true); // unset -- falls back to the default
   });
 
+  it("demo inherits the live value of any setting that has no DEMO_ twin, and an explicit DEMO_ value still wins", () => {
+    process.env.MAX_CONCURRENT_POSITIONS = "2";
+    process.env.MAX_DAILY_LOSS_PCT = "0.5";
+    process.env.POSITION_MANAGEMENT_ENABLED = "false";
+    expect(loadExecutionConfig("demo").maxConcurrentPositions).toBe(2);
+    expect(loadExecutionConfig("demo").maxDailyLossPct).toBe(0.5);
+    expect(loadExecutionConfig("demo").positionManagementEnabled).toBe(false);
+    process.env.DEMO_MAX_CONCURRENT_POSITIONS = "5";
+    expect(loadExecutionConfig("demo").maxConcurrentPositions).toBe(5);
+    expect(loadExecutionConfig("live").maxConcurrentPositions).toBe(2);
+  });
+
   it("reads DEMO_-prefixed vars independently of the live ones", () => {
     process.env.RISK_PER_TRADE_PCT = "2";
     process.env.DEMO_RISK_PER_TRADE_PCT = "10";
@@ -198,17 +210,17 @@ describe("loadExecutionConfig", () => {
     expect(loadExecutionConfig("demo").riskPerTradePct).toBe(10);
   });
 
-  it("falls back to the shared default, not live's configured value, when a DEMO_ var is unset", () => {
+  it("inherits live's configured value, not the plain default, when a DEMO_ var is unset", () => {
     process.env.MAX_CONCURRENT_POSITIONS = "10"; // live tuned way up
-    expect(loadExecutionConfig("demo").maxConcurrentPositions).toBe(3); // demo still gets the plain default
+    expect(loadExecutionConfig("demo").maxConcurrentPositions).toBe(10); // demo follows live
   });
 
-  it("reads the cooldown settings independently per account too", () => {
+  it("inherits the cooldown settings from live unless a DEMO_ value is set", () => {
     process.env.MAX_CONSECUTIVE_LOSSES = "5";
     process.env.DEMO_COOLDOWN_MINUTES = "10";
 
     expect(loadExecutionConfig("live").maxConsecutiveLosses).toBe(5);
-    expect(loadExecutionConfig("demo").maxConsecutiveLosses).toBe(3); // falls back to the shared default
+    expect(loadExecutionConfig("demo").maxConsecutiveLosses).toBe(5); // inherits live
     expect(loadExecutionConfig("live").cooldownMinutes).toBe(30);
     expect(loadExecutionConfig("demo").cooldownMinutes).toBe(10);
   });
@@ -218,23 +230,23 @@ describe("loadExecutionConfig", () => {
     expect(loadExecutionConfig("demo").killSwitchFile).toBe(".custom-demo-pause");
   });
 
-  it("reads the confidence-sizing settings independently per account too", () => {
+  it("inherits the confidence-sizing settings from live unless a DEMO_ value is set", () => {
     process.env.CONFIDENCE_SIZING_ENABLED = "true";
     process.env.RISK_MULTIPLIER_BUY = "1.2";
     process.env.DEMO_RISK_MULTIPLIER_STRONG_BUY = "2";
 
     expect(loadExecutionConfig("live").confidenceSizingEnabled).toBe(true);
-    expect(loadExecutionConfig("demo").confidenceSizingEnabled).toBe(false); // falls back to the shared default
+    expect(loadExecutionConfig("demo").confidenceSizingEnabled).toBe(true); // inherits live
     expect(loadExecutionConfig("live").riskMultiplierBuy).toBe(1.2);
-    expect(loadExecutionConfig("demo").riskMultiplierBuy).toBe(1.0); // falls back to the shared default
+    expect(loadExecutionConfig("demo").riskMultiplierBuy).toBe(1.2); // inherits live
     expect(loadExecutionConfig("live").riskMultiplierStrongBuy).toBe(1.5); // falls back to the shared default
     expect(loadExecutionConfig("demo").riskMultiplierStrongBuy).toBe(2);
   });
 
-  it("reads the confluence-sizing toggle independently per account too", () => {
+  it("inherits the confluence-sizing toggle from live", () => {
     process.env.CONFLUENCE_SIZING_ENABLED = "true";
     expect(loadExecutionConfig("live").confluenceSizingEnabled).toBe(true);
-    expect(loadExecutionConfig("demo").confluenceSizingEnabled).toBe(false); // falls back to the shared default
+    expect(loadExecutionConfig("demo").confluenceSizingEnabled).toBe(true); // inherits live
   });
 
   it("falls back to 1.0 (no scaling) for a non-positive or non-numeric multiplier, never the operator's stray value", () => {

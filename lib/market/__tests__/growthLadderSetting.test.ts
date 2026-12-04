@@ -34,9 +34,11 @@ describe("growthLadderSetting", () => {
     expect(loadExecutionConfig("live").growthLadderEnabled).toBe(false);
   });
 
-  it("never applies to the demo account, whatever the switch says", () => {
+  it("applies to the demo account too (demo mirrors live)", () => {
     getOptionalDb.mockReturnValue(null);
     setGrowthLadderOverride(true);
+    expect(loadExecutionConfig("demo").growthLadderEnabled).toBe(true);
+    setGrowthLadderOverride(false);
     expect(loadExecutionConfig("demo").growthLadderEnabled).toBe(false);
   });
 

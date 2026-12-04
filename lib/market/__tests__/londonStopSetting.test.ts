@@ -35,9 +35,10 @@ describe("londonStopSetting", () => {
     expect(loadExecutionConfig("live").londonStopMultiple).toBe(1);
   });
 
-  it("never applies to the demo account, whatever the switch says", () => {
+  it("applies to the demo account too (demo mirrors live)", () => {
     getOptionalDb.mockReturnValue(null);
     setLondonStopOverride(true);
-    expect(loadExecutionConfig("demo").londonStopMultiple).toBe(1);
+    expect(loadExecutionConfig("demo").londonStopMultiple).toBe(loadExecutionConfig("live").londonStopMultiple);
+    expect(loadExecutionConfig("demo").londonStopMultiple).toBeGreaterThan(1);
   });
 });
