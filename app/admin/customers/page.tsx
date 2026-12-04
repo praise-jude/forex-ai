@@ -31,6 +31,222 @@ interface Customer {
     tradesToday: number;
     lastLog: { at: number; pair: string; outcome: "placed" | "skipped" | "error"; detail: string }[];
   } | null;
+  live: {
+    status: "pending" | "approved" | "paused" | "rejected";
+    pausedBy: "member" | "admin" | "safety" | null;
+    server: string;
+    accountId: string;
+    riskPct: number;
+    tradesToday: number;
+    acknowledged: boolean;
+    lastLog: { at: number; pair: string; outcome: "placed" | "skipped" | "error"; detail: string }[];
+  } | null;
+}
+
+type CopyStatus = "pending" | "approved" | "paused" | "rejected";
+
+/** Live copy master switch: its own switch, separate from the demo pilot's. Off stops all live copying at once. */
+function LiveSwitch() {
+  const [sw, setSw] = useState<{ enabled: boolean; keyConfigured: boolean } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/admin/live-copy", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j: { enabled: boolean; keyConfigured: boolean }) => !cancelled && setSw(j))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  if (!sw) return null;
+  async function toggle() {
+    if (!sw) return;
+    const next = !sw.enabled;
+    if (next && !window.confirm("Turn LIVE copy ON? Approved members' REAL accounts will receive copies of your London and Tokyo breakouts, while you trade live.")) return;
+    setMsg(null);
+    const res = await fetch("/api/admin/live-copy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: next }) });
+    const j = (await res.json().catch(() => ({}))) as { message?: string };
+    if (res.ok) setSw({ ...sw, enabled: next });
+    else setMsg(j.message ?? "Could not change this.");
+  }
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/30 bg-rose-500/5 p-3 text-xs">
+      <div className="text-zinc-300">
+        <strong>Live copy (real accounts):</strong> {sw.enabled ? "ON" : "OFF"}. Copies only after YOUR own live trade fills, to members you approved for live.
+        {!sw.keyConfigured && <span className="ml-1 text-amber-300">MEMBER_CRED_KEY is not set on the server.</span>}
+      </div>
+      <button
+        type="button"
+        onClick={toggle}
+        className={`rounded-md border px-3 py-1.5 font-semibold ${sw.enabled ? "border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20" : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"}`}
+      >
+        {sw.enabled ? "Turn OFF (stops all live copying)" : "Turn ON"}
+      </button>
+      {msg && <p className="w-full text-rose-400">{msg}</p>}
+    </div>
+  );
+}
+
+/** One customer's live copy connection: status, and the owner's approve / pause / resume / reject. */
+function LiveCopyAdmin({ customerId, live }: { customerId: string; live: NonNullable<Customer["live"]> }) {
+  const [status, setStatus] = useState<CopyStatus>(live.status);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  async function act(action: "approve" | "pause" | "resume" | "reject") {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch(`/api/admin/customers/${customerId}/live-copy`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+      const j = (await res.json()) as { message?: string; status?: CopyStatus };
+      if (res.ok && j.status) {
+        setStatus(j.status);
+        setMsg({ ok: true, text: `Live copy: ${j.status}.` });
+      } else setMsg({ ok: false, text: j.message ?? "Could not change this." });
+    } catch {
+      setMsg({ ok: false, text: "Network error." });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const btn = (tone: string) => `rounded-md border px-2.5 py-1 disabled:opacity-60 ${tone}`;
+  return (
+    <div className="mt-3 rounded-lg border border-rose-500/20 bg-rose-500/5 p-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-zinc-300">
+          <strong>Live copy (real money):</strong> {status}
+          {status === "paused" && live.pausedBy ? ` (by ${live.pausedBy})` : ""} · {live.server} · account {live.accountId} · risk {live.riskPct}% · trades today {live.tradesToday}
+          {!live.acknowledged && <span className="ml-1 text-amber-300">risk statement NOT accepted</span>}
+        </div>
+        <div className="flex gap-1.5">
+          {(status === "pending" || status === "rejected") && (
+            <button type="button" disabled={busy} onClick={() => act("approve")} className={btn("border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20")}>
+              Approve
+            </button>
+          )}
+          {status === "paused" && (
+            <button type="button" disabled={busy} onClick={() => act("resume")} className={btn("border-emerald-500/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20")}>
+              Resume
+            </button>
+          )}
+          {status === "approved" && (
+            <button type="button" disabled={busy} onClick={() => act("pause")} className={btn("border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20")}>
+              Pause
+            </button>
+          )}
+          {status === "pending" && (
+            <button type="button" disabled={busy} onClick={() => act("reject")} className={btn("border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20")}>
+              Reject
+            </button>
+          )}
+        </div>
+      </div>
+      {live.lastLog.length > 0 && (
+        <ul className="mt-2 flex flex-col gap-0.5 text-[11px] text-zinc-500">
+          {live.lastLog.map((l, i) => (
+            <li key={`${l.at}-${i}`}>
+              {new Date(l.at).toLocaleString()} · {l.pair} · {l.outcome} · {l.detail}
+            </li>
+          ))}
+        </ul>
+      )}
+      <FeeStatements customerId={customerId} />
+      {msg && <p className={`mt-2 ${msg.ok ? "text-emerald-400" : "text-rose-400"}`}>{msg.text}</p>}
+    </div>
+  );
+}
+
+interface FeeStatementRow {
+  month: string;
+  trades: number;
+  netProfit: number;
+  carriedLossIn: number;
+  chargeable: number;
+  fee: number;
+  carriedLossOut: number;
+  ratePct: number;
+  currency: string;
+  paid: boolean;
+}
+
+/** The monthly 20% statements for one live member: create last month's, see what is due, mark it paid. Nothing is charged automatically. */
+function FeeStatements({ customerId }: { customerId: string }) {
+  const lastMonth = () => {
+    const d = new Date();
+    d.setUTCDate(1);
+    d.setUTCMonth(d.getUTCMonth() - 1);
+    return d.toISOString().slice(0, 7);
+  };
+  const [rows, setRows] = useState<FeeStatementRow[]>([]);
+  const [month, setMonth] = useState(lastMonth);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const url = `/api/admin/customers/${customerId}/live-copy/statement`;
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(url, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j: { statements: FeeStatementRow[] }) => !cancelled && setRows(j.statements))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
+
+  async function act(action: "create" | "mark_paid" | "mark_unpaid", m: string) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, month: m }) });
+      const j = (await res.json()) as { message?: string; statement?: FeeStatementRow };
+      if (!res.ok) setMsg(j.message ?? "Could not do that.");
+      else if (j.statement) {
+        const st = j.statement;
+        setRows((prev) => [...prev.filter((r) => r.month !== st.month), st].sort((a, b) => b.month.localeCompare(a.month)));
+      }
+    } catch {
+      setMsg("Network error.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-3 border-t border-white/5 pt-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-zinc-400">Monthly 20% statement</span>
+        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="rounded-md border border-white/10 bg-zinc-800 px-2 py-1 text-zinc-200" />
+        <button type="button" disabled={busy} onClick={() => act("create", month)} className="rounded-md border border-white/10 bg-zinc-800 px-2.5 py-1 text-zinc-300 hover:bg-zinc-700 disabled:opacity-60">
+          Create statement
+        </button>
+        {msg && <span className="text-rose-400">{msg}</span>}
+      </div>
+      {rows.length > 0 && (
+        <ul className="mt-2 flex flex-col gap-1 text-[11px] text-zinc-400">
+          {rows.map((r) => (
+            <li key={r.month} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <strong className="text-zinc-200">{r.month}</strong>
+              <span>
+                {r.trades} trades · net {r.netProfit >= 0 ? "+" : ""}
+                {r.netProfit.toFixed(2)} {r.currency}
+                {r.carriedLossIn > 0 ? ` · loss brought in ${r.carriedLossIn.toFixed(2)}` : ""}
+              </span>
+              <span className="text-zinc-200">
+                fee {r.fee.toFixed(2)} {r.currency} ({r.ratePct}% of {r.chargeable.toFixed(2)})
+              </span>
+              {r.carriedLossOut > 0 && <span className="text-amber-300">loss carried forward {r.carriedLossOut.toFixed(2)}</span>}
+              {r.fee > 0 && (
+                <button type="button" disabled={busy} onClick={() => act(r.paid ? "mark_unpaid" : "mark_paid", r.month)} className={`rounded border px-2 py-0.5 ${r.paid ? "border-emerald-500/30 text-emerald-300" : "border-amber-500/30 text-amber-300"}`}>
+                  {r.paid ? "Paid ✓" : "Mark paid"}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 const STAGE_TONE: Record<SetupStage, string> = {
@@ -130,6 +346,8 @@ export default function AdminCustomersPage() {
             {switchMessage && <p className="w-full text-rose-400">{switchMessage}</p>}
           </div>
         )}
+
+        <LiveSwitch />
 
         {error && <p className="mt-4 text-sm text-rose-400">{error}</p>}
         {!customers && !error && <p className="mt-4 text-sm text-zinc-500">Loading…</p>}
@@ -399,6 +617,8 @@ function CustomerCard({ customer, onDeleted }: { customer: Customer; onDeleted: 
           )}
         </div>
       )}
+
+      {customer.live && <LiveCopyAdmin customerId={customer.id} live={customer.live} />}
 
       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/5 pt-3 text-xs">
         {!customer.emailVerified && (

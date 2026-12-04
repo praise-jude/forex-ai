@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { copySignalToMembers, type CopierDeps } from "../pilotCopier";
+import { copySignalToLiveMembers, copySignalToMembers, type CopierDeps } from "../pilotCopier";
 import { encryptSecret } from "../credentials";
 import type { MemberCreds, MemberOrder } from "../metaApiRest";
 import type { PilotMember } from "../pilotModel";
@@ -131,5 +131,63 @@ describe("copySignalToMembers", () => {
     expect(store.get("u2")!.log.at(-1)).toMatchObject({ outcome: "error" });
     // a refused order is remembered so the same signal is not retried
     expect(store.get("u1")!.copiedSignalIds).toContain("sig-1");
+  });
+});
+
+describe("copySignalToLiveMembers (real money, stricter)", () => {
+  const live = (over: Partial<PilotMember> = {}) => member({ server: "Broker-Live", ackAt: 5, riskPct: 0.25, ...over });
+
+  it("places a sized order on an approved live member's real account, at their own lower risk", async () => {
+    const { store, orders, deps } = setup({ u1: live() }, { server: "Broker-Live" });
+    const r = await copySignalToLiveMembers(signal, deps);
+    expect(r).toEqual({ attempted: 1, placed: 1 });
+    // 0.25% of 10,000 = $25 over a 20-pip stop at $10/pip per lot = 0.12 lots (rounded down)
+    expect(orders[0].order).toMatchObject({ direction: "long", volume: 0.12 });
+    expect(store.get("u1")?.day.trades).toBe(1);
+  });
+
+  it("REFUSES a demo server on the live track: nothing is sent and the member is paused by safety", async () => {
+    const { store, orders, deps } = setup({ u1: live() }, { server: "Broker-Demo" });
+    expect(await copySignalToLiveMembers(signal, deps)).toEqual({ attempted: 1, placed: 0 });
+    expect(orders).toHaveLength(0);
+    expect(store.get("u1")).toMatchObject({ status: "paused", pausedBy: "safety" });
+  });
+
+  it("REFUSES a member who never accepted the real-money risk statement", async () => {
+    const { store, orders, deps } = setup({ u1: live({ ackAt: undefined }) }, { server: "Broker-Live" });
+    await copySignalToLiveMembers(signal, deps);
+    expect(orders).toHaveLength(0);
+    expect(store.get("u1")?.pausedBy).toBe("safety");
+  });
+
+  it("caps live risk at 0.5% even if a stored record says more, and allows only 2 trades a day", async () => {
+    const high = live({ riskPct: 1 });
+    const a = setup({ u1: high }, { server: "Broker-Live" });
+    await copySignalToLiveMembers(signal, a.deps);
+    // 0.5% of 10,000 = $50 -> 0.25 lots, not the 0.5 lots a 1% risk would give
+    expect(a.orders[0].order.volume).toBe(0.25);
+
+    const b = setup({ u1: live({ day: { key: "2026-12-03", startEquity: 10000, trades: 2, halted: false } }) }, { server: "Broker-Live" });
+    await copySignalToLiveMembers(signal, b.deps);
+    expect(b.orders).toHaveLength(0);
+  });
+
+  it("stops for the day after a 1% drop (the demo track allows 2%)", async () => {
+    const { orders, deps } = setup({ u1: live() }, { server: "Broker-Live", equity: 9890 });
+    await copySignalToLiveMembers(signal, deps);
+    expect(orders).toHaveLength(0);
+  });
+
+  it("skips a member whose subscription or account the owner has stopped", async () => {
+    const { orders, deps } = setup({ u1: live() }, { server: "Broker-Live" });
+    deps.memberAllowed = async () => ({ ok: false, reason: "the subscription has run out" });
+    expect(await copySignalToLiveMembers(signal, deps)).toEqual({ attempted: 1, placed: 0 });
+    expect(orders).toHaveLength(0);
+  });
+
+  it("does not touch the demo track: a demo member is never copied by the live function's rules", async () => {
+    const { orders, deps } = setup({ u1: member() }, { server: "Broker-Demo" });
+    await copySignalToLiveMembers(signal, deps);
+    expect(orders).toHaveLength(0);
   });
 });

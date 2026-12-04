@@ -5,8 +5,8 @@ import { attemptExecution } from "./executionEngine";
 import { autoExecutionAccount, getEngineMode } from "./engineMode";
 import { getAccountInformation, getOpenPositions, isAccountConfigured } from "./metaApiConnection";
 import { isDemoShadowEnabled, shouldShadowToDemo } from "./demoShadowSetting";
-import { copySignalToMembers } from "../members/pilotCopier";
-import { shouldCopyToMembers } from "../members/pilotModel";
+import { copySignalToLiveMembers, copySignalToMembers } from "../members/pilotCopier";
+import { shouldCopyToLiveMembers, shouldCopyToMembers } from "../members/pilotModel";
 import { applyLondonStop } from "./londonStop";
 import { entryDelayText } from "./entryDelay";
 import { requiresAcknowledgement, riskState } from "./riskState";
@@ -364,6 +364,16 @@ export function startAutoExecutionListener(): void {
           recordOutcome(event.signal, accountKey, "skipped_sizing");
         } else if (result.status === "filled") {
           recordOutcome(event.signal, accountKey, "filled");
+          // Live copy (lib/members): only after the OWNER's own real-money trade filled, and only while the engine is
+          // in live mode. Approved live members get the same breakout on their own accounts, each under its own,
+          // stricter limits. Fire-and-forget with its own catch: it can never touch the owner's trade.
+          if (accountKey === "live" && shouldCopyToLiveMembers({ enabled: true, mode: getEngineMode(), source: event.signal.source, autopilotSources })) {
+            void copySignalToLiveMembers(event.signal)
+              .then((r) => {
+                if (r.attempted > 0) console.log(`[member-live] ${event.signal.pair} ${event.signal.direction} ${event.signal.id}: ${r.placed}/${r.attempted} live members copied`);
+              })
+              .catch((error: unknown) => console.error(`[member-live] error on ${event.signal.pair} ${event.signal.id} (ignored, owner's trade unaffected):`, error));
+          }
         } else if (result.status === "rejected") {
           recordOutcome(event.signal, accountKey, `rejected: ${result.trade.rejectReason ?? "unknown"}`);
         } else {

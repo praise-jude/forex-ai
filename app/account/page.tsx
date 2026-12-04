@@ -9,6 +9,7 @@ import { CustomerSignals } from "./CustomerSignals";
 import { SignOutButton } from "./SignOutButton";
 import { BillingCard } from "./BillingCard";
 import { PilotCard } from "./PilotCard";
+import { LiveCopyCard } from "./LiveCopyCard";
 
 // The customer's home: who they are, plus a read-only look at trade ideas, prices and news.
 // Customers never see the operator's trades, balances or controls (see lib/account/customerView.ts).
@@ -49,6 +50,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 
         <BillingCard justPaid={paid === "1"} />
         <PilotCard />
+        <LiveCopyCard />
         <CustomerSignals />
         <SupportLine className="mt-6" />
         <p className="mt-2 text-[11px] text-zinc-600">

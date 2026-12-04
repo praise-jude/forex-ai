@@ -3,7 +3,7 @@
  * whenever the wording changes, so a customer's saved consent says exactly which text they accepted.
  * The wording itself is a DRAFT until a lawyer has reviewed it (the legal pages say so).
  */
-export const LEGAL_VERSION = "2026-12-03-draft";
+export const LEGAL_VERSION = "2026-12-04-draft";
 
 /** A short-lived cookie that carries "the customer ticked the box" through the Google sign-in round trip. */
 export const TERMS_COOKIE_NAME = "terms_accepted";

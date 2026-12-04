@@ -18,6 +18,35 @@ export const DAILY_LOSS_HALT_PCT = 2; // a member's copying stops for the day af
 /** An order is never sent for a bar that closed longer ago than this (the owner's own engine has the same rule). */
 export const MAX_SIGNAL_AGE_MS = 5 * 60_000;
 
+/** Two tracks share one engine: the demo pilot, and live copy (members' REAL accounts, much stricter limits). */
+export type Track = "demo" | "live";
+
+export interface TrackRules {
+  maxRiskPct: number;
+  defaultRiskPct: number;
+  maxTradesPerDay: number;
+  dailyLossHaltPct: number;
+  /** True when the broker server name is acceptable for this track. */
+  serverOk: (server: string | undefined | null) => boolean;
+  serverRefusal: string;
+}
+
+/** The only rule that keeps real money out of the pilot: the broker server's own name must say demo. */
+export function isDemoServer(server: string | undefined | null): boolean {
+  return typeof server === "string" && /demo/i.test(server);
+}
+
+/** The mirror rule for live copy: a real server (named, and not a demo one). */
+export function isLiveServer(server: string | undefined | null): boolean {
+  return typeof server === "string" && server.trim() !== "" && !/demo/i.test(server);
+}
+
+export const TRACK_RULES: Record<Track, TrackRules> = {
+  demo: { maxRiskPct: MAX_RISK_PCT, defaultRiskPct: DEFAULT_RISK_PCT, maxTradesPerDay: MAX_TRADES_PER_DAY, dailyLossHaltPct: DAILY_LOSS_HALT_PCT, serverOk: isDemoServer, serverRefusal: "is not a demo server" },
+  // Real money: half the demo risk ceiling, fewer trades, a tighter daily stop.
+  live: { maxRiskPct: 0.5, defaultRiskPct: 0.25, maxTradesPerDay: 2, dailyLossHaltPct: 1, serverOk: isLiveServer, serverRefusal: "is a demo server, not a live account" },
+};
+
 export type PilotStatus = "pending" | "approved" | "paused" | "rejected";
 export type PausedBy = "member" | "admin" | "safety";
 
@@ -52,22 +81,25 @@ export interface PilotMember {
   day: PilotDay;
   copiedSignalIds: string[];
   log: PilotLogEntry[];
+  /** Live copy only: when the member accepted the real-money risk statement. */
+  ackAt?: number;
 }
 
-/** The only rule that keeps real money out of the pilot: the broker server's own name must say demo. */
-export function isDemoServer(server: string | undefined | null): boolean {
-  return typeof server === "string" && /demo/i.test(server);
+export function connectSchemaFor(track: Track) {
+  const rules = TRACK_RULES[track];
+  return z.object({
+    // A MetaApi account id is a UUID.
+    accountId: z.string().trim().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "That does not look like a MetaApi account id."),
+    // A MetaApi token is a long JWT; we only check it is plausibly one, MetaApi itself is the real test.
+    token: z.string().trim().min(40, "That token looks too short.").max(4000).regex(/^[A-Za-z0-9._-]+$/, "That token has characters a MetaApi token never has."),
+    region: z.enum(REGIONS).default("london"),
+    riskPct: z.number().min(0.1).max(rules.maxRiskPct).default(rules.defaultRiskPct),
+    // Live copy only: the member must tick the real-money risk statement.
+    acknowledgeRisk: z.boolean().optional(),
+  });
 }
-
-export const ConnectSchema = z.object({
-  // A MetaApi account id is a UUID.
-  accountId: z.string().trim().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, "That does not look like a MetaApi account id."),
-  // A MetaApi token is a long JWT; we only check it is plausibly one, MetaApi itself is the real test.
-  token: z.string().trim().min(40, "That token looks too short.").max(4000).regex(/^[A-Za-z0-9._-]+$/, "That token has characters a MetaApi token never has."),
-  region: z.enum(REGIONS).default("london"),
-  riskPct: z.number().min(0.1).max(MAX_RISK_PCT).default(DEFAULT_RISK_PCT),
-});
-export type ConnectInput = z.infer<typeof ConnectSchema>;
+export const ConnectSchema = connectSchemaFor("demo");
+export type ConnectInput = z.infer<ReturnType<typeof connectSchemaFor>>;
 
 export const utcDayKey = (now: number): string => new Date(now).toISOString().slice(0, 10);
 
@@ -81,21 +113,21 @@ export function rollDay(day: PilotDay | undefined, now: number, equity: number):
 export type CopyDecision = { ok: true } | { ok: false; reason: string };
 
 /** Everything that can stop a copy for one member, in the order it is checked. */
-export function canCopy(member: PilotMember, day: PilotDay, equity: number, signalId: string, signalAgeMs: number | null): CopyDecision {
+export function canCopy(member: PilotMember, day: PilotDay, equity: number, signalId: string, signalAgeMs: number | null, rules: TrackRules = TRACK_RULES.demo): CopyDecision {
   if (member.status !== "approved") return { ok: false, reason: `member is ${member.status}` };
   if (member.copiedSignalIds.includes(signalId)) return { ok: false, reason: "this signal was already copied" };
   if (signalAgeMs !== null && signalAgeMs > MAX_SIGNAL_AGE_MS) return { ok: false, reason: "the signal is too old to enter" };
   if (day.halted) return { ok: false, reason: "stopped for today after the daily loss limit" };
-  if (day.startEquity > 0 && equity <= day.startEquity * (1 - DAILY_LOSS_HALT_PCT / 100)) {
-    return { ok: false, reason: `daily loss limit reached (equity down ${DAILY_LOSS_HALT_PCT}% or more)` };
+  if (day.startEquity > 0 && equity <= day.startEquity * (1 - rules.dailyLossHaltPct / 100)) {
+    return { ok: false, reason: `daily loss limit reached (equity down ${rules.dailyLossHaltPct}% or more)` };
   }
-  if (day.trades >= MAX_TRADES_PER_DAY) return { ok: false, reason: `already ${MAX_TRADES_PER_DAY} trades today` };
+  if (day.trades >= rules.maxTradesPerDay) return { ok: false, reason: `already ${rules.maxTradesPerDay} trades today` };
   return { ok: true };
 }
 
 /** The member's chosen risk, never above the hard cap. */
-export function effectiveRiskPct(member: Pick<PilotMember, "riskPct">): number {
-  return Math.min(Math.max(member.riskPct, 0.1), MAX_RISK_PCT);
+export function effectiveRiskPct(member: Pick<PilotMember, "riskPct">, rules: TrackRules = TRACK_RULES.demo): number {
+  return Math.min(Math.max(member.riskPct, 0.1), rules.maxRiskPct);
 }
 
 export function appendLog(log: PilotLogEntry[], entry: PilotLogEntry): PilotLogEntry[] {
@@ -113,4 +145,10 @@ export function shouldCopyToMembers(input: { enabled: boolean; mode: string; sou
   if (input.mode === "analysis") return false;
   if (input.source !== "london_breakout" && input.source !== "tokyo_breakout") return false;
   return input.autopilotSources.length === 0 || input.autopilotSources.includes(input.source);
+}
+
+/** Live copy follows the owner only while the owner is trading REAL money (engine mode "live") on a London or Tokyo
+ * breakout. Demo mode or analysis never reaches a member's live account. */
+export function shouldCopyToLiveMembers(input: { enabled: boolean; mode: string; source: string; autopilotSources: string[] }): boolean {
+  return input.mode === "live" && shouldCopyToMembers(input);
 }

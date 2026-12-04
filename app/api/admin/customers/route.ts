@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
  * Google id, no tokens.
  */
 export async function GET() {
-  const [users, setups, consents, billing, pilots] = await Promise.all([listUsers(), loadAllSetups(), loadAllConsents(), loadAllBilling(), loadAllPilotMembers()]);
+  const [users, setups, consents, billing, pilots, lives] = await Promise.all([listUsers(), loadAllSetups(), loadAllConsents(), loadAllBilling(), loadAllPilotMembers(), loadAllPilotMembers("live")]);
   const config = readBillingConfig();
   const now = Date.now();
   return Response.json({
@@ -38,6 +38,19 @@ export async function GET() {
             riskPct: pilots.get(u.id)!.riskPct,
             tradesToday: pilots.get(u.id)!.day.trades,
             lastLog: pilots.get(u.id)!.log.slice(-3).reverse(),
+          }
+        : null,
+      // Live copy (a real account): same safe shape, plus whether the member accepted the risk statement.
+      live: lives.get(u.id)
+        ? {
+            status: lives.get(u.id)!.status,
+            pausedBy: lives.get(u.id)!.pausedBy ?? null,
+            server: lives.get(u.id)!.server,
+            accountId: `…${lives.get(u.id)!.accountId.slice(-6)}`,
+            riskPct: lives.get(u.id)!.riskPct,
+            tradesToday: lives.get(u.id)!.day.trades,
+            acknowledged: Boolean(lives.get(u.id)!.ackAt),
+            lastLog: lives.get(u.id)!.log.slice(-3).reverse(),
           }
         : null,
       billing: {

@@ -124,3 +124,27 @@ describe("shouldCopyToMembers", () => {
     expect(shouldCopyToMembers({ ...base, autopilotSources: ["london_breakout"] })).toBe(true);
   });
 });
+
+describe("live track rules", () => {
+  it("isLiveServer needs a named, non-demo server", async () => {
+    const { isLiveServer, TRACK_RULES, shouldCopyToLiveMembers } = await import("../pilotModel");
+    expect(isLiveServer("EBCFinancialGroupKY-Live")).toBe(true);
+    expect(isLiveServer("EBCFinancialGroupKY-Demo")).toBe(false);
+    expect(isLiveServer("")).toBe(false);
+    expect(isLiveServer(undefined)).toBe(false);
+    expect(TRACK_RULES.live.maxRiskPct).toBeLessThan(TRACK_RULES.demo.maxRiskPct);
+    expect(TRACK_RULES.live.maxTradesPerDay).toBeLessThan(TRACK_RULES.demo.maxTradesPerDay);
+    expect(TRACK_RULES.live.dailyLossHaltPct).toBeLessThan(TRACK_RULES.demo.dailyLossHaltPct);
+    const base = { enabled: true, source: "london_breakout", autopilotSources: [] as string[] };
+    expect(shouldCopyToLiveMembers({ ...base, mode: "live" })).toBe(true);
+    expect(shouldCopyToLiveMembers({ ...base, mode: "demo" })).toBe(false);
+    expect(shouldCopyToLiveMembers({ ...base, mode: "analysis" })).toBe(false);
+  });
+  it("the live connect schema caps risk at 0.5", async () => {
+    const { connectSchemaFor } = await import("../pilotModel");
+    const good = { accountId: "cdafc3db-3d48-4fcc-960d-fe660aef3495", token: "a".repeat(60) };
+    expect(connectSchemaFor("live").safeParse({ ...good, riskPct: 0.5 }).success).toBe(true);
+    expect(connectSchemaFor("live").safeParse({ ...good, riskPct: 0.6 }).success).toBe(false);
+    expect(connectSchemaFor("live").parse(good).riskPct).toBe(0.25);
+  });
+});

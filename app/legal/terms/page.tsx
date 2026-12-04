@@ -56,6 +56,21 @@ export default function TermsPage() {
           </p>
         )}
       </Section>
+      <Section heading="5A. Live copy trading and the 20% service fee">
+        <p>
+          If the owner approves your request for <strong>live copy trading</strong>, trades the autopilot takes (London and Tokyo breakouts) are also
+          placed on <strong>your own</strong> live broker account, sized from your balance, with limits on risk per trade, trades per day and a
+          daily loss stop. This is your real money and you can lose all of it. Past results do not promise future results. You can pause or
+          disconnect at any time; disconnecting deletes the stored connection token. The owner can pause or stop your copying at any time.
+        </p>
+        <p>
+          For this service you pay a fee of <strong>20% of the net profit</strong> made by the copied trades each calendar month (profit after the
+          broker&apos;s commission and swap). No fee is charged for a month with a loss, and a loss is carried forward, so later profit first
+          has to win it back before any fee is due. The fee is worked out from your own broker history and shown to you as a statement. It is
+          separate from any access fee in section 5. [The owner and a lawyer should state how the fee is collected, and confirm what licence or
+          registration is needed to offer a profit-share copy-trading service where the owner and the members live.]
+        </p>
+      </Section>
       <Section heading="6. Acceptable use">
         <p>
           Do not try to break, overload or misuse the service, copy it to resell it, or use it for anything illegal. We may deactivate an

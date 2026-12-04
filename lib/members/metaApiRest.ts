@@ -102,3 +102,14 @@ export async function placeMarketOrder(creds: MemberCreds, order: MemberOrder, d
   }
   return { orderId: r.orderId, positionId: r.positionId };
 }
+
+/** Closed-deal history between two instants (MetaApi caps the window, so ask month by month). */
+export async function getHistoryDeals(creds: MemberCreds, fromMs: number, toMs: number, doFetch: Fetch = fetch): Promise<import("./feeModel").Deal[]> {
+  const r = await call<{ deals?: import("./feeModel").Deal[] } | import("./feeModel").Deal[]>(
+    creds,
+    `/history-deals/time/${new Date(fromMs).toISOString()}/${new Date(toMs).toISOString()}`,
+    undefined,
+    doFetch
+  );
+  return Array.isArray(r) ? r : (r.deals ?? []);
+}

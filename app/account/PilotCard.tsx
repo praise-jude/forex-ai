@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ShareButton } from "./ShareButton";
 
 interface PilotState {
   available: boolean;
@@ -82,7 +83,10 @@ export function PilotCard() {
 
   return (
     <section className="mt-4 rounded-lg border border-violet-500/30 bg-violet-500/5 p-4 text-sm">
-      <h2 className="font-semibold text-zinc-100">Demo trading pilot</h2>
+      <div className="flex items-start justify-between gap-2">
+        <h2 className="font-semibold text-zinc-100">Demo trading pilot</h2>
+        <ShareButton />
+      </div>
       <p className="mt-1 text-xs leading-relaxed text-zinc-400">
         Connect your own MetaApi <strong>demo</strong> account and the autopilot&apos;s London and Tokyo breakouts are also placed there, with pretend money, sized
         from your demo balance. It is a trial to see how the system behaves. <strong>Live accounts are refused.</strong>
