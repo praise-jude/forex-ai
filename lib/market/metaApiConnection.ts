@@ -1808,7 +1808,11 @@ export async function placeMarketOrder(
   // executes. Falls back to requestedEntry only if the position still hasn't appeared
   // after the full window -- an honest "couldn't confirm the real price" case, not
   // expected to be common.
-  const lookup = await waitForOpenedPosition(connection, response.positionId);
+  // 2026-12-10: ten demo fills came back with an orderId but no positionId, so they were saved with no id: never
+  // journaled when they closed, never managed, and not counted by the open-trade cap. MetaTrader gives the position
+  // a market order opens the order's own ticket (placeLimitOrder below relies on the same rule), so use that.
+  const positionId = response.positionId || response.orderId;
+  const lookup = await waitForOpenedPosition(connection, positionId);
   // Real, confirmed gap (2026-09-12/13): a console-log-only version of this diagnostic
   // already caught one real fill, but the evidence was gone before anyone could read it
   // -- a deploy in between tore down the old container, and Railway only ever keeps the
@@ -1819,7 +1823,7 @@ export async function placeMarketOrder(
     pair,
     direction,
     requestedEntry,
-    brokerPositionId: response.positionId,
+    brokerPositionId: positionId,
     found: lookup.position !== undefined,
     attempts: lookup.attempts,
     openPrice: lookup.position?.openPrice ?? null,
@@ -1828,7 +1832,7 @@ export async function placeMarketOrder(
   return {
     success: true,
     filledEntry: lookup.position?.openPrice ?? requestedEntry,
-    brokerPositionId: response.positionId,
+    brokerPositionId: positionId,
     brokerOrderId: response.orderId,
   };
 }
