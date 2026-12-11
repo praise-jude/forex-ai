@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { isAuthorized, unauthorizedResponse } from "@/lib/market/basicAuth";
-import { recordFailedDashboardAuth } from "@/lib/market/authAttempts";
-import { sendNotification } from "@/lib/market/pushNotifier";
+import { reportFailedDashboardAuth } from "@/lib/market/failedAuthAlert";
 import { isValidSessionCookie, SESSION_COOKIE_NAME } from "@/lib/market/dashboardSession";
 
 // Non-sensitive static/PWA plumbing -- no trading data, and keeping these reachable
@@ -109,13 +108,10 @@ export function proxy(request: NextRequest) {
 
   // Alerts rather than blocks -- see authAttempts.ts's doc comment for why a hard
   // lockout on a single shared-password gate is the wrong tradeoff for a solo operator.
-  const ip = request.headers.get("x-forwarded-for") ?? "unknown";
-  if (recordFailedDashboardAuth(ip)) {
-    void sendNotification({
-      category: "risk_alert",
-      title: "JUDE AI — repeated failed dashboard logins",
-      body: `Several wrong-password attempts hit your dashboard in the last few minutes (from ${ip}). If that wasn't you, consider changing DASHBOARD_ACCESS_PASSWORD in Railway.`,
-    });
+  // Only a request that sent a password counts: one with none at all (a health check, a
+  // bot, a logged-out tab still polling) is refused but isn't a wrong-password guess.
+  if (request.headers.get("authorization")) {
+    reportFailedDashboardAuth(request.headers, pathname);
   }
 
   return unauthorizedResponse();

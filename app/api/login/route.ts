@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { passwordMatches } from "@/lib/market/basicAuth";
-import { recordFailedDashboardAuth } from "@/lib/market/authAttempts";
-import { sendNotification } from "@/lib/market/pushNotifier";
+import { reportFailedDashboardAuth } from "@/lib/market/failedAuthAlert";
 import { createSessionCookieValue, SESSION_COOKIE_NAME, SESSION_MAX_AGE_SECONDS } from "@/lib/market/dashboardSession";
 
 export const runtime = "nodejs";
@@ -20,14 +19,7 @@ export async function POST(request: Request) {
   const supplied = typeof body?.password === "string" ? body.password : "";
 
   if (!passwordMatches(supplied, password)) {
-    const ip = request.headers.get("x-forwarded-for") ?? "unknown";
-    if (recordFailedDashboardAuth(ip)) {
-      void sendNotification({
-        category: "risk_alert",
-        title: "JUDE AI — repeated failed dashboard logins",
-        body: `Several wrong-password attempts hit your dashboard login page in the last few minutes (from ${ip}). If that wasn't you, consider changing DASHBOARD_ACCESS_PASSWORD in Railway.`,
-      });
-    }
+    if (supplied) reportFailedDashboardAuth(request.headers, "/api/login");
     return NextResponse.json({ message: "Wrong password" }, { status: 401 });
   }
 
