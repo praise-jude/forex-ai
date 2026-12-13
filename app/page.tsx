@@ -1,6 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from "@/lib/site";
+import {
+  CONTACT_EMAIL,
+  CONTACT_WHATSAPP,
+  CONTACT_WHATSAPP_DISPLAY,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_TITLE,
+  SITE_URL,
+} from "@/lib/site";
 
 // The one public, indexable page: proxy.ts leaves "/" open (and sends an already
 // signed-in operator straight to /dashboard). It must never show trading data.
@@ -73,7 +81,10 @@ const LINKS = [
 const STRUCTURED_DATA = {
   "@context": "https://schema.org",
   "@graph": [
-    { "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: SITE_NAME, url: SITE_URL, logo: `${SITE_URL}/icon-512` },
+    { "@type": "Organization", "@id": `${SITE_URL}/#organization`, name: SITE_NAME, url: SITE_URL, logo: `${SITE_URL}/icon-512`,
+      email: CONTACT_EMAIL,
+      telephone: `+${CONTACT_WHATSAPP}`,
+    },
     {
       "@type": "WebSite",
       name: SITE_NAME,
@@ -194,6 +205,28 @@ export default function Home() {
                 <p className="mt-2 leading-relaxed text-slate-300">{item.a}</p>
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="border-t border-sky-200/10 bg-white/[0.04] px-5 py-16">
+        <div className="mx-auto w-full max-w-6xl">
+          <h2 className="text-2xl font-bold">Contact us</h2>
+          <p className="mt-3 max-w-xl leading-relaxed text-slate-300">
+            Questions about an account or getting set up? Message us on WhatsApp or send an email.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <a
+              href={`https://wa.me/${CONTACT_WHATSAPP}`}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="rounded-lg bg-emerald-400 px-6 py-3 font-semibold text-slate-950 hover:bg-emerald-300"
+            >
+              WhatsApp {CONTACT_WHATSAPP_DISPLAY}
+            </a>
+            <a href={`mailto:${CONTACT_EMAIL}`} className="rounded-lg border border-sky-200/30 px-6 py-3 font-semibold text-slate-100 hover:bg-white/10">
+              {CONTACT_EMAIL}
+            </a>
           </div>
         </div>
       </section>
