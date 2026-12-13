@@ -19,7 +19,7 @@
     "google-auth-library": "^11.0.1",
     "lightweight-charts": "^5.2.0",
     "metaapi.cloud-sdk": "^29.3.3",
-    "next": "16.4.3",
+    "next": "16.4.6",
     "pg": "^8.23.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -35,7 +35,7 @@
     "dotenv": "^17.4.2",
     "drizzle-kit": "^0.31.10",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.10"
