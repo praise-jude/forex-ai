@@ -32,6 +32,11 @@ const PUBLIC_PATHS = new Set([
   "/robots.txt",
   "/sitemap.xml",
   "/opengraph-image",
+  // Every page fetches these two in the background (AutoReloadOnDeploy and sw.js). Gated,
+  // their 401 carries a Basic challenge, so the browser pops up its own sign-in box in
+  // front of ordinary visitors. Neither holds trading data.
+  "/api/version",
+  "/offline.html",
 ]);
 
 /**

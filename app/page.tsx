@@ -244,6 +244,7 @@ export default function Home() {
             Nothing on this page is financial advice or an offer to invest. Trading involves substantial risk, and losses
             can occur.
           </p>
+          <p>Powered by Royalman Digital Concepts</p>
         </div>
       </footer>
     </main>
