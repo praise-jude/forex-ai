@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
-// Opens straight into the real dashboard, not the untouched create-next-app placeholder
-// still living at "/" -- that's what a home-screen tap should actually land on.
+// Opens straight into the dashboard rather than the public landing page at "/" --
+// that's what a home-screen tap should actually land on.
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/dashboard",

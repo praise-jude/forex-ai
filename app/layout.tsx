@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AutoReloadOnDeploy } from "@/components/AutoReloadOnDeploy";
 import { PwaRegister } from "@/components/PwaRegister";
+import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -15,6 +16,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "Forex AI — JUDE Trading Assistant",
   description: "Forex autopilot dashboard with the JUDE voice trade assistant, MetaApi/Exness execution, and an AI risk guardian.",
   appleWebApp: { title: "Forex AI", statusBarStyle: "black-translucent" },

@@ -6,7 +6,7 @@ import { isValidSessionCookie, SESSION_COOKIE_NAME } from "@/lib/market/dashboar
 
 // Non-sensitive static/PWA plumbing -- no trading data, and keeping these reachable
 // without a prompt avoids install-flow/service-worker edge cases. Everything else
-// (every page, every /api/* route) is gated.
+// (every other page and /api/* route) is gated.
 const PUBLIC_PATHS = new Set([
   "/favicon.ico",
   "/manifest.webmanifest",
@@ -26,6 +26,12 @@ const PUBLIC_PATHS = new Set([
   // logged in (see dashboardSession.ts's own doc comment for why this exists alongside
   // Basic Auth, not instead of it).
   "/login",
+  // The public landing page and what search engines and link previews fetch for it
+  // (app/page.tsx, robots.ts, sitemap.ts, opengraph-image.tsx). No trading data.
+  "/",
+  "/robots.txt",
+  "/sitemap.xml",
+  "/opengraph-image",
 ]);
 
 /**
@@ -61,6 +67,17 @@ const PUBLIC_PATHS = new Set([
  */
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  // A signed-in operator has no use for the landing page.
+  const operatorPassword = process.env.DASHBOARD_ACCESS_PASSWORD;
+  if (
+    pathname === "/" &&
+    operatorPassword &&
+    (isValidSessionCookie(request.cookies.get(SESSION_COOKIE_NAME)?.value, operatorPassword) ||
+      isAuthorized(request.headers.get("authorization"), operatorPassword))
+  ) {
+    return NextResponse.redirect(new URL("/dashboard", request.url));
+  }
+
   if (
     pathname.startsWith("/_next/") ||
     pathname.startsWith("/api/webhooks/tradingview") ||
