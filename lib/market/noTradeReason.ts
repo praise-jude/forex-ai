@@ -67,6 +67,8 @@ function describeReason(reason: NoTradeReason): string {
       return "Outside the London/New York killzone -- the SMC engine only evaluates setups during active institutional trading sessions.";
     case "no_setup":
       return "No qualifying setup right now -- no recent liquidity sweep with a confirming structure break and a freshly-tagged order block or fair value gap.";
+    case "daily_trend_against":
+      return `A London breakout pointed ${reason.impliedDirection}, but the daily trend is ${reason.d1}, so the trend filter skipped it.`;
     case "trend_disagreement": {
       const wanted = reason.impliedDirection === "long" ? "bullish" : "bearish";
       const requirement =
@@ -184,13 +186,15 @@ const TREND_CONTINUATION_STAGES: { label: string; codes: NoTradeReason["code"][]
  */
 // The 4h breakout (strategies/candidates.ts) has one test: a first close beyond the 20-bar range.
 const BREAKOUT_STAGES: { label: string; codes: NoTradeReason["code"][] }[] = [{ label: "Breakout", codes: ["no_setup"] }];
+/** London has one more gate: the daily-trend filter (londonTrend.ts). */
+const LONDON_STAGES: typeof BREAKOUT_STAGES = [...BREAKOUT_STAGES, { label: "Daily trend", codes: ["daily_trend_against"] }];
 
 export function pipelineStages(
   evaluation: SignalEvaluation,
   source: "smc" | "mean_reversion" | "trend_continuation" | "breakout_4h" | "london_breakout" | "tokyo_breakout"
 ): PipelineStage[] {
   const breakout = source === "breakout_4h" || source === "london_breakout" || source === "tokyo_breakout";
-  const order = source === "smc" ? SMC_STAGES : source === "mean_reversion" ? RANGE_STAGES : breakout ? BREAKOUT_STAGES : TREND_CONTINUATION_STAGES;
+  const order = source === "smc" ? SMC_STAGES : source === "mean_reversion" ? RANGE_STAGES : source === "london_breakout" ? LONDON_STAGES : breakout ? BREAKOUT_STAGES : TREND_CONTINUATION_STAGES;
   if (evaluation.status === "signal") {
     return order.map((s) => ({ label: s.label, status: "pass" as const }));
   }
@@ -214,6 +218,8 @@ export function beginnerNoTradeReason(reason: NoTradeReason): string {
       return "The main robot only trades during the busy London morning and New York afternoon hours, and it's outside those hours now — so it isn't looking for trades. Check again in the next session.";
     case "no_setup":
       return "Price hasn't made the pattern the robot waits for (a fake-out past a recent high or low, then a clear turn back). Nothing to trade yet — patience.";
+    case "daily_trend_against":
+      return `Price broke out to ${side(reason.impliedDirection)}, but the daily chart is heading the other way, so it was skipped.`;
     case "trend_disagreement":
       return `There was a possible ${side(reason.impliedDirection)}, but the bigger charts point the other way. Trading against the big trend is risky, so it was skipped.`;
     case "weak_trend_adx":

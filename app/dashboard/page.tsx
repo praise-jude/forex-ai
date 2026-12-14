@@ -15,6 +15,7 @@ import { SameBetGuardControl } from "@/components/dashboard/SameBetGuardControl"
 import { ParityCard } from "@/components/dashboard/ParityCard";
 import { GrowthLadderControl } from "@/components/dashboard/GrowthLadderControl";
 import { LondonStopControl } from "@/components/dashboard/LondonStopControl";
+import { LondonTrendControl } from "@/components/dashboard/LondonTrendControl";
 import { DemoShadowControl } from "@/components/dashboard/DemoShadowControl";
 import { TokyoBreakoutControl } from "@/components/dashboard/TokyoBreakoutControl";
 import { ProfitGuardControl } from "@/components/dashboard/ProfitGuardControl";
@@ -74,6 +75,7 @@ export default function DashboardPage() {
           <TokyoBreakoutControl />
           <GrowthLadderControl />
           <LondonStopControl />
+          <LondonTrendControl />
           <DemoShadowControl />
           <ProfitGuardControl />
           <EngineTogglesControl />

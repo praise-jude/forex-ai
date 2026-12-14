@@ -362,6 +362,8 @@ export interface Signal {
  * DimensionScore so the reason and the (never-created) signal's score can't disagree. */
 export type NoTradeReason =
   | { code: "outside_killzone" }
+  // London breakout only: it points against the daily trend (londonTrend.ts).
+  | { code: "daily_trend_against"; impliedDirection: "long" | "short"; d1: string }
   | { code: "no_setup" } // no recent sweep, no matching structure break, no candidate zone, zone not freshly tagged, or degenerate risk<=0
   | { code: "trend_disagreement"; impliedDirection: "long" | "short"; d1: string; h4: string; h1: string }
   | { code: "weak_trend_adx"; adx: number }

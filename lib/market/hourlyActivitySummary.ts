@@ -20,6 +20,7 @@ function reasonLabel(code: string): string {
   const labels: Record<string, string> = {
     outside_killzone: "outside killzone",
     no_setup: "no setup",
+    daily_trend_against: "against the daily trend",
     trend_disagreement: "trend disagreement",
     weak_trend_adx: "weak trend",
     low_volatility: "low volatility",

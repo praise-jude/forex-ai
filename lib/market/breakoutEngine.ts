@@ -2,6 +2,8 @@ import { candleStore } from "./candleStore";
 import { loadExecutionConfig } from "./executionConfig";
 import { logEvaluation } from "./evaluationLog";
 import { applyLondonStop } from "./londonStop";
+import { applyDailyTrendFilter } from "./londonTrend";
+import { isLondonTrendFilterOn } from "./londonTrendSetting";
 import { positionStore } from "./positionStore";
 import { sendNotification } from "./pushNotifier";
 import { publishSignal } from "./signalPublisher";
@@ -88,12 +90,18 @@ export function lateBarToReport(barTimes: number[], lastEvaluated: number | unde
 /** Longest a late bar is still worth an alert; older than this is a restart re-reading history. */
 const LATE_REPORT_WINDOW_MS = 60 * 60_000;
 
-/** Pure apart from reading the switch. A strategy's evaluation, with the London stop widened (and its
+/** A strategy's evaluation: a London breakout against the daily trend is dropped when that filter is on
+ * (londonTrend.ts), and its stop is widened (and
  * target re-based) when the operator turned the wider stop on (londonStop.ts). Tokyo and the 4h
  * breakout are never touched. The log, the trade and the missed-breakout alert all see the same levels. */
 function evaluateStrategy(strategy: BreakoutStrategy, candles: Candle[], pair: Pair): SignalEvaluation {
-  const evaluation = strategy.evaluate(candles, pair, strategy.timeframe);
+  let evaluation = strategy.evaluate(candles, pair, strategy.timeframe);
   if (strategy.source !== "london_breakout" || evaluation.status !== "signal") return evaluation;
+  if (isLondonTrendFilterOn()) {
+    const barCloseTime = candles[candles.length - 1].time + TIMEFRAME_MS[strategy.timeframe];
+    evaluation = applyDailyTrendFilter(evaluation, candleStore.get(pair, "1d"), barCloseTime);
+    if (evaluation.status !== "signal") return evaluation;
+  }
   const multiple = loadExecutionConfig("live").londonStopMultiple;
   return multiple > 1 ? { ...evaluation, signal: applyLondonStop(evaluation.signal, multiple) } : evaluation;
 }
