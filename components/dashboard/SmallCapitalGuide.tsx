@@ -66,7 +66,7 @@ export function SmallCapitalGuide() {
 
       <p className="mt-2 text-xs text-zinc-500">
         Always keep the stop loss. The autopilot trades the London breakout on the five currency pairs, 8am to noon Nigeria time,
-        Monday to Friday. Forex is closed at weekends.
+        Monday to Friday. While the 4h breakout switch is on it can also trade at other hours. Forex is closed at weekends.
       </p>
     </section>
   );

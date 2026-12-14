@@ -65,8 +65,8 @@ export async function hydrateDemoShadowSetting(sleep: (ms: number) => Promise<vo
   }
 }
 
-/** The signal sources the shadow mirrors: the two breakouts the operator wants to watch. */
-const SHADOWED_SOURCES = new Set(["london_breakout", "tokyo_breakout"]);
+/** The signal sources the shadow mirrors: the breakouts the autopilot trades. */
+const SHADOWED_SOURCES = new Set(["london_breakout", "tokyo_breakout", "breakout_4h"]);
 
 export interface ShadowDecisionInput {
   enabled: boolean;

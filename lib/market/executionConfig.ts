@@ -6,12 +6,19 @@ import { getGrowthLadderOverride } from "./growthLadderSetting";
 import { LONDON_WIDER_STOP_MULTIPLE } from "./londonStop";
 import { getLondonStopOverride } from "./londonStopSetting";
 import { getTokyoOverride } from "./tokyoSetting";
+import { getBreakout4hOverride } from "./breakout4hSetting";
 
 /** The Tokyo breakout joins an explicit AUTOPILOT_SOURCES list while its switch is on
  * (tokyoSetting.ts). An empty list already means every engine, so it is left as it is. */
 function withTokyo(sources: string[], tokyoOn: boolean): string[] {
-  const rest = sources.filter((s) => s !== "tokyo_breakout");
-  return tokyoOn && rest.length > 0 ? [...rest, "tokyo_breakout"] : rest;
+  return withSwitch(sources, "tokyo_breakout", tokyoOn);
+}
+
+/** Adds or removes one switchable engine from an explicit list; an empty list is left as it is. */
+function withSwitch(sources: string[], engine: string, on: boolean): string[] {
+  if (sources.length === 0) return sources;
+  const rest = sources.filter((s) => s !== engine);
+  return on && rest.length > 0 ? [...rest, engine] : rest;
 }
 
 export interface ExecutionConfig {
@@ -240,12 +247,16 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     breakoutCorrelationCapEnabled: getSameBetOverride() ?? envBoolean(`${prefix}BREAKOUT_CORRELATION_CAP_ENABLED`, false),
     breakoutOneOpenPerPair: envBoolean(`${prefix}BREAKOUT_ONE_OPEN_PER_PAIR`, false),
     breakoutSameBetStrict: envBoolean(`${prefix}BREAKOUT_SAME_BET_STRICT`, true),
-    autopilotSources: withTokyo(
+    autopilotSources: withSwitch(
+      withTokyo(
       (process.env[`${prefix}AUTOPILOT_SOURCES`] ?? "")
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean),
       getTokyoOverride() ?? envBoolean(`${prefix}TOKYO_BREAKOUT_ENABLED`, true)
+      ),
+      "breakout_4h",
+      getBreakout4hOverride() ?? envBoolean(`${prefix}BREAKOUT_4H_ENABLED`, true)
     ),
     tokyoRiskPerTradePct: envNumber(`${prefix}TOKYO_RISK_PER_TRADE_PCT`, 0.25),
     // The growth ladder and the wider London stop follow the dashboard's LIVE switches on BOTH accounts (operator

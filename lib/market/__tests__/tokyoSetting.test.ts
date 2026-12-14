@@ -15,6 +15,7 @@ describe("tokyoSetting", () => {
 
   it("adds the Tokyo breakout to the live autopilot list by default, and the switch takes it out", () => {
     getOptionalDb.mockReturnValue(null);
+    vi.stubEnv("BREAKOUT_4H_ENABLED", "false"); // the 4h switch has its own tests
     vi.stubEnv("AUTOPILOT_SOURCES", "london_breakout");
     expect(loadExecutionConfig("live").autopilotSources).toEqual(["london_breakout", "tokyo_breakout"]);
     setTokyoOverride(false);
