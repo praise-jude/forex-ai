@@ -59,3 +59,13 @@ describe("buildBreakout4hScorecard", () => {
     expect(buildBreakout4hScorecard([demo], now, "demo").sinceStart.trades).toBe(1);
   });
 });
+
+describe("buildSmcScorecard", () => {
+  it("counts only demo trades whose context says SMC", async () => {
+    const { buildSmcScorecard } = await import("../londonScorecard");
+    const smc = { ...trade(5, 1, "uuid-1"), account: "demo", context: { source: "smc" } } as unknown as JournalEntry;
+    const other = { ...trade(5, 1, "uuid-2"), account: "demo", context: { source: "london_breakout" } } as unknown as JournalEntry;
+    const live = { ...trade(5, 1, "uuid-3"), account: "live", context: { source: "smc" } } as unknown as JournalEntry;
+    expect(buildSmcScorecard([smc, other, live], now).sinceStart.trades).toBe(1);
+  });
+});

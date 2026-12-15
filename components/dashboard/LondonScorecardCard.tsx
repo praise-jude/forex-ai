@@ -40,12 +40,17 @@ export function Breakout4hScorecardCard() {
   return <ScorecardCard path="/api/breakout-4h-scorecard" title="📊 4H breakout scorecard" />;
 }
 
-function ScorecardCard({ path, title }: { path: string; title: string }) {
-  const [account, setAccount] = useState<"live" | "demo">("live");
-  return <ScorecardView key={account} path={path} title={title} account={account} onAccount={setAccount} />;
+/** The same card for SMC, which only ever trades on demo (so there is no Live/Demo switch). */
+export function SmcScorecardCard() {
+  return <ScorecardCard path="/api/smc-scorecard" title="📊 SMC scorecard (demo)" demoOnly />;
 }
 
-function ScorecardView({ path, title, account, onAccount }: { path: string; title: string; account: "live" | "demo"; onAccount: (a: "live" | "demo") => void }) {
+function ScorecardCard({ path, title, demoOnly = false }: { path: string; title: string; demoOnly?: boolean }) {
+  const [account, setAccount] = useState<"live" | "demo">(demoOnly ? "demo" : "live");
+  return <ScorecardView key={account} path={path} title={title} account={account} onAccount={setAccount} demoOnly={demoOnly} />;
+}
+
+function ScorecardView({ path, title, account, onAccount, demoOnly = false }: { path: string; title: string; account: "live" | "demo"; onAccount: (a: "live" | "demo") => void; demoOnly?: boolean }) {
   const { data } = usePolledResource(`${path}:${account}`, () => fetchScorecard(path, account), POLL_MS);
   // Before the first response the card still shows its switch, so the viewer can always go back.
   if (!data && account === "live") return null;
@@ -53,6 +58,7 @@ function ScorecardView({ path, title, account, onAccount }: { path: string; titl
     <section className="rounded-xl border border-white/10 bg-zinc-900 p-3.5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-300">{title}</h2>
+        {!demoOnly && (
         <div className="inline-flex rounded-md border border-white/10 p-0.5 text-[11px]">
           {(["live", "demo"] as const).map((key) => (
             <button
@@ -66,6 +72,7 @@ function ScorecardView({ path, title, account, onAccount }: { path: string; titl
             </button>
           ))}
         </div>
+        )}
       </div>
       {!data ? (
         <p className="mt-2 text-sm text-zinc-500">Loading…</p>

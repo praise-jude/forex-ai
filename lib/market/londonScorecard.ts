@@ -13,6 +13,8 @@ import { BREAKOUT_SIGNAL_ID_PREFIX, TOKYO_SIGNAL_ID_PREFIX, BREAKOUT_4H_SIGNAL_I
 export const TEST_EXPECTATION = { winRatePct: 42, averageR: 0.01, profitFactor: 1.02 };
 /** The 4h breakout's own test (180 days, 2x target, six pairs): about a 38% win rate and a profit factor near 1.3. */
 export const TEST_EXPECTATION_4H = { winRatePct: 38, averageR: 0.1, profitFactor: 1.29 };
+/** SMC has no backtest behind it, so there is no promised win rate: the card shows the plain break-even bar (profit factor 1). */
+export const TEST_EXPECTATION_SMC = { winRatePct: 0, averageR: 0, profitFactor: 1 };
 export const SCORECARD_MIN_TRADES = 20;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -86,6 +88,16 @@ export function buildBreakout4hScorecard(entries: JournalEntry[], now: number, a
     mine.map((e) => ({ ...e, signalId: BREAKOUT_SIGNAL_ID_PREFIX + "london-" + e.signalId })),
     now,
     account
+  );
+}
+
+/** Pure. The same scorecard for SMC's demo trades (entries whose signal context says they came from the SMC engine). */
+export function buildSmcScorecard(entries: JournalEntry[], now: number): LondonScorecard {
+  const mine = entries.filter((e) => e.account === "demo" && e.context?.source === "smc");
+  return buildLondonScorecard(
+    mine.map((e) => ({ ...e, signalId: BREAKOUT_SIGNAL_ID_PREFIX + "london-" + e.signalId })),
+    now,
+    "demo"
   );
 }
 

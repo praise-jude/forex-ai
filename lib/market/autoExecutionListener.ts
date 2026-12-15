@@ -15,7 +15,7 @@ import { positionStore } from "./positionStore";
 import { isAutopilotLocked } from "./autopilotLock";
 import { sendNotification } from "./pushNotifier";
 import { recordAttempt, recordHiddenAttempt, recordSignalSeen } from "./autoExecutionActivity";
-import { isFromDisabledEngine } from "./signalVisibility";
+import { isFromDisabledEngine, isSmcDemoOnly } from "./signalVisibility";
 import { noteAutopilotOutcome } from "./autopilotStreakMonitor";
 import { recordBlockedOutcome, SKIPPED_SIZING_CODE } from "./blockedOutcomeStore";
 
@@ -233,6 +233,24 @@ export function startAutoExecutionListener(): void {
     if (isAutopilotLocked()) {
       console.log(`[auto-execution] skip ${event.signal.pair} ${event.signal.id}: autopilot is locked`);
       recordOutcome(event.signal, null, "blocked: autopilot_locked");
+      return;
+    }
+
+    // SMC (demo only) switch (smcDemoSetting.ts): SMC trades on the demo account and never reaches the live path
+    // below, whatever the engine mode. Fire-and-forget like the demo shadow, with its own catch.
+    if (event.signal.source === "smc" && isSmcDemoOnly()) {
+      if (!autoExecutionAccount(getEngineMode())) {
+        recordOutcome(event.signal, null, "blocked: analysis_mode");
+      } else if (!isAccountConfigured("demo")) {
+        recordOutcome(event.signal, "demo", "blocked: demo_account_not_set_up");
+      } else {
+        void attemptExecutionWithRetry(event.signal, "demo")
+          .then((result) => {
+            recordOutcome(event.signal, "demo", `smc_demo_only: ${result.status}`);
+            console.log(`[smc-demo] ${event.signal.pair} ${event.signal.direction} ${event.signal.id}: ${result.status}`);
+          })
+          .catch((error: unknown) => console.error(`[smc-demo] error on ${event.signal.pair} ${event.signal.id}:`, error));
+      }
       return;
     }
 

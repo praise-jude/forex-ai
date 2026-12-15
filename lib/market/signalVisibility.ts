@@ -1,3 +1,4 @@
+import { isSmcDemoSwitchOn } from "./smcDemoSetting";
 import { loadExecutionConfig } from "./executionConfig";
 import type { Signal, SignalSource } from "./types";
 
@@ -12,9 +13,17 @@ const ENGINE_SOURCES: readonly SignalSource[] = ["smc", "mean_reversion", "trend
  * AUTOPILOT_SOURCES brings it back. Without AUTOPILOT_SOURCES, the Range / Trend toggles
  * (engineToggles.ts) decide, as before.
  */
+/** True while SMC runs only because of the demo-only switch: the live list names engines and smc is not one of them. */
+export function isSmcDemoOnly(): boolean {
+  if (!isSmcDemoSwitchOn()) return false;
+  const list = loadExecutionConfig("live").autopilotSources;
+  return list.length > 0 && !list.includes("smc");
+}
+
 export function isEngineOn(source: SignalSource): boolean {
   if (!ENGINE_SOURCES.includes(source)) return true;
   const config = loadExecutionConfig("live");
+  if (source === "smc" && isSmcDemoSwitchOn()) return true;
   if (config.autopilotSources.length > 0) return config.autopilotSources.includes(source);
   if (source === "mean_reversion") return config.rangeEngineEnabled;
   if (source === "trend_continuation") return config.trendContinuationEnabled;
