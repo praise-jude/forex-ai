@@ -8,7 +8,9 @@ import {
   getSignalFunnelStats,
   getSignerBCalibration,
   tradeJournal,
+  type JournalEntry,
   type PerformanceFilter,
+  type PerformanceStats,
 } from "@/lib/market/tradeJournal";
 import { getOpenPositions, isAccountConfigured } from "@/lib/market/metaApiConnection";
 import { positionStore } from "@/lib/market/positionStore";
@@ -17,6 +19,7 @@ import { engineEdgeBreakdown, sessionEdgeBreakdown } from "@/lib/market/adaptive
 import { loadExecutionConfig } from "@/lib/market/executionConfig";
 import { isEngineOn } from "@/lib/market/signalVisibility";
 import { BREAKOUT_SIGNAL_ID_PREFIX } from "@/lib/market/strategies/candidates";
+import { engineLabelFor } from "@/lib/market/engineLabel";
 
 const CONFLUENCE_ENGINES = ["smc", "mean_reversion", "trend_continuation"] as const;
 
@@ -80,13 +83,25 @@ function openPositionCount(view: "live" | "demo"): number {
   return accounts.reduce((sum, accountKey) => sum + getOpenPositions(accountKey).length, 0);
 }
 
+function engineBreakdown(entries: (JournalEntry & { engine: string })[]): Record<string, PerformanceStats> {
+  const buckets = new Map<string, JournalEntry[]>();
+  for (const entry of entries) buckets.set(entry.engine, [...(buckets.get(entry.engine) ?? []), entry]);
+  return Object.fromEntries([...buckets].map(([engine, rows]) => [engine, getPerformanceStats(rows)]));
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const filter = filterFromParams(searchParams);
   // ?account=demo shows the demo account's own trades; the default stays the real-money view. Scores
   // for sizing and risk rules elsewhere keep reading live() only (demo can never move them).
   const view: "live" | "demo" = searchParams.get("account") === "demo" ? "demo" : "live";
-  const entries = view === "demo" ? tradeJournal.all().filter((e) => e.account === "demo") : tradeJournal.live();
+  // ?days=30 keeps only trades that closed in the last 30 days, so old trades from engines and pairs no longer in use cannot
+  // hide how the current setup is doing. Every number and table below follows the same window.
+  const daysParam = Number(searchParams.get("days"));
+  const sinceMs = Number.isFinite(daysParam) && daysParam > 0 ? Date.now() - daysParam * 24 * 60 * 60 * 1000 : 0;
+  const entries = (view === "demo" ? tradeJournal.all().filter((e) => e.account === "demo") : tradeJournal.live())
+    .filter((e) => e.closedAt >= sinceMs)
+    .map((e) => ({ ...e, engine: engineLabelFor(e) }));
   const viewTrades = positionStore.all().filter((t) => (view === "demo" ? t.account === "demo" : t.account !== "demo"));
   // While only the London breakout trades (operator request 2026-11-11: "the ones that keep our
   // record on London breakout"), every score, table and slippage figure below covers its trades
@@ -125,7 +140,8 @@ export async function GET(request: Request) {
     // "Is the SMC engine or the mean-reversion range engine actually the one making
     // money" -- head-to-head, since they trade on genuinely different theses. Also
     // always over the full unfiltered ledger, same reasoning as the breakdowns above.
-    breakdownBySource: londonOnly ? {} : getPerformanceBreakdown(entries, "source"),
+    // Grouped by the plain engine label (London, 4H, SMC, Range, Trend, Manual), so every trade is counted under one engine.
+    breakdownBySource: engineBreakdown(entries),
     // "Which confluences actually predict wins" -- see getConfluenceBreakdown's own doc
     // comment. Also always over the full unfiltered ledger, same reasoning as above. The
     // London breakout scores no confluences.

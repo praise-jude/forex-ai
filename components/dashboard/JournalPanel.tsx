@@ -8,11 +8,13 @@ import { ProgressBar } from "./ProgressBar";
 import { formatPrice } from "@/lib/market/format";
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
 
+type EngineEntry = JournalEntry & { engine?: string };
+
 interface JournalResponse {
-  entries: JournalEntry[];
+  entries: EngineEntry[];
   /** The subset `stats` is computed from (London-only while it is the only engine). Optional so an
    * older server response still renders; the curve then falls back to every entry. */
-  scoredEntries?: JournalEntry[];
+  scoredEntries?: EngineEntry[];
   stats: PerformanceStats;
   /** Currently open positions, across every configured account -- not part of `stats`
    * itself (which only ever scores closed trades, see getPerformanceStats), just added
@@ -61,8 +63,10 @@ const POLL_INTERVAL_MS = 15000;
 
 type JournalAccount = "live" | "demo";
 
-async function fetchJournal(account: JournalAccount): Promise<JournalResponse> {
-  const res = await fetch(`/api/trade-journal?account=${account}`);
+type JournalPeriod = "all" | "30";
+
+async function fetchJournal(account: JournalAccount, period: JournalPeriod): Promise<JournalResponse> {
+  const res = await fetch(`/api/trade-journal?account=${account}${period === "30" ? "&days=30" : ""}`);
   return res.json();
 }
 
@@ -592,7 +596,7 @@ function SlippageBreakdownTable({ breakdown }: { breakdown: Record<string, Slipp
   );
 }
 
-function EntryRow({ entry }: { entry: JournalEntry }) {
+function EntryRow({ entry }: { entry: EngineEntry }) {
   const isLong = entry.direction === "long";
   const inProfit = entry.profit >= 0;
 
@@ -602,6 +606,7 @@ function EntryRow({ entry }: { entry: JournalEntry }) {
         <div className="flex items-center gap-1.5">
           <span className={`font-semibold ${isLong ? "text-emerald-400" : "text-rose-400"}`}>{isLong ? "LONG" : "SHORT"}</span>
           <span className="font-semibold text-zinc-100">{entry.pair}</span>
+          {entry.engine && <span className="rounded bg-zinc-700/70 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-300">{entry.engine}</span>}
           {entry.context?.setupQuality && <span className="text-zinc-500">Setup quality {entry.context.setupQuality.total}/100</span>}
         </div>
         <span className={`tabular-nums font-semibold ${inProfit ? "text-emerald-400" : "text-rose-400"}`}>
@@ -627,8 +632,10 @@ function EntryRow({ entry }: { entry: JournalEntry }) {
 /** Live | Demo switch. The view below is remounted per account so one account's numbers never show under the other's label. */
 export function JournalPanel() {
   const [account, setAccount] = useState<JournalAccount>("live");
+  const [period, setPeriod] = useState<JournalPeriod>("30");
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap gap-2">
       <div className="inline-flex self-start rounded-md border border-white/10 bg-zinc-900 p-0.5 text-xs">
         {(["live", "demo"] as const).map((key) => (
           <button
@@ -642,13 +649,27 @@ export function JournalPanel() {
           </button>
         ))}
       </div>
-      <JournalView key={account} account={account} />
+      <div className="inline-flex self-start rounded-md border border-white/10 bg-zinc-900 p-0.5 text-xs">
+        {([["30", "Last 30 days"], ["all", "All time"]] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setPeriod(key)}
+            aria-pressed={period === key}
+            className={`rounded px-3 py-1 font-semibold ${period === key ? "bg-zinc-700 text-zinc-100" : "text-zinc-400 hover:text-zinc-200"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      </div>
+      <JournalView key={`${account}:${period}`} account={account} period={period} />
     </div>
   );
 }
 
-function JournalView({ account }: { account: JournalAccount }) {
-  const { data } = usePolledResource(`trade-journal:${account}`, () => fetchJournal(account), POLL_INTERVAL_MS);
+function JournalView({ account, period }: { account: JournalAccount; period: JournalPeriod }) {
+  const { data } = usePolledResource(`trade-journal:${account}:${period}`, () => fetchJournal(account, period), POLL_INTERVAL_MS);
 
   return (
     <div className="flex flex-col gap-4">
