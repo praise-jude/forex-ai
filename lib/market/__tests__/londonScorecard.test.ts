@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLondonScorecard, edgeFadingAlert, londonScorecardText } from "../londonScorecard";
+import { buildBreakout4hScorecard, buildLondonScorecard, edgeFadingAlert, londonScorecardText } from "../londonScorecard";
 import type { JournalEntry } from "../tradeJournal";
 
 const now = Date.UTC(2026, 10, 7, 12, 0);
@@ -43,5 +43,19 @@ describe("edgeFadingAlert", () => {
     const alert = edgeFadingAlert(buildLondonScorecard(many(5, 25), now));
     expect(alert?.title).toContain("Edge check");
     expect(alert?.body).toContain("30 trades");
+  });
+});
+
+describe("buildBreakout4hScorecard", () => {
+  it("counts only 4h breakout trades, and the London card leaves them out", () => {
+    const fourH = trade(9, 1, "breakout-breakout_4h-EURUSD-long-123");
+    const london = trade(4, 1, "breakout-london_breakout-EURUSD-long-2026-11-07");
+    expect(buildBreakout4hScorecard([fourH, london], now).sinceStart.trades).toBe(1);
+    expect(buildLondonScorecard([fourH, london], now).sinceStart.trades).toBe(1);
+  });
+  it("keeps live and demo apart", () => {
+    const demo = { ...trade(9, 1, "breakout-breakout_4h-EURUSD-long-123"), account: "demo" } as unknown as JournalEntry;
+    expect(buildBreakout4hScorecard([demo], now, "live").sinceStart.trades).toBe(0);
+    expect(buildBreakout4hScorecard([demo], now, "demo").sinceStart.trades).toBe(1);
   });
 });

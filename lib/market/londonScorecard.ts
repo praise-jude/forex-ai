@@ -1,5 +1,5 @@
 import type { JournalEntry } from "./tradeJournal";
-import { BREAKOUT_SIGNAL_ID_PREFIX, TOKYO_SIGNAL_ID_PREFIX } from "./strategies/candidates";
+import { BREAKOUT_SIGNAL_ID_PREFIX, TOKYO_SIGNAL_ID_PREFIX, BREAKOUT_4H_SIGNAL_ID_PREFIX } from "./strategies/candidates";
 
 /**
  * The London breakout's live scorecard against its honest backtest (operator request
@@ -11,6 +11,8 @@ import { BREAKOUT_SIGNAL_ID_PREFIX, TOKYO_SIGNAL_ID_PREFIX } from "./strategies/
  */
 
 export const TEST_EXPECTATION = { winRatePct: 42, averageR: 0.01, profitFactor: 1.02 };
+/** The 4h breakout's own test (180 days, 2x target, six pairs): about a 38% win rate and a profit factor near 1.3. */
+export const TEST_EXPECTATION_4H = { winRatePct: 38, averageR: 0.1, profitFactor: 1.29 };
 export const SCORECARD_MIN_TRADES = 20;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -49,7 +51,7 @@ function stats(entries: JournalEntry[]): ScorecardStats {
  * the breakout prefix (BREAKOUT_SIGNAL_ID_PREFIX). */
 export function buildLondonScorecard(entries: JournalEntry[], now: number, account: "live" | "demo" = "live"): LondonScorecard {
   const london = entries.filter(
-    (e) => (account === "demo" ? e.account === "demo" : e.account === "live") && e.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) && !e.signalId.startsWith(TOKYO_SIGNAL_ID_PREFIX)
+    (e) => (account === "demo" ? e.account === "demo" : e.account === "live") && e.signalId.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) && !e.signalId.startsWith(TOKYO_SIGNAL_ID_PREFIX) && !e.signalId.startsWith(BREAKOUT_4H_SIGNAL_ID_PREFIX)
   );
   const sinceStart = stats(london);
   const week = stats(london.filter((e) => e.closedAt >= now - WEEK_MS));
@@ -73,6 +75,18 @@ export function buildLondonScorecard(entries: JournalEntry[], now: number, accou
     verdict: "well_below_test",
     advice: "Well below the test. Consider locking autopilot and asking Claude to check what has changed before trading on.",
   };
+}
+
+/** Pure. The same scorecard for the 4h breakout. Its backtest (180 days, 2x target) gave a profit factor of
+ * about 1.29, but nearly all of that came in the last 90 days, so the card judges it by the same rules and
+ * says "too early" until SCORECARD_MIN_TRADES have closed. It only informs; it never changes trading. */
+export function buildBreakout4hScorecard(entries: JournalEntry[], now: number, account: "live" | "demo" = "live"): LondonScorecard {
+  const mine = entries.filter((e) => e.account === account && e.signalId.startsWith(BREAKOUT_4H_SIGNAL_ID_PREFIX));
+  return buildLondonScorecard(
+    mine.map((e) => ({ ...e, signalId: BREAKOUT_SIGNAL_ID_PREFIX + "london-" + e.signalId })),
+    now,
+    account
+  );
 }
 
 /** The scorecard as plain text, for the weekly digest. */

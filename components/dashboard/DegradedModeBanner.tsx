@@ -2,6 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
+import { PAIRS } from "@/lib/market/types";
+import { isMarketClosed } from "@/lib/market/marketHours";
+import { isCrypto, isStock, isVolatilityIndex } from "@/lib/market/symbols";
+
+/** No price for this long, while the broker says it is connected and a market is open, means the prices are stuck. */
+const STALE_AFTER_MS = 90_000;
+const WEEKLY_PAIRS = PAIRS.filter((pair) => !isCrypto(pair) && !isStock(pair) && !isVolatilityIndex(pair));
 
 type ConnectionStatus = "live" | "reconnecting" | "disconnected";
 
@@ -59,7 +66,16 @@ export function DegradedModeBanner() {
     return () => clearInterval(tickId);
   }, []);
 
-  if (!data || data.status !== "disconnected") return null;
+  if (!data) return null;
+  if (data.status === "live" && data.lastUpdateAt !== null && now - data.lastUpdateAt > STALE_AFTER_MS && !WEEKLY_PAIRS.every((pair) => isMarketClosed(pair, now))) {
+    return (
+      <div className="border-b border-amber-900/60 bg-amber-950/60 px-4 py-3 sm:px-5" role="alert">
+        <p className="text-sm font-semibold text-amber-300">Prices look stuck: no new price for {formatDowntime(data.lastUpdateAt, now)}.</p>
+        <p className="mt-0.5 text-xs text-amber-200/80">The broker says it is connected, but nothing new has arrived. Refresh the page. If it stays like this, check the trades in your MT5 app.</p>
+      </div>
+    );
+  }
+  if (data.status !== "disconnected") return null;
 
   return (
     <div className="border-b border-rose-900/60 bg-rose-950/60 px-4 py-3 sm:px-5" role="alert">

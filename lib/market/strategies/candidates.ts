@@ -18,6 +18,9 @@ export const BREAKOUT_SIGNAL_ID_PREFIX = "breakout-";
  * read-outs (scorecard, check-in) can leave them out. */
 export const TOKYO_SIGNAL_ID_PREFIX = `${BREAKOUT_SIGNAL_ID_PREFIX}tokyo_breakout-`;
 
+/** Live 4h breakout signal ids (breakoutEngine.ts's breakoutSignalId), so London-only read-outs leave them out. */
+export const BREAKOUT_4H_SIGNAL_ID_PREFIX = `${BREAKOUT_SIGNAL_ID_PREFIX}breakout_4h-`;
+
 const NO_SETUP: SignalEvaluation = { status: "no_trade", reason: { code: "no_setup" } };
 const ATR_PERIOD = 14;
 

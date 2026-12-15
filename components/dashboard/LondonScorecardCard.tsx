@@ -7,8 +7,8 @@ import type { LondonScorecard, ScorecardStats } from "@/lib/market/londonScoreca
 type Response = LondonScorecard & { test: { winRatePct: number; averageR: number; profitFactor: number }; minTrades: number };
 
 const POLL_MS = 5 * 60_000;
-const fetchScorecard = async (account: "live" | "demo"): Promise<Response> =>
-  (await fetch(`/api/london-scorecard?account=${account}`, { cache: "no-store" })).json();
+const fetchScorecard = async (path: string, account: "live" | "demo"): Promise<Response> =>
+  (await fetch(`${path}?account=${account}`, { cache: "no-store" })).json();
 
 const VERDICT_STYLE: Record<LondonScorecard["verdict"], string> = {
   too_early: "text-zinc-300",
@@ -32,18 +32,27 @@ function Row({ label, stats }: { label: string; stats: ScorecardStats }) {
 
 /** The London breakout's live results against its honest backtest (lib/market/londonScorecard.ts). */
 export function LondonScorecardCard() {
-  const [account, setAccount] = useState<"live" | "demo">("live");
-  return <ScorecardView key={account} account={account} onAccount={setAccount} />;
+  return <ScorecardCard path="/api/london-scorecard" title="📊 London breakout scorecard" />;
 }
 
-function ScorecardView({ account, onAccount }: { account: "live" | "demo"; onAccount: (a: "live" | "demo") => void }) {
-  const { data } = usePolledResource(`london-scorecard:${account}`, () => fetchScorecard(account), POLL_MS);
+/** The same card for the 4h breakout. */
+export function Breakout4hScorecardCard() {
+  return <ScorecardCard path="/api/breakout-4h-scorecard" title="📊 4H breakout scorecard" />;
+}
+
+function ScorecardCard({ path, title }: { path: string; title: string }) {
+  const [account, setAccount] = useState<"live" | "demo">("live");
+  return <ScorecardView key={account} path={path} title={title} account={account} onAccount={setAccount} />;
+}
+
+function ScorecardView({ path, title, account, onAccount }: { path: string; title: string; account: "live" | "demo"; onAccount: (a: "live" | "demo") => void }) {
+  const { data } = usePolledResource(`${path}:${account}`, () => fetchScorecard(path, account), POLL_MS);
   // Before the first response the card still shows its switch, so the viewer can always go back.
   if (!data && account === "live") return null;
   return (
     <section className="rounded-xl border border-white/10 bg-zinc-900 p-3.5">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-300">📊 London breakout scorecard</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-300">{title}</h2>
         <div className="inline-flex rounded-md border border-white/10 p-0.5 text-[11px]">
           {(["live", "demo"] as const).map((key) => (
             <button
