@@ -13,7 +13,7 @@ import { hydrateGrowthLadderSetting } from "./growthLadderSetting";
 import { hydrateLondonStopSetting } from "./londonStopSetting";
 import { hydrateLondonTrendSetting } from "./londonTrendSetting";
 import { hydrateBreakout4hSetting } from "./breakout4hSetting";
-import { hydrateSmcDemoSetting } from "./smcDemoSetting";
+import { hydrateEngineSwitchSettings } from "./engineSwitchSetting";
 import { hydrateDemoShadowSetting } from "./demoShadowSetting";
 import { hydrateTokyoSetting } from "./tokyoSetting";
 import { startAutoExecutionListener } from "./autoExecutionListener";
@@ -192,8 +192,8 @@ export function startMarketEngine(): void {
   hydrateBreakout4hSetting().catch((error: unknown) => {
     console.error("[market] failed to hydrate 4h breakout setting:", error);
   });
-  hydrateSmcDemoSetting().catch((error: unknown) => {
-    console.error("[market] failed to hydrate SMC demo setting:", error);
+  hydrateEngineSwitchSettings().catch((error: unknown) => {
+    console.error("[market] failed to hydrate engine test switches:", error);
   });
   hydrateDemoShadowSetting().catch((error: unknown) => {
     console.error("[market] failed to hydrate demo shadow setting:", error);

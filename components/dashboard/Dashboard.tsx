@@ -31,7 +31,7 @@ import { MarketNewsPanel } from "./MarketNewsPanel";
 import { BeginnerToolsPanel } from "./HabitsCard";
 import { HandsOffGate } from "./HandsOffLock";
 import { LondonRangeCard } from "./LondonRangeCard";
-import { Breakout4hScorecardCard, LondonScorecardCard, SmcScorecardCard } from "./LondonScorecardCard";
+import { Breakout4hScorecardCard, EngineScorecardCard, LondonScorecardCard } from "./LondonScorecardCard";
 import { MarketTypePanel } from "./MarketTypePanel";
 import type { StreamSubscribe } from "./PriceChart";
 import { ExplainTradePanel, useExplainModes } from "./ExplainTradePanel";
@@ -333,7 +333,9 @@ export function Dashboard() {
       {smcOn && <AutopilotStatus predictions={flatPredictions} signals={signals} marketsMonitored={PAIRS.length} />}
       <LondonScorecardCard />
       <Breakout4hScorecardCard />
-      {smcOn && <SmcScorecardCard />}
+      <EngineScorecardCard engine="smc" name="SMC" />
+      <EngineScorecardCard engine="mean_reversion" name="Range" />
+      <EngineScorecardCard engine="trend_continuation" name="Trend" />
       <MarketTypePanel />
       {smcOn && <ClosestToFiringPanel predictions={flatPredictions} />}
       <HandsOffGate>

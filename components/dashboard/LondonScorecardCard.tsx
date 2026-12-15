@@ -4,11 +4,11 @@ import { useState } from "react";
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
 import type { LondonScorecard, ScorecardStats } from "@/lib/market/londonScorecard";
 
-type Response = LondonScorecard & { test: { winRatePct: number; averageR: number; profitFactor: number }; minTrades: number };
+type Response = LondonScorecard & { engineOn?: boolean; test: { winRatePct: number; averageR: number; profitFactor: number }; minTrades: number };
 
 const POLL_MS = 5 * 60_000;
 const fetchScorecard = async (path: string, account: "live" | "demo"): Promise<Response> =>
-  (await fetch(`${path}?account=${account}`, { cache: "no-store" })).json();
+  (await fetch(`${path}${path.includes("?") ? "&" : "?"}account=${account}`, { cache: "no-store" })).json();
 
 const VERDICT_STYLE: Record<LondonScorecard["verdict"], string> = {
   too_early: "text-zinc-300",
@@ -40,25 +40,26 @@ export function Breakout4hScorecardCard() {
   return <ScorecardCard path="/api/breakout-4h-scorecard" title="📊 4H breakout scorecard" />;
 }
 
-/** The same card for SMC, which only ever trades on demo (so there is no Live/Demo switch). */
-export function SmcScorecardCard() {
-  return <ScorecardCard path="/api/smc-scorecard" title="📊 SMC scorecard (demo)" demoOnly />;
+/** The same card for SMC, Range or Trend. It hides until the engine is on or has traded. */
+export function EngineScorecardCard({ engine, name }: { engine: "smc" | "mean_reversion" | "trend_continuation"; name: string }) {
+  return <ScorecardCard path={`/api/engine-scorecard?engine=${engine}`} title={`📊 ${name} scorecard`} hideWhenOff />;
 }
 
-function ScorecardCard({ path, title, demoOnly = false }: { path: string; title: string; demoOnly?: boolean }) {
-  const [account, setAccount] = useState<"live" | "demo">(demoOnly ? "demo" : "live");
-  return <ScorecardView key={account} path={path} title={title} account={account} onAccount={setAccount} demoOnly={demoOnly} />;
+function ScorecardCard({ path, title, hideWhenOff = false }: { path: string; title: string; hideWhenOff?: boolean }) {
+  const [account, setAccount] = useState<"live" | "demo">("live");
+  return <ScorecardView key={account} path={path} title={title} account={account} onAccount={setAccount} hideWhenOff={hideWhenOff} />;
 }
 
-function ScorecardView({ path, title, account, onAccount, demoOnly = false }: { path: string; title: string; account: "live" | "demo"; onAccount: (a: "live" | "demo") => void; demoOnly?: boolean }) {
+function ScorecardView({ path, title, account, onAccount, hideWhenOff = false }: { path: string; title: string; account: "live" | "demo"; onAccount: (a: "live" | "demo") => void; hideWhenOff?: boolean }) {
   const { data } = usePolledResource(`${path}:${account}`, () => fetchScorecard(path, account), POLL_MS);
   // Before the first response the card still shows its switch, so the viewer can always go back.
   if (!data && account === "live") return null;
+  // An engine that is off and has never traded keeps its card out of the way.
+  if (hideWhenOff && data && data.engineOn === false && data.sinceStart.trades === 0 && account === "live") return null;
   return (
     <section className="rounded-xl border border-white/10 bg-zinc-900 p-3.5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-300">{title}</h2>
-        {!demoOnly && (
         <div className="inline-flex rounded-md border border-white/10 p-0.5 text-[11px]">
           {(["live", "demo"] as const).map((key) => (
             <button
@@ -72,7 +73,6 @@ function ScorecardView({ path, title, account, onAccount, demoOnly = false }: { 
             </button>
           ))}
         </div>
-        )}
       </div>
       {!data ? (
         <p className="mt-2 text-sm text-zinc-500">Loading…</p>

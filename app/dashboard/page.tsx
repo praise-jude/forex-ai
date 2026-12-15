@@ -17,7 +17,7 @@ import { GrowthLadderControl } from "@/components/dashboard/GrowthLadderControl"
 import { LondonStopControl } from "@/components/dashboard/LondonStopControl";
 import { LondonTrendControl } from "@/components/dashboard/LondonTrendControl";
 import { Breakout4hControl } from "@/components/dashboard/Breakout4hControl";
-import { SmcDemoControl } from "@/components/dashboard/SmcDemoControl";
+import { EngineSwitchControl } from "@/components/dashboard/EngineSwitchControl";
 import { DemoShadowControl } from "@/components/dashboard/DemoShadowControl";
 import { TokyoBreakoutControl } from "@/components/dashboard/TokyoBreakoutControl";
 import { ProfitGuardControl } from "@/components/dashboard/ProfitGuardControl";
@@ -79,7 +79,9 @@ export default function DashboardPage() {
           <LondonStopControl />
           <LondonTrendControl />
           <Breakout4hControl />
-          <SmcDemoControl />
+          <EngineSwitchControl engine="smc" />
+          <EngineSwitchControl engine="mean_reversion" />
+          <EngineSwitchControl engine="trend_continuation" />
           <DemoShadowControl />
           <ProfitGuardControl />
           <EngineTogglesControl />

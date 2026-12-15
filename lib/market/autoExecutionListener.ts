@@ -15,7 +15,7 @@ import { positionStore } from "./positionStore";
 import { isAutopilotLocked } from "./autopilotLock";
 import { sendNotification } from "./pushNotifier";
 import { recordAttempt, recordHiddenAttempt, recordSignalSeen } from "./autoExecutionActivity";
-import { isFromDisabledEngine, isSmcDemoOnly } from "./signalVisibility";
+import { isFromDisabledEngine, isDemoOnlyEngine } from "./signalVisibility";
 import { noteAutopilotOutcome } from "./autopilotStreakMonitor";
 import { recordBlockedOutcome, SKIPPED_SIZING_CODE } from "./blockedOutcomeStore";
 
@@ -236,9 +236,9 @@ export function startAutoExecutionListener(): void {
       return;
     }
 
-    // SMC (demo only) switch (smcDemoSetting.ts): SMC trades on the demo account and never reaches the live path
-    // below, whatever the engine mode. Fire-and-forget like the demo shadow, with its own catch.
-    if (event.signal.source === "smc" && isSmcDemoOnly()) {
+    // Demo-only test switch (engineSwitchSetting.ts): SMC / Range / Trend trade on the demo account and never reach the
+    // live path below, whatever the engine mode. Fire-and-forget like the demo shadow, with its own catch.
+    if (isDemoOnlyEngine(event.signal.source)) {
       if (!autoExecutionAccount(getEngineMode())) {
         recordOutcome(event.signal, null, "blocked: analysis_mode");
       } else if (!isAccountConfigured("demo")) {
@@ -246,10 +246,10 @@ export function startAutoExecutionListener(): void {
       } else {
         void attemptExecutionWithRetry(event.signal, "demo")
           .then((result) => {
-            recordOutcome(event.signal, "demo", `smc_demo_only: ${result.status}`);
-            console.log(`[smc-demo] ${event.signal.pair} ${event.signal.direction} ${event.signal.id}: ${result.status}`);
+            recordOutcome(event.signal, "demo", `demo_only_engine: ${result.status}`);
+            console.log(`[demo-only-engine] ${event.signal.pair} ${event.signal.direction} ${event.signal.id}: ${result.status}`);
           })
-          .catch((error: unknown) => console.error(`[smc-demo] error on ${event.signal.pair} ${event.signal.id}:`, error));
+          .catch((error: unknown) => console.error(`[demo-only-engine] error on ${event.signal.pair} ${event.signal.id}:`, error));
       }
       return;
     }

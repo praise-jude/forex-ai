@@ -56,7 +56,7 @@ describe("demoShadowSetting", () => {
   });
 
   it("ignores other engines and respects AUTOPILOT_SOURCES", () => {
-    expect(shouldShadowToDemo({ ...base, source: "smc" })).toBe(false);
+    expect(shouldShadowToDemo({ ...base, source: "unknown_engine" })).toBe(false);
     expect(shouldShadowToDemo({ ...base, autopilotSources: ["london_breakout"] })).toBe(true);
     expect(shouldShadowToDemo({ ...base, autopilotSources: ["tokyo_breakout"] })).toBe(false);
   });
