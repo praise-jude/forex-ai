@@ -19,7 +19,7 @@ export function pwaIconElement(sizePx: number, options: { maskable?: boolean } =
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        background: "#09090b",
+        background: "#ffffff",
       }}
     >
       {/* Satori (next/og's ImageResponse renderer) only understands plain <img>, not
