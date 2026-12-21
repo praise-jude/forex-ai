@@ -8,7 +8,7 @@ import { ProgressBar } from "./ProgressBar";
 import { formatPrice } from "@/lib/market/format";
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
 
-type EngineEntry = JournalEntry & { engine?: string };
+type EngineEntry = JournalEntry & { engine?: string; quality?: number | null };
 
 interface JournalResponse {
   entries: EngineEntry[];
@@ -35,6 +35,8 @@ interface JournalResponse {
    * money" -- see getPerformanceBreakdown's own doc comment in tradeJournal.ts. Unlike
    * breakdownByRegime, this one is NOT SMC-only. */
   breakdownBySource: Record<string, PerformanceStats>;
+  /** Results by trade-quality band (display only). Optional for older servers. */
+  breakdownByQuality?: Record<string, PerformanceStats>;
   /** "Which confluences actually predict wins" -- see getConfluenceBreakdown in
    * tradeJournal.ts. Always over the full ledger. */
   breakdownByConfluence: ConfluenceBreakdownBucket[];
@@ -607,6 +609,7 @@ function EntryRow({ entry }: { entry: EngineEntry }) {
           <span className={`font-semibold ${isLong ? "text-emerald-400" : "text-rose-400"}`}>{isLong ? "LONG" : "SHORT"}</span>
           <span className="font-semibold text-zinc-100">{entry.pair}</span>
           {entry.engine && <span className="rounded bg-zinc-700/70 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-300">{entry.engine}</span>}
+          {typeof entry.quality === "number" && <span className="text-zinc-500">Quality {entry.quality}/100</span>}
           {entry.context?.setupQuality && <span className="text-zinc-500">Setup quality {entry.context.setupQuality.total}/100</span>}
         </div>
         <span className={`tabular-nums font-semibold ${inProfit ? "text-emerald-400" : "text-rose-400"}`}>
@@ -677,6 +680,7 @@ function JournalView({ account, period }: { account: JournalAccount; period: Jou
       {data && <EquityCurveChart entries={data.scoredEntries ?? data.entries} />}
       {data && <SignalFunnelSummary funnel={data.signalFunnel} />}
       {data && <BreakdownTable title="Performance by engine" breakdown={data.breakdownBySource} labelFor={(key) => SOURCE_LABEL[key] ?? key} />}
+      {data?.breakdownByQuality && <BreakdownTable title="Performance by trade-quality score (display only)" breakdown={data.breakdownByQuality} labelFor={(key) => key} />}
       {data && <BreakdownTable title="Performance by pair" breakdown={data.breakdownByPair} labelFor={(key) => key} />}
       {data && <BreakdownTable title="Performance by session" breakdown={data.breakdownBySession} labelFor={(key) => SESSION_LABEL[key] ?? key} />}
       {data && (

@@ -20,6 +20,7 @@ import { loadExecutionConfig } from "@/lib/market/executionConfig";
 import { isEngineOn } from "@/lib/market/signalVisibility";
 import { BREAKOUT_SIGNAL_ID_PREFIX } from "@/lib/market/strategies/candidates";
 import { engineLabelFor } from "@/lib/market/engineLabel";
+import { qualityBand, qualityForEntry } from "@/lib/market/tradeQuality";
 
 const CONFLUENCE_ENGINES = ["smc", "mean_reversion", "trend_continuation"] as const;
 
@@ -83,6 +84,17 @@ function openPositionCount(view: "live" | "demo"): number {
   return accounts.reduce((sum, accountKey) => sum + getOpenPositions(accountKey).length, 0);
 }
 
+/** Win rate and profit by quality-score band, so it is visible whether high scores really win more (display only). */
+function qualityBreakdown(entries: (JournalEntry & { quality: number | null })[]): Record<string, PerformanceStats> {
+  const buckets = new Map<string, JournalEntry[]>();
+  for (const entry of entries) {
+    if (entry.quality === null) continue;
+    const band = qualityBand(entry.quality);
+    buckets.set(band, [...(buckets.get(band) ?? []), entry]);
+  }
+  return Object.fromEntries([...buckets].map(([band, rows]) => [band, getPerformanceStats(rows)]));
+}
+
 function engineBreakdown(entries: (JournalEntry & { engine: string })[]): Record<string, PerformanceStats> {
   const buckets = new Map<string, JournalEntry[]>();
   for (const entry of entries) buckets.set(entry.engine, [...(buckets.get(entry.engine) ?? []), entry]);
@@ -101,7 +113,7 @@ export async function GET(request: Request) {
   const sinceMs = Number.isFinite(daysParam) && daysParam > 0 ? Date.now() - daysParam * 24 * 60 * 60 * 1000 : 0;
   const entries = (view === "demo" ? tradeJournal.all().filter((e) => e.account === "demo") : tradeJournal.live())
     .filter((e) => e.closedAt >= sinceMs)
-    .map((e) => ({ ...e, engine: engineLabelFor(e) }));
+    .map((e) => ({ ...e, engine: engineLabelFor(e), quality: qualityForEntry(e) }));
   const viewTrades = positionStore.all().filter((t) => (view === "demo" ? t.account === "demo" : t.account !== "demo"));
   // While only the London breakout trades (operator request 2026-11-11: "the ones that keep our
   // record on London breakout"), every score, table and slippage figure below covers its trades
@@ -142,6 +154,7 @@ export async function GET(request: Request) {
     // always over the full unfiltered ledger, same reasoning as the breakdowns above.
     // Grouped by the plain engine label (London, 4H, SMC, Range, Trend, Manual), so every trade is counted under one engine.
     breakdownBySource: engineBreakdown(entries),
+    breakdownByQuality: qualityBreakdown(entries),
     // "Which confluences actually predict wins" -- see getConfluenceBreakdown's own doc
     // comment. Also always over the full unfiltered ledger, same reasoning as above. The
     // London breakout scores no confluences.
