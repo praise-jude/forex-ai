@@ -9,10 +9,12 @@ import type { AccountKey } from "./types";
  *   - one_per_pair: no new autopilot trade on a pair while an autopilot trade on it is still open (stops the
  *     London + 4H + SMC stacking that turned one idea into -3R);
  *   - weekly_limit: no new trade once the week's loss reaches MAX_WEEKLY_LOSS_PCT (default 5% of week-start equity).
- * Both are OFF unless turned on here (or by their env var), so existing risk settings are preserved.
+ *   - failed_breakout_cooldown: after a trade on a pair is stopped out, no new trade on that pair for FAILED_BREAKOUT_COOLDOWN_MIN
+ *     minutes (default 240), so the engines stop re-entering the same failed move.
+ * All are OFF unless turned on here (or by their env var), so existing risk settings are preserved.
  * One engine_mode_state row per switch (`protect_<key>`), no migration.
  */
-export const PROTECTIONS = ["one_per_pair", "weekly_limit"] as const;
+export const PROTECTIONS = ["one_per_pair", "weekly_limit", "failed_breakout_cooldown"] as const;
 export type Protection = (typeof PROTECTIONS)[number];
 
 export function isProtection(value: unknown): value is Protection {

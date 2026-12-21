@@ -11,6 +11,7 @@ function snapshot() {
   return {
     protections: {
       one_per_pair: { demo: demo.breakoutOneOpenPerPair, live: live.breakoutOneOpenPerPair },
+      failed_breakout_cooldown: { demo: demo.failedBreakoutCooldownMin > 0, live: live.failedBreakoutCooldownMin > 0 },
       weekly_limit: { demo: demo.maxWeeklyLossPct > 0, live: live.maxWeeklyLossPct > 0, limitPct: { demo: demo.maxWeeklyLossPct, live: live.maxWeeklyLossPct } },
     },
     chosen: Object.fromEntries(PROTECTIONS.map((p) => [p, { demo: getProtectionOverride(p, "demo"), live: getProtectionOverride(p, "live") }])),

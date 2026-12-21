@@ -11,6 +11,7 @@ import { loadExecutionConfig } from "./executionConfig";
 import { computeLotSize, confidenceAdjustedRiskPct, confluenceAdjustedMultiplier, roundToTick } from "./positionSizing";
 import { equityBrake } from "./equityBrake";
 import { weeklyLossPct } from "./weeklyLoss";
+import { failedBreakoutBlock } from "./failedBreakout";
 import { pipSize } from "./symbols";
 import { breakoutRiskPct, growthLadder } from "./growthLadder";
 import { entryDelayText } from "./entryDelay";
@@ -264,6 +265,14 @@ async function attemptExecutionNow(signal: Signal, accountKey: AccountKey, riskP
       const reason = `an autopilot ${ownDirection} on ${signal.pair} is still open`;
       console.log(`[execution] skip ${signal.pair} ${signal.id} (${accountKey}): ${reason}`);
       return { status: "blocked", code: "pair_already_open", reason };
+    }
+  }
+
+  if (!manualOverride && !signal.id.startsWith("manual-")) {
+    const failed = failedBreakoutBlock(tradeJournal.all(), accountKey, signal.pair, now, config.failedBreakoutCooldownMin);
+    if (failed) {
+      console.log(`[execution] skip ${signal.pair} ${signal.id} (${accountKey}): ${failed}`);
+      return { status: "blocked", code: "failed_breakout", reason: failed };
     }
   }
 

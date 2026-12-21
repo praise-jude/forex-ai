@@ -85,6 +85,7 @@ export default function DashboardPage() {
           <EngineSwitchControl engine="trend_continuation" />
           <ProtectionControl protection="one_per_pair" />
           <ProtectionControl protection="weekly_limit" />
+          <ProtectionControl protection="failed_breakout_cooldown" />
           <DemoShadowControl />
           <ProfitGuardControl />
           <EngineTogglesControl />
