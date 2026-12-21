@@ -162,6 +162,9 @@ export default function Home() {
         </span>
         <div className="mx-auto grid w-full max-w-6xl items-center gap-12 lg:grid-cols-[1.1fr_1fr]">
           <div className="flex flex-col gap-5">
+            {/* The logo is dark blue and gold, so it sits on a white tile to stay readable on the dark page. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/forex-ai-logo.png" alt="Forex AI" width={1045} height={878} className="h-auto w-48 rounded-2xl bg-white p-3 sm:w-56" />
             <h1 className="text-4xl font-bold leading-[1.1] tracking-tight sm:text-5xl">Forex AI: a forex autopilot and trading assistant</h1>
             <p className="text-xl font-medium text-sky-300">Trade with discipline, not emotion.</p>
             <p className="max-w-xl text-lg leading-relaxed text-slate-300">

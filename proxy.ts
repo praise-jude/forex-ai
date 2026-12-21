@@ -90,6 +90,8 @@ export function proxy(request: NextRequest) {
     pathname === "/api/webhooks/paystack" ||
     pathname === "/api/login" ||
     pathname.startsWith("/legal/") ||
+    // The Forex AI logo and icon files (public/brand/), shown on the public landing and login pages. No trading data.
+    pathname.startsWith("/brand/") ||
     pathname === "/account" ||
     pathname.startsWith("/account/") ||
     pathname === "/api/account" ||

@@ -45,6 +45,8 @@ function LoginForm() {
 
   return (
     <div className="w-full max-w-sm rounded-xl border border-white/10 bg-zinc-900 p-6">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/forex-ai-logo.png" alt="Forex AI" width={1045} height={878} className="mx-auto mb-3 h-auto w-40 rounded-xl bg-white p-2" />
       <h1 className="text-lg font-semibold">Forex AI</h1>
       <p className="mt-1 text-sm text-zinc-500">Enter your dashboard password to continue.</p>
 
