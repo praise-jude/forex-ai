@@ -43,6 +43,7 @@ export type RiskBlockCode =
   | "max_positions"
   | "max_trades"
   | "daily_loss"
+  | "weekly_loss"
   | "stale_price"
   | "limit_order_waiting"
   | "wide_spread"

@@ -10,6 +10,7 @@ import { checkExecutionPolicy, getExecutionPolicy, isWatchTierExecutable, type E
 import { loadExecutionConfig } from "./executionConfig";
 import { computeLotSize, confidenceAdjustedRiskPct, confluenceAdjustedMultiplier, roundToTick } from "./positionSizing";
 import { equityBrake } from "./equityBrake";
+import { weeklyLossPct } from "./weeklyLoss";
 import { pipSize } from "./symbols";
 import { breakoutRiskPct, growthLadder } from "./growthLadder";
 import { entryDelayText } from "./entryDelay";
@@ -33,6 +34,14 @@ import { correlationTier } from "./rollingCorrelation";
 import { recordSpreadBlock } from "./spreadBlockLog";
 import { checkSpreadPips } from "./spreadGate";
 import { formatPrice } from "./format";
+
+/** The weekly loss limit (off unless its dashboard switch is on). Returns a block when this week's loss has reached the limit. */
+function weeklyLossBlock(config: { maxWeeklyLossPct: number }, accountKey: AccountKey, now: number, equity: number): { status: "blocked"; code: RiskBlockCode; reason: string } | null {
+  if (config.maxWeeklyLossPct <= 0) return null;
+  const lossPct = weeklyLossPct(tradeJournal.all(), accountKey, now, equity);
+  if (lossPct < config.maxWeeklyLossPct) return null;
+  return { status: "blocked", code: "weekly_loss", reason: `weekly loss limit reached (${lossPct.toFixed(2)}% >= ${config.maxWeeklyLossPct}%) -- no new trades until Monday` };
+}
 
 export type ExecutionResult =
   | { status: "duplicate" }
@@ -173,6 +182,11 @@ async function attemptExecutionNow(signal: Signal, accountKey: AccountKey, riskP
       maxDailyLossPct: config.maxDailyLossPct,
     });
 
+    const weeklyBlock = riskCheck.allowed ? weeklyLossBlock(config, accountKey, now, account.equity) : null;
+    if (weeklyBlock) {
+      console.log(`[execution] skip ${signal.pair} ${signal.id} (${accountKey}): ${weeklyBlock.reason}`);
+      return weeklyBlock;
+    }
     if (!riskCheck.allowed) {
       console.log(`[execution] skip ${signal.pair} ${signal.id} (${accountKey}): ${riskCheck.reason}`);
       if (riskCheck.code === "daily_loss") {
@@ -239,7 +253,7 @@ async function attemptExecutionNow(signal: Signal, accountKey: AccountKey, riskP
 
   // One open autopilot trade per pair (operator request 2026-11-10, after holding yesterday's
   // AUD/USD long beside today's short). The operator's own trades don't count.
-  if (signal.id.startsWith(BREAKOUT_SIGNAL_ID_PREFIX) && config.breakoutOneOpenPerPair) {
+  if (config.breakoutOneOpenPerPair && !manualOverride && !signal.id.startsWith("manual-")) {
     const ownOpen = getOpenPositions(accountKey).find((position) => {
       const ownerSignalId = position.pair === signal.pair ? positionStore.signalIdForBrokerPosition(position.id) : undefined;
       return ownerSignalId !== undefined && !ownerSignalId.startsWith("manual-");
@@ -614,6 +628,8 @@ export async function attemptDryRun(signal: Signal, accountKey: AccountKey = "li
   if (!riskCheck.allowed) {
     return { status: "blocked", code: riskCheck.code, reason: riskCheck.reason };
   }
+  const weeklyBlock = weeklyLossBlock(config, accountKey, now, account.equity);
+  if (weeklyBlock) return weeklyBlock;
 
   const correlationCheck = checkCorrelatedExposure({
     pair: signal.pair,

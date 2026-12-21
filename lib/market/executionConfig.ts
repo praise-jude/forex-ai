@@ -1,4 +1,5 @@
 import type { AccountKey } from "./types";
+import { getProtectionOverride } from "./protectionSetting";
 import { getEngineToggleOverride } from "./engineToggles";
 import { getRiskPctOverride } from "./riskSetting";
 import { getSameBetOverride } from "./sameBetSetting";
@@ -74,6 +75,8 @@ export interface ExecutionConfig {
    * request 2026-11-10). Off by default: it lowered profit in both windows (90 days +39.8R ->
    * +10.6R, 180 days +5.6R -> 0R). */
   breakoutOneOpenPerPair: boolean;
+  /** Stop new trades once this week's loss reaches this percent of the week's starting equity. 0 = off (default). */
+  maxWeeklyLossPct: number;
   /** With the same-bet guard on, a London/Tokyo breakout is blocked (not just made smaller) when an open trade is a STRONG
    * or extreme match (e.g. EUR/USD short beside GBP/USD short). Default on (operator 2026-12-04). */
   breakoutSameBetStrict: boolean;
@@ -254,7 +257,8 @@ export function loadExecutionConfig(account: AccountKey = "live"): ExecutionConf
     limitEntryEnabled: envBoolean(`${prefix}LIMIT_ENTRY_ENABLED`, false),
     limitEntryBars: envNumber(`${prefix}LIMIT_ENTRY_BARS`, 2),
     breakoutCorrelationCapEnabled: getSameBetOverride() ?? envBoolean(`${prefix}BREAKOUT_CORRELATION_CAP_ENABLED`, false),
-    breakoutOneOpenPerPair: envBoolean(`${prefix}BREAKOUT_ONE_OPEN_PER_PAIR`, false),
+    breakoutOneOpenPerPair: getProtectionOverride("one_per_pair", account) ?? envBoolean(`${prefix}BREAKOUT_ONE_OPEN_PER_PAIR`, false),
+    maxWeeklyLossPct: (getProtectionOverride("weekly_limit", account) ?? envBoolean(`${prefix}WEEKLY_LIMIT_ENABLED`, false)) ? envNumber(`${prefix}MAX_WEEKLY_LOSS_PCT`, 5) : 0,
     breakoutSameBetStrict: envBoolean(`${prefix}BREAKOUT_SAME_BET_STRICT`, true),
     autopilotSources: withEngineSwitches(
       withSwitch(
