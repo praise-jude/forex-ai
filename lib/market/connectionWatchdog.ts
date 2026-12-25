@@ -2,6 +2,7 @@ import { getConnectionStatus, forceReconnect, isAccountConfigured } from "./meta
 import { isLiveAccountPaused } from "./livePause";
 import { sendNotification } from "./pushNotifier";
 import { isMarketClosed } from "./marketHours";
+import { isThinMarketHoliday } from "./thinHoliday";
 import { priceStore } from "./priceStore";
 import type { AccountKey, Pair } from "./types";
 
@@ -31,6 +32,8 @@ const FROZEN_WATCH_PAIRS: Pair[] = ["GBP/USD", "EUR/USD"];
 
 /** Pure. True when every watched pair's market is open and its last tick is older than FROZEN_PRICE_MS. */
 export function arePricesFrozen(lastTickAt: (pair: Pair) => number | undefined, now: number): boolean {
+  // Holiday quotes are thin or paused at the broker: quiet is not frozen, and must never lead to reconnects or a restart.
+  if (isThinMarketHoliday(now)) return false;
   return FROZEN_WATCH_PAIRS.every((pair) => {
     if (isMarketClosed(pair, now)) return false;
     const last = lastTickAt(pair);

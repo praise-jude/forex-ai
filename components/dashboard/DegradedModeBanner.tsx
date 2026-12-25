@@ -5,6 +5,7 @@ import { usePolledResource } from "@/lib/hooks/usePolledResource";
 import { PAIRS } from "@/lib/market/types";
 import { isMarketClosed } from "@/lib/market/marketHours";
 import { isCrypto, isStock, isVolatilityIndex } from "@/lib/market/symbols";
+import { isThinMarketHoliday } from "@/lib/market/thinHoliday";
 
 /** No price for this long, while the broker says it is connected and a market is open, means the prices are stuck. */
 const STALE_AFTER_MS = 90_000;
@@ -67,7 +68,7 @@ export function DegradedModeBanner() {
   }, []);
 
   if (!data) return null;
-  if (data.status === "live" && data.lastUpdateAt !== null && now - data.lastUpdateAt > STALE_AFTER_MS && !WEEKLY_PAIRS.every((pair) => isMarketClosed(pair, now))) {
+  if (data.status === "live" && data.lastUpdateAt !== null && now - data.lastUpdateAt > STALE_AFTER_MS && !isThinMarketHoliday(now) && !WEEKLY_PAIRS.every((pair) => isMarketClosed(pair, now))) {
     return (
       <div className="border-b border-amber-900/60 bg-amber-950/60 px-4 py-3 sm:px-5" role="alert">
         <p className="text-sm font-semibold text-amber-300">Prices look stuck: no new price for {formatDowntime(data.lastUpdateAt, now)}.</p>
