@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePolledResource } from "@/lib/hooks/usePolledResource";
+import { isThinMarketHoliday } from "@/lib/market/thinHoliday";
 
 type ConnectionStatus = "live" | "reconnecting" | "disconnected";
 
@@ -62,6 +63,7 @@ export function ConnectionStatus() {
       <span className={`h-2 w-2 rounded-full ${STATUS_DOT_CLASSES[data.status]}`} />
       <span className="font-semibold text-zinc-300">{data.source === "demo" ? STATUS_LABEL[data.status].replace("MT5 ", "MT5 DEMO ") : STATUS_LABEL[data.status]}</span>
       <span>&middot; {formatAgo(data.lastUpdateAt, now)}</span>
+      {isThinMarketHoliday(now) && <span className="text-amber-300">&middot; Holiday: brokers send few prices, so this counter can run up. Not a disconnect.</span>}
     </div>
   );
 }
