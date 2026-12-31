@@ -1,5 +1,6 @@
 "use client";
 
+import { isSmallSize, typicalRiskDollars } from "@/lib/market/sizeUsed";
 import { useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { ConfluenceBreakdownBucket, JournalEntry, PerformanceStats, SignalFunnelStats } from "@/lib/market/tradeJournal";
 import type { EdgeBucket } from "@/lib/market/adaptiveEdge";
@@ -598,7 +599,7 @@ function SlippageBreakdownTable({ breakdown }: { breakdown: Record<string, Slipp
   );
 }
 
-function EntryRow({ entry }: { entry: EngineEntry }) {
+function EntryRow({ entry, typicalRisk }: { entry: EngineEntry; typicalRisk: number | null }) {
   const isLong = entry.direction === "long";
   const inProfit = entry.profit >= 0;
 
@@ -609,6 +610,11 @@ function EntryRow({ entry }: { entry: EngineEntry }) {
           <span className={`font-semibold ${isLong ? "text-emerald-400" : "text-rose-400"}`}>{isLong ? "LONG" : "SHORT"}</span>
           <span className="font-semibold text-zinc-100">{entry.pair}</span>
           {entry.engine && <span className="rounded bg-zinc-700/70 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-300">{entry.engine}</span>}
+          {entry.riskDollars !== null && (
+            <span className={isSmallSize(entry.riskDollars, typicalRisk) ? "rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300" : "text-zinc-500"} title="Dollars risked on this trade. Amber means well under the usual size: the app cuts size when a trade matches one that is already open (the same bet), or after losses.">
+              {isSmallSize(entry.riskDollars, typicalRisk) ? "Small size · " : ""}Risked ${entry.riskDollars.toFixed(0)}
+            </span>
+          )}
           {typeof entry.quality === "number" && <span className="text-zinc-500">Quality {entry.quality}/100</span>}
           {entry.context?.setupQuality && <span className="text-zinc-500">Setup quality {entry.context.setupQuality.total}/100</span>}
         </div>
@@ -673,6 +679,7 @@ export function JournalPanel() {
 
 function JournalView({ account, period }: { account: JournalAccount; period: JournalPeriod }) {
   const { data } = usePolledResource(`trade-journal:${account}:${period}`, () => fetchJournal(account, period), POLL_INTERVAL_MS);
+  const typicalRisk = typicalRiskDollars(data?.entries ?? []);
 
   return (
     <div className="flex flex-col gap-4">
@@ -701,7 +708,7 @@ function JournalView({ account, period }: { account: JournalAccount; period: Jou
         ) : (
           <ul className="space-y-2">
             {data.entries.map((entry) => (
-              <EntryRow key={entry.id} entry={entry} />
+              <EntryRow key={entry.id} entry={entry} typicalRisk={typicalRisk} />
             ))}
           </ul>
         )}
