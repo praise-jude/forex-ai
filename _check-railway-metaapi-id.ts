@@ -10,8 +10,8 @@ async function main() {
     try {
       const acc = await api.metatraderAccountApi.getAccount(id);
       console.log(label, JSON.stringify({ id: acc.id, name: acc.name, login: acc.login, server: acc.server, state: acc.state, connectionStatus: acc.connectionStatus }));
-    } catch (e: any) {
-      console.log(label, id, "ERROR:", e.message || e);
+    } catch (e) {
+      console.log(label, id, "ERROR:", e instanceof Error ? e.message : e);
     }
   }
 }
